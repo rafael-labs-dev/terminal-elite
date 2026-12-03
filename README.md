@@ -6,6 +6,12 @@ Projeto de código aberto sob GPL-3.0-only, preservadas as licenças dos compone
 
 Destino oficial autorizado em 03/12/2026: https://github.com/rafael-labs-dev/terminal-elite. O desenvolvimento e builds devem migrar ao GitHub, com assinatura protegida e Ubuntu apenas como ponte após validação. Consultar [migração GitHub](docs/migracao-github.md). Não excluir o laboratório antes dos gates. Etapa 14 aberta, etapa 15 última. O histórico abaixo conserva os marcos anteriores.
 
+### Node.js e npm no Debian ARM64
+
+Em um ensaio no Moto G73, instalações pequenas passaram com Node 20/npm 9 e Node 24/npm 11. A resolução do grafo do Desktop Commander 0.3.4 com cache vazio apresentou `ENOENT` ao renomear uma entrada do cache com npm 9.2.0, tanto com Node 20.19.2 quanto com Node 24.22.1. Com npm 11.19.1, a resolução passou nas duas versões do Node. A causa interna segue em investigação.
+
+Mantenha a instalação do APT. Para ferramentas que exigem Node 22.12 ou superior, como o Desktop Commander, use o Node.js oficial para Linux ARM64 e o npm que o acompanha em uma pasta privada do Debian. Verifique o SHA-256 da distribuição no [arquivo oficial do Node.js](https://nodejs.org/en/download/archive/v24.22.1) e adicione o diretório `bin` ao `PATH` apenas na sessão que precisa dele. Confirme a seleção com `node -v` e `npm -v`.
+
 ## Estado vigente — etapa 14 em execução
 
 **Compatibilidade Linux real:** /proc integral mapeado via PRoot por autorização do proprietário, sem elevar permissões Android. free -h validado no PTY e total comparado ao kernel; alguns arquivos procfs continuam negados pelo Android. [Resultados e limites](docs/evidencias/debian-compatibilidade-procfs-etapa12.log).

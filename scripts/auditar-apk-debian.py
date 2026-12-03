@@ -216,6 +216,17 @@ def inventory(z):
             "notice_sha256": {n: sha(z.read(n)) for n in sorted(names)
                               if n.startswith("assets/licencas/") or n == "assets/fonts/LICENSE-DejaVu.txt"}}
 
+def verify_no_test_instrumentation(z):
+    # A dependency references the JDK agent API. Permit only its complete DEX string.
+    jdk_type = b"Ljava/lang/instrument/Instrumentation;"
+    jdk_string = bytes([len(jdk_type)]) + jdk_type + b"\0"
+    names = [name for name in z.namelist() if re.fullmatch(r"classes(?:\d+)?\.dex", name)]
+    require("classes.dex" in names, "Missing classes.dex")
+    for name in names:
+        dex = z.read(name).replace(jdk_string, b"")
+        require(b"Instrumentation;" not in dex, f"Instrumentation class present in {name}")
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("apk", type=Path)
@@ -230,7 +241,7 @@ def main():
     with ZipFile(a.apk) as z:
         data.update(inventory(z))
         if a.variant in ("preview", "review"):
-            require(b"Instrumentation;" not in z.read("classes.dex"), "Instrumentation class present")
+            verify_no_test_instrumentation(z)
     data["apk_sha256"] = sha(a.apk.read_bytes())
     a.output.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     if data["legacy_native_paths"]:
