@@ -4,6 +4,10 @@ on:
     branches: [main]
     paths:
       - 'scripts/reconstruir-rootfs-debian.py'
+      - 'scripts/obter-insumos-debian.py'
+      - 'scripts/debian-native/sources.sha256'
+      - 'docs/evidencias/workmanager-dependencias-etapa14.json'
+      - 'docs/evidencias/debian-security-*etapa11.json'
       - '.github/workflows/validar-insumos-debian.yml'
       - 'native/**'
       - 'CMakeLists.txt'
@@ -59,3 +63,12 @@ jobs:
           python3 scripts/verificar-exportacoes-jni.py "$lib"
           sha256sum "$lib"
           echo ELITE_JNI_SOURCE_BUILD_OK
+  upstream:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Obter insumos fixados diretamente dos fornecedores
+        run: python3 scripts/obter-insumos-debian.py "$RUNNER_TEMP/elite-upstream"
