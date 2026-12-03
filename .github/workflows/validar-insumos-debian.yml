@@ -72,6 +72,15 @@ jobs:
           persist-credentials: false
       - name: Obter insumos fixados diretamente dos fornecedores
         run: python3 scripts/obter-insumos-debian.py "$RUNNER_TEMP/elite-upstream"
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Recuperar somente fontes nativas
+        run: python3 scripts/obter-insumos-debian.py "$RUNNER_TEMP/elite-upstream" --native-only
       - name: Reconstruir compatibilidade nativa com NDK oficial
         shell: bash
         run: |

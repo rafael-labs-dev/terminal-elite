@@ -10,6 +10,10 @@ import json
 from pathlib import Path, PurePosixPath
 import re
 import urllib.parse
+import urllib.error
+import time
+import datetime
+import email.utils
 import urllib.request
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -43,9 +47,28 @@ def fetch(url, path, sha256, size=None):
     if size is not None:
         require(0 < size <= MAX_BYTES, "Invalid size")
     opener = urllib.request.build_opener(Redirect())
-    with opener.open(urllib.request.Request(url, headers={"User-Agent": "Terminal-Elite-pinned-inputs"}), timeout=60) as response:
-        trusted_url(response.geturl())
-        data = response.read((size if size is not None else MAX_BYTES) + 1)
+    for attempt in range(4):
+        try:
+            with opener.open(urllib.request.Request(url, headers={"User-Agent": "Terminal-Elite-pinned-inputs"}), timeout=60) as response:
+                trusted_url(response.geturl())
+                data = response.read((size if size is not None else MAX_BYTES) + 1)
+            break
+        except urllib.error.HTTPError as error:
+            if error.code not in (429, 500, 502, 503, 504) or attempt == 3:
+                raise
+            delay = 2 ** (attempt + 1)
+            header = error.headers.get("Retry-After")
+            if header:
+                try:
+                    delay = max(delay, int(header))
+                except ValueError:
+                    date = email.utils.parsedate_to_datetime(header)
+                    delay = max(delay, (date - datetime.datetime.now(datetime.timezone.utc)).total_seconds())
+            if delay > 60:
+                raise RuntimeError("Upstream requests a longer retry interval; stop") from error
+            print("UPSTREAM_RETRY", path.name, error.code, delay, flush=True)
+            error.close()
+            time.sleep(delay)
     require(len(data) <= MAX_BYTES and (size is None or len(data) == size),
             "Unexpected size: " + path.name)
     require(hashlib.sha256(data).hexdigest() == sha256, "Unexpected SHA256: " + path.name)
@@ -59,12 +82,26 @@ def safe_name(name):
     require(len(p.parts) == 1 and p.name == name and name not in (".", ".."), "Invalid filename")
     return name
 
+def native_sources(dest):
+    pins = {}
+    for line in (ROOT / "scripts/debian-native/sources.sha256").read_text().splitlines():
+        sha, name = line.split()
+        pins[safe_name(name)] = sha
+    require(set(pins) == set(NATIVE_URLS), "Unexpected native source inventory")
+    for name, url in NATIVE_URLS.items():
+        fetch(url, dest / "fontes-nativas" / name, pins[name])
+    return pins
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("destination", type=Path)
+    p.add_argument("--native-only", action="store_true")
     args = p.parse_args()
     dest = args.destination
     dest.mkdir(parents=True, exist_ok=False)
+    if args.native_only:
+        print("ELITE_NATIVE_SOURCES_VERIFIED", len(native_sources(dest)))
+        return
     docs = ROOT / "docs/evidencias"
     records = json.loads((docs / "workmanager-dependencias-etapa14.json").read_text())
     require(len(records) == 35 and len({r["name"] for r in records}) == 35,
@@ -89,13 +126,7 @@ def main():
         for record in package["files"]:
             fetch(record["url"], dest / "fontes-seguranca/sources" / safe_name(name) / safe_name(record["name"]),
                   record["sha256"], int(record["size"]))
-    pins = {}
-    for line in (ROOT / "scripts/debian-native/sources.sha256").read_text().splitlines():
-        sha, name = line.split()
-        pins[safe_name(name)] = sha
-    require(set(pins) == set(NATIVE_URLS), "Unexpected native source inventory")
-    for name, url in NATIVE_URLS.items():
-        fetch(url, dest / "fontes-nativas" / name, pins[name])
+    pins = native_sources(dest)
     print("ELITE_UPSTREAM_INPUTS_VERIFIED", 70 + len(security) + sum(len(x["files"]) for x in source["source_packages"].values()) + len(pins))
 
 if __name__ == "__main__":
