@@ -146,9 +146,13 @@ public final class DebianTestActivity extends Activity {
     }
     public boolean preparationShown(){return preparationShown;}
     private void attach(){
+        boolean resumeUpdates;
         try{
             if(owner.accountWork()!=null||owner.needsAccountWizard()){showAccountWizard();return;}
-            owner.initialize();
+            resumeUpdates=owner.sessions().entries().isEmpty()&&
+                ((getIntent()!=null&&UpdateNotifier.OPEN.equals(getIntent().getAction()))||
+                    owner.updates().state().phase==UpdateCoordinator.Phase.VERIFIED);
+            if(!resumeUpdates)owner.initialize();
         }
         catch(IOException|RuntimeException e){
             AlertDialog.Builder error=EliteDialogs.builder(this).setTitle("Não foi possível iniciar")
@@ -168,7 +172,9 @@ public final class DebianTestActivity extends Activity {
         if(Build.VERSION.SDK_INT>=30)modernInsets(screen);
         if(visible){screen.start();owner.foreground();}
         if(!owner.instrumentationMode())requestNotificationPermission();
-        handleNotificationIntent(getIntent());owner.startRemoteIfSelected();
+        handleNotificationIntent(getIntent());
+        if(resumeUpdates&&!updateCenterOpen)updatesCenter();
+        if(!resumeUpdates)owner.startRemoteIfSelected();
         if(visible)startUpdateObservation();
         if(!owner.instrumentationMode())try{
             String news=com.terminal.elite.debian.update.UpdateInstaller.whatsNew(this);
@@ -455,6 +461,7 @@ public final class DebianTestActivity extends Activity {
             public String environment(){return "Debian";}
             public boolean connectionCenters(){return true;}
             public boolean updatesCenter(){return true;}
+            public boolean closesExitedShell(SessionRegistry.Entry entry){return owner.closesExitedShell(entry);}
             public void action(BlackNeonScreen.Action a){route(a);}
         });
     }
@@ -601,7 +608,7 @@ public final class DebianTestActivity extends Activity {
                 }).create());return;
         }
         show(EliteDialogs.builder(this).setTitle("Instalar atualização?")
-            .setMessage("Salve os trabalhos e encerre operações importantes. Encerre as sessões pelo comando exit antes de continuar. Os metadados críticos terão backup privado e o Android pedirá a confirmação final. Os arquivos e pacotes existentes não serão reinstalados.")
+            .setMessage("Salve os trabalhos e encerre operações importantes. Encerre as sessões pelo comando exit. Se a última fechar o aplicativo, abra-o novamente para retomar a instalação. Os metadados críticos terão backup privado e o Android pedirá a confirmação final. Os arquivos e pacotes existentes não serão reinstalados.")
             .setNegativeButton("Cancelar",null).setPositiveButton("Preparar instalação",(d,w)->{
                 if(manager.install(owner))updatesCenter();else message("Atualização","Instalação indisponível neste momento.");
             }).create());

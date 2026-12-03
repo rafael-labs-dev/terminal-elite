@@ -58,7 +58,7 @@ public final class DebianTestApplication extends Application implements androidx
         }
         try{
             for(SessionRegistry.Entry entry:registry.entries())registry.remove(entry.id());
-            synchronized(this){paths.clear();sessionKinds.clear();initialized=false;}
+            synchronized(this){paths.clear();sessionKinds.clear();shellSessions.clear();initialized=false;}
             long until=android.os.SystemClock.elapsedRealtime()+15000;
             while(registry.activeWorkers()!=0&&android.os.SystemClock.elapsedRealtime()<until)Thread.sleep(100);
             if(registry.activeWorkers()!=0)throw new IOException("Sessões ainda em encerramento");
@@ -93,6 +93,7 @@ public final class DebianTestApplication extends Application implements androidx
     private DebianCommands commands;
     public synchronized DebianCommands commands(){if(commands==null)commands=new DebianCommands(this);return commands;}
     private final Map<Long,String> sessionKinds=new HashMap<>();
+    private final java.util.Set<Long> shellSessions=new java.util.HashSet<>();
     public synchronized DebianConnections connections()throws IOException{
         if(connections==null)connections=new DebianConnections(this,prepare(),account());return connections;
     }
@@ -102,6 +103,7 @@ public final class DebianTestApplication extends Application implements androidx
             requireUnfrozen();
             SessionRegistry.Entry e=registry.create(launch.protocol+" — "+favorite.label,r.executable(),launch.argv,r.environment(),r.work().getPath(),24,80);
             paths.put(e.id(),launch.cwd);sessionKinds.put(e.id(),launch.protocol+" • "+launch.endpoint);
+            trackShell(e);
             sessionKinds.keySet().removeIf(id->registry.get(id)==null);
             return e;
         }
@@ -252,8 +254,14 @@ public final class DebianTestApplication extends Application implements androidx
             launch.argv,r.environment(),r.work().getPath(),24,80);
         paths.keySet().removeIf(id->registry.get(id)==null);
         paths.put(e.id(),launch.cwd);
+        trackShell(e);
         return e;
     }
+    private void trackShell(SessionRegistry.Entry entry){
+        shellSessions.removeIf(id->registry.get(id)==null);
+        shellSessions.add(entry.id());
+    }
+    public synchronized boolean closesExitedShell(SessionRegistry.Entry entry){return shellSessions.contains(entry.id());}
     public synchronized String path(SessionRegistry.Entry e){return paths.getOrDefault(e.id(),"/root");}
     public void recheckSharedAccess(){
         if(com.terminal.elite.product.StorageLocations.sharedGranted(this))return;
@@ -263,7 +271,7 @@ public final class DebianTestApplication extends Application implements androidx
     }
     public synchronized void endSessions(){
         for(SessionRegistry.Entry entry:registry.entries())registry.remove(entry.id());
-        paths.clear();sessionKinds.clear();initialized=false;stopRemote();
+        paths.clear();sessionKinds.clear();shellSessions.clear();initialized=false;stopRemote();
     }
     public void foreground(){
         if(registry.activeWorkers()==0)return;

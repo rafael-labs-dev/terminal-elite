@@ -51,6 +51,7 @@ public final class BlackNeonScreen extends LinearLayout {
         default String environment(){return "Android";}
         default boolean connectionCenters(){return false;}
         default boolean updatesCenter(){return false;}
+        default boolean closesExitedShell(SessionRegistry.Entry entry){return false;}
     }
     private static final int GRAPHITE=EliteDialogs.GRAPHITE, TEXT=EliteDialogs.TEXT, ACCENT=EliteDialogs.ACCENT,
         SURFACE=EliteDialogs.SURFACE, PRESSED=EliteDialogs.PRESSED, DIVIDER=EliteDialogs.BORDER;
@@ -76,6 +77,7 @@ public final class BlackNeonScreen extends LinearLayout {
     private final Runnable ticker=new Runnable() {
         @Override public void run() {
             if(!started) return;
+            if(closeExitedShells())return;
             refresh();
             postDelayed(this,250);
         }
@@ -416,15 +418,27 @@ public final class BlackNeonScreen extends LinearLayout {
             +(last?"Ao fechar a última sessão, o aplicativo será encerrado.":"As outras sessões permanecerão abertas.");
         showSessionDialog(EliteDialogs.builder(getContext()).setTitle("Fechar sessão?").setMessage(message)
             .setNegativeButton("Cancelar",null).setPositiveButton("Fechar sessão",(d,w)->{
-                if(!sessions.remove(e.id()))return;
-                if(sessions.entries().isEmpty()){
-                    closeDrawer();
-                    host.action(Action.EXIT);
-                }else{
-                    refresh();
-                    renderRows();
-                }
+                if(sessions.remove(e.id()))afterCloseSession();
             }));
+    }
+    private boolean closeExitedShells(){
+        SessionRegistry sessions=host.sessions();
+        boolean removed=false;
+        for(SessionRegistry.Entry entry:sessions.entries()){
+            if(entry.controller().state()==SessionController.State.EXITED&&host.closesExitedShell(entry))
+                removed|=sessions.remove(entry.id());
+        }
+        return removed&&afterCloseSession();
+    }
+    private boolean afterCloseSession(){
+        if(host.sessions().entries().isEmpty()){
+            closeDrawer();
+            host.action(Action.EXIT);
+            return true;
+        }
+        refresh();
+        if(drawerOpen())renderRows();
+        return false;
     }
     private void renderRows(){
         sessionRows.removeAllViews();

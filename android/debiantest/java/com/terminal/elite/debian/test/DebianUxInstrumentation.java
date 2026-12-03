@@ -352,6 +352,24 @@ public final class DebianUxInstrumentation extends Instrumentation {
             end=SystemClock.elapsedRealtime()+10000;
             while(!Files.exists(resized)&&SystemClock.elapsedRealtime()<end)Thread.sleep(50);
             check(Files.exists(resized),"Terminal stopped accepting input after resize");
+            phase="shell exit switches session";
+            for(boolean ctrlD:new boolean[]{false,true}){
+                SessionRegistry.Entry original=owner.sessions().selected();
+                SessionRegistry.Entry temporary=owner.create("Sessão temporária",null);
+                SessionController target=temporary.controller();
+                await(()->target.state()==SessionController.State.RUNNING&&target.frame()!=null&&target.frame().bracketedPaste(),10000,"Temporary shell not ready");
+                await(()->(Long)field(a.screen(),"bound")==temporary.id(),5000,"Temporary session not selected");
+                if(ctrlD)runOnMainSync(()->{
+                    v.requestFocus();
+                    v.setAuxiliaryModifiers(true,false);
+                    InputConnection input=v.onCreateInputConnection(new EditorInfo());
+                    if(!input.commitText("d",1))throw new AssertionError("Ctrl+D rejected");
+                });
+                else send(target,"exit\r");
+                await(()->owner.sessions().get(temporary.id())==null,8000,"Exited interactive session retained");
+                check(!a.isFinishing()&&owner.sessions().selectedId()==original.id(),"Exit did not switch to remaining session");
+            }
+            out.putString("shellExit","ELITE_EXIT_AND_CTRL_D_SWITCH_SESSION_OK");
             phase="close last session";
             runOnMainSync(()->{
                 try{owner.create("Sessão extra de teste",null);}
