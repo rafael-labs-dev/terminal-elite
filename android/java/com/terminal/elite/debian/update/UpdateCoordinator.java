@@ -44,9 +44,16 @@ public final class UpdateCoordinator {
         return preferences.edit().putBoolean("automatic",automatic).putBoolean("notifications",notifications).commit();
     }
     public boolean offerOnOpen(State s){
-        return s.phase==Phase.AVAILABLE&&s.manifest!=null&&preferences.getLong("lastOffer",0)<s.manifest.versionCode;
+        return s.phase==Phase.AVAILABLE&&s.manifest!=null&&
+            UpdateReminder.canShow(preferences,"lastOffer",s.manifest.versionCode,System.currentTimeMillis());
     }
-    public boolean offered(long version){return preferences.edit().putLong("lastOffer",version).commit();}
+    public boolean offered(long version){return UpdateReminder.shown(preferences,"lastOffer",version,System.currentTimeMillis());}
+    public boolean postpone(long version){
+        return UpdateReminder.postpone(preferences,version,System.currentTimeMillis());
+    }
+    public boolean postponed(long version){
+        return UpdateReminder.postponed(preferences,version,System.currentTimeMillis());
+    }
     private synchronized boolean beginCheck(boolean manual){
         long now=android.os.SystemClock.elapsedRealtime();
         if(busy||(state.phase==Phase.VERIFIED||state.phase==Phase.INSTALLING)||(!manual&&(!automatic()||!ReleaseManifest.PACKAGE.equals(app.getPackageName())))||(lastCheck!=0&&now-lastCheck<(manual?30000L:checkFailed?3600000L:86400000L)))return false;

@@ -16,7 +16,8 @@ public final class UpdateNotifier {
     }
     static synchronized boolean notifyVersion(Context c,Class<? extends Activity> activity,long code,String name){
         SharedPreferences prefs=c.getSharedPreferences("elite-update-v1",Context.MODE_PRIVATE);
-        if(!prefs.getBoolean("notifications",true)||prefs.getLong("lastNotified",0)>=code)return false;
+        if(!prefs.getBoolean("notifications",true)||
+            !UpdateReminder.canShow(prefs,"lastNotified",code,System.currentTimeMillis()))return false;
         NotificationManager nm=c.getSystemService(NotificationManager.class);
         if(nm==null||!nm.areNotificationsEnabled())return false;
         if(Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return false;
@@ -30,8 +31,8 @@ public final class UpdateNotifier {
         Notification n=new Notification.Builder(c,CHANNEL).setSmallIcon(icon).setContentTitle("Atualização do Terminal Elite")
             .setContentText("Nova versão "+name+" disponível.").setContentIntent(pi)
             .setAutoCancel(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE).build();
-        try{nm.notify(ID,n);return prefs.edit().putLong("lastNotified",code).commit();}
+        try{nm.notify(ID,n);return UpdateReminder.shown(prefs,"lastNotified",code,System.currentTimeMillis());}
         catch(SecurityException denied){return false;}
     }
-    public static void clear(Context c){NotificationManager nm=c.getSystemService(NotificationManager.class);if(nm!=null)nm.cancel(ID);}
+    public static synchronized void clear(Context c){NotificationManager nm=c.getSystemService(NotificationManager.class);if(nm!=null)nm.cancel(ID);}
 }

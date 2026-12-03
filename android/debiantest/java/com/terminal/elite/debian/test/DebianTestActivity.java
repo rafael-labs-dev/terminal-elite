@@ -58,14 +58,17 @@ public final class DebianTestActivity extends Activity {
             boolean offer=state.phase==UpdateCoordinator.Phase.AVAILABLE&&state.manifest!=null;
             if(state!=lastUpdateState){
                 lastUpdateState=state;
-                screen.updateAvailable(offer?state.manifest.versionName:null);
+                screen.updateAvailable(offer&&!manager.postponed(state.manifest.versionCode)?state.manifest.versionName:null);
                 if(offer)UpdateNotifier.post(DebianTestActivity.this,DebianTestActivity.class,state);
                 if(updateCenterOpen&&dialog==updateDialog&&dialog!=null&&dialog.isShowing()&&state.phase!=UpdateCoordinator.Phase.DOWNLOADING)updatesCenter();
             }
             if(offer&&!updateCenterOpen&&(dialog==null||!dialog.isShowing())&&manager.offerOnOpen(state)&&manager.offered(state.manifest.versionCode)){
+                screen.updateAvailable(state.manifest.versionName);
+                UpdateNotifier.post(DebianTestActivity.this,DebianTestActivity.class,state);
                 show(EliteDialogs.builder(DebianTestActivity.this).setTitle("Nova versão disponível")
                     .setMessage("Terminal Elite "+state.manifest.versionName+"\n\n"+state.release.notes+"\n\nSalve seus trabalhos antes de instalar.")
-                    .setNegativeButton("Agora não",null).setPositiveButton("Baixar e atualizar",(d,w)->{manager.download();updatesCenter();}).create());
+                    .setNegativeButton("Me avise mais tarde",(d,w)->postponeUpdate(manager,state.manifest.versionCode))
+                    .setPositiveButton("Baixar e atualizar",(d,w)->{manager.download();updatesCenter();}).create());
             }
             if(updateCenterOpen&&dialog==updateDialog&&dialog!=null&&dialog.isShowing()&&state.phase==UpdateCoordinator.Phase.DOWNLOADING&&downloadProgress!=null){
                 downloadProgress.setProgress((int)(100L*state.received/Math.max(1,state.total)));
@@ -588,7 +591,14 @@ public final class DebianTestActivity extends Activity {
         android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(content);
         AlertDialog.Builder builder=EliteDialogs.builder(this).setTitle("Atualizações e novidades").setView(scroll)
             .setNegativeButton("Fechar",(d,w)->updateCenterOpen=false);
-        if(state.phase==UpdateCoordinator.Phase.AVAILABLE)builder.setPositiveButton("Baixar e atualizar",(d,w)->{manager.download();updatesCenter();});
+        if(state.phase==UpdateCoordinator.Phase.AVAILABLE){
+            builder.setPositiveButton("Baixar e atualizar",(d,w)->{manager.download();updatesCenter();});
+            if(state.manifest!=null&&!manager.postponed(state.manifest.versionCode))
+                builder.setNeutralButton("Me avise mais tarde",(d,w)->{
+                    updateCenterOpen=false;
+                    postponeUpdate(manager,state.manifest.versionCode);
+                });
+        }
         else if(state.phase==UpdateCoordinator.Phase.DOWNLOADING)builder.setPositiveButton("Cancelar download",(d,w)->{manager.cancelDownload();updatesCenter();});
         else if(state.phase==UpdateCoordinator.Phase.VERIFIED){
             if(com.terminal.elite.debian.update.UpdateInstaller.homologated()&&!manager.installRequested())
@@ -604,6 +614,13 @@ public final class DebianTestActivity extends Activity {
         // Replacement of the history dialog is not an explicit close.
         AlertDialog next=builder.create();next.setOnCancelListener(d->updateCenterOpen=false);
         updateDialog=next;show(next);
+    }
+    private void postponeUpdate(UpdateCoordinator manager,long version){
+        if(manager.postpone(version)){
+            UpdateNotifier.clear(this);
+            if(screen!=null)screen.updateAvailable(null);
+            android.widget.Toast.makeText(this,"Aviso adiado por 24 horas.",android.widget.Toast.LENGTH_SHORT).show();
+        }else message("Atualização","Não foi possível adiar o aviso.");
     }
     private boolean updateUiHasFocus(){
         if(dialog==null||!dialog.isShowing())return hasWindowFocus();
