@@ -41,3 +41,8 @@ Os 13 backups de etapas foram arquivados no GitHub privado e recuperados integra
 ## Inventário e recuperação histórica ampliada
 
 O inventário dependencia.md foi lido integralmente e sua cópia no arquivo privado foi verificada byte a byte. Foram recuperadas alterações históricas de worktrees e receitas retiradas, incluindo o checkpoint Codespace que não estava no remoto (preservado em bundle incremental validado). Ver as evidências de integridade. A limpeza continua condicionada à preservação dos arquivos históricos restantes, cadeia de compilação e assinatura oficial.
+
+
+## Validação da compilação pública e auditoria complementar
+
+O pipeline validar-insumos-debian.yml concluiu todos os quatro jobs em 47038740031. O modo source-audit monta o APK experimental sem extrair APKs anteriores, recuperando os insumos fixados e recompilando JNI/PRoot/talloc/shmem com NDK oficial. Os hashes originais continuam exigidos no modo anterior; não substituir binários homologados sem ensaio. O certificado descartável não é a identidade permanente. CTest aprovado 11/11 em 47038739601. O repositório privado preserva o snapshot original, os insumos, os backups, os logs técnicos e as referências históricas. O inventário local foi conferido, mas arquivos integrais de migração e evidências binárias ainda precisam de verificação específica. O laboratório permanece preservado. Nenhuma limpeza antes da autorização expressa posterior à auditoria completa.
