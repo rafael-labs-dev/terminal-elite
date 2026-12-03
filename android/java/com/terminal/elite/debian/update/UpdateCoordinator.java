@@ -27,7 +27,7 @@ public final class UpdateCoordinator {
     private final SharedPreferences preferences;
     private final ExecutorService executor=Executors.newSingleThreadExecutor(r->new Thread(r,"elite-update-worker"));
     private volatile State state=new State(Phase.IDLE,null,null,0,0,"Nenhuma atualização verificada");
-    private boolean busy;
+    private boolean busy,installRequested;
     private volatile Thread downloadThread;
     private volatile boolean cancel;
     private File verified;
@@ -92,7 +92,8 @@ public final class UpdateCoordinator {
     public synchronized boolean download(){
         State current=state;
         if(busy||current.phase!=Phase.AVAILABLE||current.manifest==null||!ReleaseManifest.PACKAGE.equals(app.getPackageName()))return false;
-        busy=true;cancel=false;state=new State(Phase.DOWNLOADING,current.release,current.manifest,0,current.manifest.size,"Baixando e verificando APK");
+        busy=true;cancel=false;installRequested=UpdateInstaller.homologated();
+        state=new State(Phase.DOWNLOADING,current.release,current.manifest,0,current.manifest.size,"Baixando e verificando APK");
         executor.execute(()->{
             downloadThread=Thread.currentThread();
             try{
@@ -105,16 +106,25 @@ public final class UpdateCoordinator {
                 state=new State(Phase.VERIFIED,current.release,current.manifest,current.manifest.size,current.manifest.size,
                     "APK verificado. Salve seus trabalhos antes de instalar.");
             }catch(IOException|RuntimeException e){
-                state=new State(Phase.AVAILABLE,current.release,current.manifest,0,current.manifest.size,cancel?"Download cancelado":"Falha no download ou na verificação");
+                synchronized(this){
+                    installRequested=false;
+                    state=new State(Phase.AVAILABLE,current.release,current.manifest,0,current.manifest.size,cancel?"Download cancelado":"Falha no download ou na verificação");
+                }
             }finally{Thread.interrupted();downloadThread=null;synchronized(this){busy=false;}}
         });
         return true;
     }
+    public synchronized boolean installRequested(){return installRequested;}
+    public synchronized void requestInstall(){
+        if(!busy&&state.phase==Phase.VERIFIED&&verified!=null&&UpdateInstaller.homologated())installRequested=true;
+    }
+    public synchronized void cancelInstallRequest(){installRequested=false;}
     public synchronized boolean install(com.terminal.elite.debian.test.DebianTestApplication owner){
         if(!UpdateInstaller.homologated())return false;
         State current=state;
         if(busy||current.phase!=Phase.VERIFIED||verified==null||!ReleaseManifest.PACKAGE.equals(app.getPackageName())||!UpdateInstaller.allowed(app))return false;
-        busy=true;state=new State(Phase.INSTALLING,current.release,current.manifest,current.total,current.total,"Preparando backup e instalador Android");
+        busy=true;installRequested=false;
+        state=new State(Phase.INSTALLING,current.release,current.manifest,current.total,current.total,"Preparando backup e instalador Android");
         executor.execute(()->{
             try{
                 owner.quiesceForUpdate();
@@ -150,6 +160,6 @@ public final class UpdateCoordinator {
     public synchronized boolean discard(){
         if(busy||verified==null)return false;
         if(!verified.delete())return false;
-        verified=null;state=new State(Phase.IDLE,null,null,0,0,"Download descartado");return true;
+        verified=null;installRequested=false;state=new State(Phase.IDLE,null,null,0,0,"Download descartado");return true;
     }
 }

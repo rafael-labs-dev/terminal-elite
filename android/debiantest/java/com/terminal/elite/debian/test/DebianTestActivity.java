@@ -36,7 +36,8 @@ public final class DebianTestActivity extends Activity {
     private boolean loading;
     private boolean preparationShown;
     private EliteAccountPanel accountPanel;
-    private boolean updateCenterOpen;
+    private static final int INSTALL_ORIGIN_REQUEST=903;
+    private boolean updateCenterOpen,waitingForInstallOrigin;
     private AlertDialog updateDialog;
     private UpdateCoordinator.State lastUpdateState;
     private final Runnable observeUpdates=new Runnable(){
@@ -70,6 +71,8 @@ public final class DebianTestActivity extends Activity {
                 downloadProgress.setProgress((int)(100L*state.received/Math.max(1,state.total)));
                 downloadText.setText("Recebidos "+state.received+" de "+state.total+" bytes");
             }
+            if(state.phase==UpdateCoordinator.Phase.VERIFIED&&manager.installRequested()&&hasWindowFocus()
+                &&(dialog==null||!dialog.isShowing()||dialog==updateDialog))advanceInstall(manager);
             if(updateCenterOpen||com.terminal.elite.debian.update.ReleaseManifest.PACKAGE.equals(getPackageName()))setupHandler.postDelayed(this,1000);
         }
     };
@@ -115,6 +118,7 @@ public final class DebianTestActivity extends Activity {
     };
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);owner=(DebianTestApplication)getApplication();
+        waitingForInstallOrigin=state!=null&&state.getBoolean("waiting-install-origin");
         beginPreparation(false,false);
     }
     private void beginPreparation(){beginPreparation(false,true);}
@@ -549,7 +553,11 @@ public final class DebianTestActivity extends Activity {
         catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
         StringBuilder text=new StringBuilder("Versão instalada: "+installed+"\n"+state.message+"\n"+snapshot.status);
         if(state.manifest!=null)text.append("\nVersão disponível: ").append(state.manifest.versionName);
-        if(state.phase==UpdateCoordinator.Phase.VERIFIED&&!com.terminal.elite.debian.update.UpdateInstaller.homologated())text.append("\nInstalação ainda não homologada.");
+        if(state.phase==UpdateCoordinator.Phase.VERIFIED){
+            if(!com.terminal.elite.debian.update.UpdateInstaller.homologated())text.append("\nInstalação ainda não homologada.");
+            else if(manager.installRequested()&&owner.sessions().activeWorkers()!=0)
+                text.append("\nEncerre as sessões com exit após salvar seus trabalhos. Se a última sessão fechar o aplicativo, abra-o para retomar a atualização.");
+        }
         if(snapshot.synced>0)text.append("\nÚltima sincronização: ").append(java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(snapshot.synced)));
         if(snapshot.releases.isEmpty())text.append(snapshot.synced==0?"\n\nNenhum histórico sincronizado.":"\n\nNenhuma versão estável na última sincronização.");
         for(ReleaseRepository.Release release:snapshot.releases){
@@ -581,10 +589,11 @@ public final class DebianTestActivity extends Activity {
         android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(content);
         AlertDialog.Builder builder=EliteDialogs.builder(this).setTitle("Atualizações e novidades").setView(scroll)
             .setNegativeButton("Fechar",(d,w)->updateCenterOpen=false);
-        if(state.phase==UpdateCoordinator.Phase.AVAILABLE)builder.setPositiveButton("Baixar APK",(d,w)->{manager.download();updatesCenter();});
+        if(state.phase==UpdateCoordinator.Phase.AVAILABLE)builder.setPositiveButton("Baixar e atualizar",(d,w)->{manager.download();updatesCenter();});
         else if(state.phase==UpdateCoordinator.Phase.DOWNLOADING)builder.setPositiveButton("Cancelar download",(d,w)->{manager.cancelDownload();updatesCenter();});
         else if(state.phase==UpdateCoordinator.Phase.VERIFIED){
-            if(com.terminal.elite.debian.update.UpdateInstaller.homologated())builder.setPositiveButton("Instalar atualização",(d,w)->confirmInstall(manager));
+            if(com.terminal.elite.debian.update.UpdateInstaller.homologated()&&!manager.installRequested())
+                builder.setPositiveButton("Instalar atualização",(d,w)->{manager.requestInstall();updatesCenter();});
             builder.setNeutralButton("Descartar APK",(d,w)->{manager.discard();updatesCenter();});
         }else if(state.phase==UpdateCoordinator.Phase.INSTALLING)builder.setPositiveButton("Cancelar instalação",(d,w)->{
             if(manager.cancelInstall())updatesCenter();
@@ -597,21 +606,32 @@ public final class DebianTestActivity extends Activity {
         AlertDialog next=builder.create();next.setOnCancelListener(d->updateCenterOpen=false);
         updateDialog=next;show(next);
     }
-    private void confirmInstall(UpdateCoordinator manager){
-        if(!com.terminal.elite.debian.update.UpdateInstaller.homologated()){message("Atualização","Instalação ainda não homologada.");return;}
+    @SuppressWarnings("deprecation")
+    private void advanceInstall(UpdateCoordinator manager){
+        if(waitingForInstallOrigin||!com.terminal.elite.debian.update.UpdateInstaller.homologated())return;
         if(!com.terminal.elite.debian.update.UpdateInstaller.allowed(this)){
-            show(EliteDialogs.builder(this).setTitle("Autorizar instalação")
-                .setMessage("O Android exige autorização para instalar atualizações desta origem. Você poderá revisar a permissão nas configurações do sistema.")
-                .setNegativeButton("Cancelar",null).setPositiveButton("Abrir configurações",(d,w)->{
-                    try{startActivity(com.terminal.elite.debian.update.UpdateInstaller.permissionIntent(this));}
-                    catch(android.content.ActivityNotFoundException|SecurityException e){message("Atualização","Configuração indisponível.");}
-                }).create());return;
+            waitingForInstallOrigin=true;
+            try{startActivityForResult(com.terminal.elite.debian.update.UpdateInstaller.permissionIntent(this),INSTALL_ORIGIN_REQUEST);}
+            catch(android.content.ActivityNotFoundException|SecurityException e){
+                waitingForInstallOrigin=false;
+                manager.cancelInstallRequest();
+                message("Atualização","Configuração de instalação indisponível.");
+            }
+            return;
         }
-        show(EliteDialogs.builder(this).setTitle("Instalar atualização?")
-            .setMessage("Salve os trabalhos e encerre operações importantes. Encerre as sessões pelo comando exit. Se a última fechar o aplicativo, abra-o novamente para retomar a instalação. Os metadados críticos terão backup privado e o Android pedirá a confirmação final. Os arquivos e pacotes existentes não serão reinstalados.")
-            .setNegativeButton("Cancelar",null).setPositiveButton("Preparar instalação",(d,w)->{
-                if(manager.install(owner))updatesCenter();else message("Atualização","Instalação indisponível neste momento.");
-            }).create());
+        if(owner.sessions().activeWorkers()==0&&manager.install(owner))updatesCenter();
+    }
+    @Override protected void onSaveInstanceState(Bundle outState){
+        outState.putBoolean("waiting-install-origin",waitingForInstallOrigin);
+        super.onSaveInstanceState(outState);
+    }
+    @Override @SuppressWarnings("deprecation")
+    protected void onActivityResult(int requestCode,int resultCode,android.content.Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode!=INSTALL_ORIGIN_REQUEST)return;
+        waitingForInstallOrigin=false;
+        if(!com.terminal.elite.debian.update.UpdateInstaller.allowed(this))owner.updates().cancelInstallRequest();
+        if(screen!=null)updatesCenter();
     }
     private void storageAccess(){
         boolean granted=StorageLocations.sharedGranted(this);
