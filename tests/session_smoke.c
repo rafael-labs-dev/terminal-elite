@@ -1,0 +1,102 @@
+#define _POSIX_C_SOURCE 200809L
+#include "../native/elite_session.h"
+
+#include <assert.h>
+#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/wait.h>
+#include <time.h>
+
+int main(void) {
+    char *const env[] = {"PATH=/usr/bin:/bin", "TERM=xterm", NULL};
+    char *const args[] = {
+        "sh", "-c",
+        "IFS= read -r value; printf '\\033[2J\\033[H\\033[32m%s\\033[0m' \"$value\"; exit 7",
+        NULL
+    };
+
+    assert(elite_session_poll(NULL, 0) == ELITE_SESSION_ERROR && errno == EINVAL);
+    assert(elite_session_write(NULL, "x", 1) == -1 && errno == EINVAL);
+    assert(elite_session_resize(NULL, 4, 40) == -1 && errno == EINVAL);
+    assert(elite_session_reap(NULL, NULL) == -1 && errno == EINVAL);
+    assert(!elite_session_screen(NULL));
+    assert(!elite_session_start("/missing-elite-shell", args, env, "/", 4, 40));
+    assert(errno == ENOENT);
+    struct elite_session *session = elite_session_start("/bin/sh", args, env, "/", 4, 40);
+    assert(session);
+    assert(elite_session_poll(session, -2) == ELITE_SESSION_ERROR && errno == EINVAL);
+    assert(elite_session_write(session, NULL, 1) == -1 && errno == EINVAL);
+    assert(elite_session_write(session, NULL, 0) == 0);
+    const struct elite_screen *initial = elite_session_screen(session);
+    assert(elite_session_resize(session, 4, 40) == 0 && initial == elite_session_screen(session));
+    assert(elite_session_poll(session, 0) == ELITE_SESSION_IDLE);
+    assert(elite_session_write(session, "Elite\n", 6) == 6);
+
+    enum elite_session_event event = ELITE_SESSION_IDLE;
+    for (int i = 0; i < 20 && event != ELITE_SESSION_EOF; i++) {
+        event = elite_session_poll(session, 100);
+        assert(event != ELITE_SESSION_ERROR);
+    }
+    assert(event == ELITE_SESSION_EOF);
+    const struct elite_cell *cells = elite_screen_cells(elite_session_screen(session));
+    const char word[] = "Elite";
+    for (size_t i = 0; i < sizeof(word) - 1; i++)
+        assert(cells[i].codepoint == (uint32_t)word[i] && cells[i].foreground == 2);
+
+    int status;
+    int exited = 0;
+    for (int i = 0; i < 100 && !exited; i++) {
+        exited = elite_session_reap(session, &status);
+        assert(exited >= 0);
+        if (!exited) {
+            struct timespec delay = {.tv_nsec = 10000000};
+            nanosleep(&delay, NULL);
+        }
+    }
+    assert(exited == 1 && WIFEXITED(status) && WEXITSTATUS(status) == 7);
+    assert(elite_session_reap(session, &status) == 1 && WEXITSTATUS(status) == 7);
+    assert(elite_session_write(session, "x", 1) == -1 && errno == EPIPE);
+    elite_session_destroy(session);
+
+    session = elite_session_start("/bin/sh", args, env, "/", 4, 40);
+    assert(session);
+    elite_session_destroy(session);
+    char *const resize_args[] = {"sh", "-c",
+        "IFS= read -r value; printf '\\033[2J\\033[H'; stty size", NULL};
+    session = elite_session_start("/bin/sh", resize_args, env, "/", 4, 40);
+    assert(session);
+    assert(elite_session_resize(session, 0, 40) == -1 && errno == EINVAL);
+    unsigned rows, columns;
+    elite_screen_dimensions(elite_session_screen(session), &rows, &columns);
+    assert(rows == 4 && columns == 40);
+    assert(elite_session_resize(session, 7, 17) == 0);
+    elite_screen_dimensions(elite_session_screen(session), &rows, &columns);
+    assert(rows == 7 && columns == 17);
+    assert(elite_session_write(session, "x\n", 2) == 2);
+    event = ELITE_SESSION_IDLE;
+    for (int i = 0; i < 30 && event != ELITE_SESSION_EOF; i++) {
+        event = elite_session_poll(session, 100);
+        assert(event != ELITE_SESSION_ERROR);
+    }
+    assert(event == ELITE_SESSION_EOF);
+    const struct elite_cell *size_cells = elite_screen_cells(elite_session_screen(session));
+    assert(size_cells[0].codepoint == '7' && size_cells[1].codepoint == ' ' &&
+           size_cells[2].codepoint == '1' && size_cells[3].codepoint == '7');
+    assert(elite_session_resize(session, 4, 40) == -1 && errno == EPIPE);
+    elite_session_destroy(session);
+    char *const truncated_args[]={"sh","-c","printf 'A\\342\\202'",NULL};
+    session=elite_session_start("/bin/sh",truncated_args,env,"/tmp",3,10);assert(session);
+    event=ELITE_SESSION_IDLE;
+    for(int i=0;i<30 && event!=ELITE_SESSION_EOF;++i) {
+        event=elite_session_poll(session,100);assert(event!=ELITE_SESSION_ERROR);
+    }
+    assert(event==ELITE_SESSION_EOF);
+    cells=elite_screen_cells(elite_session_screen(session));
+    assert(cells[0].codepoint=='A' && cells[1].codepoint==0xfffd && cells[2].codepoint==' ');
+    assert(elite_session_poll(session,0)==ELITE_SESSION_EOF);
+    assert(cells[2].codepoint==' ');
+    elite_session_destroy(session);
+    puts("Sessão: PTY e tela redimensionados e tamanho do kernel conferido.");
+    puts("Sessão: entrada, ANSI, saída final, status e encerramento verificados.");
+}

@@ -1,0 +1,923 @@
+package com.terminal.elite.engine;
+
+import android.content.Context;
+import android.content.ClipData;
+import android.content.ClipDescription;
+import android.content.ClipboardManager;
+import android.os.Build;
+import android.os.PersistableBundle;
+import android.view.ScaleGestureDetector;
+import android.widget.PopupWindow;
+import android.widget.LinearLayout;
+import android.widget.Button;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.util.AttributeSet;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.os.Bundle;
+import android.view.View;
+import android.view.inputmethod.BaseInputConnection;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputMethodManager;
+import android.text.InputType;
+
+/**
+ * Own renderer of the engine's immutable frames. The external owner retains
+ * the controller across view recreation and explicitly closes it.
+ * All view operations take place on the main thread.
+ */
+public final class TerminalView extends View {
+    public interface InputRejectedListener { void onInputRejected(); }
+    private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final char[] glyph=new char[2*(1+NativeSession.MARK_LIMIT)];
+    private SessionController session;
+    private SessionController.Frame displayed;
+    private SessionController.HistoryFrame browsing;
+    private int historyBack, pendingLines;
+    private long pendingHistory;
+    private int touchPointer=-1;
+    private float touchStartX,touchStartY,touchLastY,touchRemainder;
+    private TerminalSelection selection;
+    private SessionController.Frame selectedFrame;
+    private SessionController.HistoryFrame selectedHistory;
+    private int selectedBack;
+    private PopupWindow selectionMenu;
+    private android.app.AlertDialog pendingPaste;
+    private final ScaleGestureDetector scaleDetector;
+    private float textSp=14f, gestureSp;
+    private boolean multiTouch;
+    private int movingHandle;
+    private final android.content.SharedPreferences appearance;
+    private boolean restoringSize;
+    private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
+    public float textSizeSp(){return textSp;}
+    private void saveSize(){appearance.edit().putFloat("font_sp",textSp).apply();}
+
+    private boolean touchDragging;
+    private final Runnable selectOnHold=() -> {
+        if(touchPointer!=-1 && !touchDragging && beginSelection(touchStartX,touchStartY)) {
+            touchDragging=true;
+            if(getParent()!=null) getParent().requestDisallowInterceptTouchEvent(true);
+            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        }
+    };
+    private final int touchSlop;
+    private InputRejectedListener rejection;
+    private float cellWidth=1, cellHeight=1, baseline=1;
+    private int requestedRows,requestedColumns;
+    private boolean scheduled;
+    private long inputGeneration, sessionGeneration, observedRejectedPastes;
+    private final Runnable refresh=new Runnable() {
+        @Override public void run() {
+            scheduled=false;
+            if(!visible() || session==null) return;
+            long rejected=session.rejectedPastes();
+            if(rejected!=observedRejectedPastes) {
+                observedRejectedPastes=rejected;
+                android.widget.Toast.makeText(getContext(),"Colagem cancelada: modo do terminal alterado.",android.widget.Toast.LENGTH_SHORT).show();
+            }
+            SessionController.Frame next=session.frame();
+            if(scrollLocked && (displayed==null || !displayed.compatible(next))) scrollLocked=false;
+            if(!scrollLocked && next!=displayed) {
+                displayed=next;
+                invalidate();
+            }
+            SessionController.State state=session.state();
+            if(state==SessionController.State.STARTING || state==SessionController.State.RUNNING ||
+                state==SessionController.State.DRAINING) schedule();
+            else {
+                // Re-read the final frame after observing the terminal state.
+                next=session.frame();
+                if(next!=displayed) { displayed=next; invalidate(); }
+            }
+            syncHistory();
+            if(selection!=null && !selectionValid()) clearSelection();
+        }
+    };
+    public TerminalView(Context context) { this(context,null); }
+    public TerminalView(Context context,AttributeSet attrs) {
+        super(context,attrs);
+        touchSlop=ViewConfiguration.get(context).getScaledTouchSlop();
+        setFocusable(true);
+        setFocusableInTouchMode(true);
+        setClickable(true);
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+        setContentDescription("Terminal");
+        paint.setTypeface(Typeface.MONOSPACE);
+        appearance=context.getSharedPreferences("elite-terminal-appearance",Context.MODE_PRIVATE);
+        Object stored=appearance.getAll().get("font_sp");
+        float saved=stored instanceof Number?((Number)stored).floatValue():14f;
+        if(!Float.isFinite(saved)||saved<8||saved>48)saved=14f;
+        restoringSize=true;setTextSizeSp(saved);restoringSize=false;
+        scaleDetector=new ScaleGestureDetector(context,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
+            @Override public boolean onScaleBegin(ScaleGestureDetector d){
+                clearSelection();removeCallbacks(selectOnHold);multiTouch=true;gestureSp=textSp;return true;
+            }
+            @Override public boolean onScale(ScaleGestureDetector d){
+                float factor=d.getScaleFactor();
+                if(Float.isFinite(factor)&&factor>0){
+                    gestureSp=Math.max(8f,Math.min(48f,gestureSp*factor));
+                    if(Math.abs(gestureSp-textSp)>=.12f)setTextSizeSp(gestureSp);
+                }
+                return true;
+            }
+            @Override public void onScaleEnd(ScaleGestureDetector d){saveSize();}
+        });
+        scaleDetector.setQuickScaleEnabled(false);scaleDetector.setStylusScaleEnabled(false);
+    }
+    public void setSession(SessionController value) {
+        if(session==value) return;
+        stopRefresh();
+        dismissPaste();
+        clearSelection();
+        removeCallbacks(selectOnHold);
+        touchPointer=-1;
+        resetHistory();
+        session=value;
+        scrollLocked=false;
+        setAuxiliaryModifiers(false,false);
+        sessionGeneration++;
+        observedRejectedPastes=value==null?0:value.rejectedPastes();
+        inputGeneration++;
+        handledKeys.clear();
+        displayed=value==null?null:value.frame();
+        requestedRows=requestedColumns=0;
+        requestDimensions();
+        invalidate();
+        schedule();
+        InputMethodManager manager=(InputMethodManager)getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+        if(manager!=null && hasFocus()) manager.restartInput(this);
+    }
+    public void setInputRejectedListener(InputRejectedListener value) { rejection=value; }
+    public void setTerminalTypeface(Typeface typeface,float sp) {
+        paint.setTypeface(java.util.Objects.requireNonNull(typeface));
+        setTextSizeSp(sp);
+    }
+    public void setTextSizeSp(float sp) {
+        if(!Float.isFinite(sp) || sp<8 || sp>48) throw new IllegalArgumentException("Invalid text size");
+        clearSelection();
+        textSp=sp;
+        if(!restoringSize&&!multiTouch)saveSize();
+        paint.setTextSize(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,sp,getResources().getDisplayMetrics()));
+        cellWidth=Math.max(1,(float)Math.ceil(paint.measureText("M")));
+        Paint.FontMetrics metrics=paint.getFontMetrics();
+        cellHeight=Math.max(1,(float)Math.ceil(metrics.descent-metrics.ascent));
+        baseline=-metrics.ascent;
+        requestDimensions();
+        invalidate();
+    }
+    private boolean visible() { return isAttachedToWindow() && getWindowVisibility()==VISIBLE && isShown(); }
+    private void schedule() {
+        if(!scheduled && session!=null && visible()) {
+            scheduled=true;
+            postDelayed(refresh,33);
+        }
+    }
+    private void stopRefresh() {
+        if(refresh!=null) removeCallbacks(refresh);
+        scheduled=false;
+    }
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        schedule();
+    }
+    @Override protected void onDetachedFromWindow() {
+        stopRefresh();
+        dismissPaste();
+        clearSelection();
+        removeCallbacks(selectOnHold);
+        touchPointer=-1;
+        resetHistory();
+        inputGeneration++;
+        handledKeys.clear();
+        sessionGeneration++;
+        super.onDetachedFromWindow();
+    }
+    @Override protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if(visibility==VISIBLE) schedule(); else { stopRefresh(); dismissPaste(); clearSelection(); removeCallbacks(selectOnHold); touchPointer=-1; }
+    }
+    @Override protected void onVisibilityChanged(View changedView,int visibility) {
+        super.onVisibilityChanged(changedView,visibility);
+        if(visibility==VISIBLE) schedule(); else { stopRefresh(); dismissPaste(); clearSelection(); removeCallbacks(selectOnHold); touchPointer=-1; }
+    }
+    @Override protected void onSizeChanged(int w,int h,int oldw,int oldh) {
+        super.onSizeChanged(w,h,oldw,oldh);
+        clearSelection();
+        requestDimensions();
+    }
+    private void requestDimensions() {
+        if(session==null || getWidth()<=0 || getHeight()<=0) return;
+        int cols=Math.max(1,Math.min(512,(int)((getWidth()-getPaddingLeft()-getPaddingRight())/cellWidth)));
+        int rows=Math.max(1,Math.min(512,(int)((getHeight()-getPaddingTop()-getPaddingBottom())/cellHeight)));
+        if(rows!=requestedRows || cols!=requestedColumns) {
+            if(session.resize(rows,cols)) {
+                scrollLocked=false;
+                resetHistory();
+                requestedRows=rows;
+                requestedColumns=cols;
+            }
+        }
+    }
+    private void resetHistory() {
+        clearSelection();
+        browsing=null;
+        historyBack=pendingLines=0;
+        pendingHistory=0;
+        invalidate();
+    }
+    private void syncHistory() {
+        if(browsing!=null && !browsing.compatible(displayed)) resetHistory();
+        if(session==null) return;
+        SessionController.State state=session.state();
+        if(state==SessionController.State.CLOSED || state==SessionController.State.FAILED) {
+            if(browsing!=null || pendingHistory!=0) resetHistory();
+            return;
+        }
+        if(pendingHistory==0) return;
+        SessionController.HistoryFrame next=session.historyFrame();
+        boolean ended=state==SessionController.State.EXITED;
+        if(next!=null && (next.request()>=pendingHistory || ended) && next.compatible(displayed)) {
+            browsing=next;
+            historyBack=Math.max(0,Math.min(next.historyRows(),pendingLines));
+            pendingHistory=0;
+            pendingLines=0;
+            if(historyBack==0) resetHistory(); else invalidate();
+        } else if(ended || state==SessionController.State.FAILED || state==SessionController.State.CLOSED) {
+            resetHistory();
+        }
+    }
+    /** Positive lines reveal older output; zero offset shows the live terminal. */
+    public boolean scrollHistoryBy(int lines) {
+        if(session==null || displayed==null || lines==0) return false;
+        clearSelection();
+        syncHistory();
+        if(browsing!=null) {
+            int next=(int)Math.max(0,Math.min((long)browsing.historyRows(),(long)historyBack+lines));
+            if(next==historyBack) return false;
+            historyBack=next;
+            if(next==0) resetHistory(); else invalidate();
+            return true;
+        }
+        if(pendingHistory!=0) {
+            pendingLines=(int)Math.max(0,Math.min(1000L,(long)pendingLines+lines));
+            if(pendingLines==0) resetHistory();
+            return true;
+        }
+        if(lines<0 || displayed.historyRows()==0) return false;
+        if(session.state()==SessionController.State.EXITED) {
+            SessionController.HistoryFrame last=session.historyFrame();
+            if(last==null || !last.compatible(displayed)) return false;
+            browsing=last;
+            historyBack=Math.min(lines,last.historyRows());
+            if(historyBack==0) { resetHistory(); return false; }
+            invalidate();
+            return true;
+        }
+        long request=session.requestHistory();
+        if(request==0) return false;
+        pendingHistory=request;
+        pendingLines=Math.min(lines,1000);
+        schedule();
+        return true;
+    }
+    private boolean selectionValid() {
+        return selection!=null && session!=null && selectedFrame!=null &&
+            selectedFrame.compatible(session.frame()) &&
+            session.state()!=SessionController.State.CLOSED &&
+            session.state()!=SessionController.State.FAILED;
+    }
+    private void clearSelection() {
+        selection=null;
+        selectedFrame=null;
+        selectedHistory=null;
+        selectedBack=0;
+        dismissSelectionMenu();
+        invalidate();
+    }
+    private int visibleRows(SessionController.Frame f) {
+        return Math.min(f.rows(),Math.max(0,(int)((getHeight()-getPaddingTop()-getPaddingBottom())/cellHeight)));
+    }
+    private int visibleCols(SessionController.Frame f) {
+        return Math.min(f.columns(),Math.max(0,(int)((getWidth()-getPaddingLeft()-getPaddingRight())/cellWidth)));
+    }
+    private int cellRow(float y,SessionController.Frame f) {
+        return Math.max(0,Math.min(visibleRows(f)-1,(int)((y-getPaddingTop())/cellHeight)));
+    }
+    private int cellCol(float x,SessionController.Frame f) {
+        return Math.max(0,Math.min(visibleCols(f)-1,(int)((x-getPaddingLeft())/cellWidth)));
+    }
+    private boolean beginSelection(float x,float y) {
+        if(session==null || displayed==null || pendingHistory!=0 ||
+           visibleRows(displayed)==0 || visibleCols(displayed)!=displayed.columns() ||
+           x<getPaddingLeft() || y<getPaddingTop() ||
+           x>=getPaddingLeft()+visibleCols(displayed)*cellWidth ||
+           y>=getPaddingTop()+visibleRows(displayed)*cellHeight) return false;
+        if(!displayed.compatible(session.frame()) || (browsing!=null && !browsing.compatible(displayed))) return false;
+        clearSelection();
+        selectedFrame=displayed;
+        selectedHistory=browsing;
+        selectedBack=browsing==null?0:historyBack;
+        selection=new TerminalSelection(TerminalSelection.viewport(selectedFrame,selectedHistory,selectedBack),
+            cellRow(y,selectedFrame),cellCol(x,selectedFrame));
+        if(!selectionValid()) { clearSelection(); return false; }
+        invalidate();
+        return true;
+    }
+    private void extendSelection(float x,float y) {
+        if(!selectionValid()) { clearSelection(); return; }
+        selection.extend(cellRow(y,selectedFrame),cellCol(x,selectedFrame));
+        invalidate();
+    }
+    /** Clipboard writes require an explicit copy action; never log selected text. */
+    public boolean copySelection() {
+        if(!selectionValid()) { clearSelection(); return false; }
+        ClipboardManager manager=(ClipboardManager)getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+        if(manager==null) return false;
+        String text=selection.text();
+        if(text.length()>65536) {
+            android.widget.Toast.makeText(getContext(),"Seleção muito extensa. Copie em partes.",android.widget.Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        ClipData clip=ClipData.newPlainText("Terminal Elite",text);
+        if(Build.VERSION.SDK_INT>=24) {
+            PersistableBundle extras=new PersistableBundle();
+            // The literal is understood on API 33+; older platforms ignore it.
+            extras.putBoolean("android.content.extra.IS_SENSITIVE",true);
+            ClipDescription description=clip.getDescription();
+            description.setExtras(extras);
+        }
+        try { manager.setPrimaryClip(clip); }
+        catch(SecurityException | IllegalStateException denied) { return false; }
+        clearSelection();
+        return true;
+    }
+    private void dismissSelectionMenu(){
+        PopupWindow old=selectionMenu;selectionMenu=null;if(old!=null)old.dismiss();
+    }
+    private void selectAllVisible(){
+        if(!selectionValid())return;
+        selection.selectAll();invalidate();showSelectionActions();
+    }
+    private void showSelectionActions(){
+        if(!selectionValid()){clearSelection();return;}
+        dismissSelectionMenu();
+        LinearLayout bar=new LinearLayout(getContext());bar.setPadding(dp(4),dp(4),dp(4),dp(4));
+        GradientDrawable surface=new GradientDrawable();surface.setColor(0xff101d29);surface.setCornerRadius(dp(10));surface.setStroke(dp(1),0xff32d3ff);bar.setBackground(surface);
+        String[] labels={"Copiar","Colar","Selecionar tudo"};
+        for(int i=0;i<labels.length;i++){
+            final int action=i;Button button=new Button(getContext());button.setAllCaps(false);button.setText(labels[i]);
+            button.setTextColor(0xff58b8ff);button.setTextSize(13);button.setMinWidth(0);button.setMinimumWidth(0);button.setPadding(dp(9),0,dp(9),0);
+            GradientDrawable item=new GradientDrawable();item.setColor(0xff101d29);item.setCornerRadius(dp(7));
+            button.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x5058b8ff),item,null));
+            bar.addView(button,new LinearLayout.LayoutParams(-2,dp(44)));
+            button.setOnClickListener(v->{
+                dismissSelectionMenu();
+                if(action==0)copySelection();
+                else if(action==1){clearSelection();requestFocus();pasteClipboard();}
+                else selectAllVisible();
+            });
+        }
+        PopupWindow popup=new PopupWindow(bar,-2,-2,false);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setOutsideTouchable(true);popup.setElevation(dp(8));popup.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
+        popup.setOnDismissListener(()->{if(selectionMenu==popup)selectionMenu=null;});
+        bar.measure(View.MeasureSpec.UNSPECIFIED,View.MeasureSpec.UNSPECIFIED);
+        int[] location=new int[2];getLocationInWindow(location);
+        int row=selection.first()/selectedFrame.columns();
+        int x=location[0]+Math.max(0,(getWidth()-bar.getMeasuredWidth())/2);
+        int y=location[1]+getPaddingTop()+Math.round(row*cellHeight)-bar.getMeasuredHeight()-dp(6);
+        if(y<location[1])y=location[1]+getPaddingTop()+Math.round((selection.last()/selectedFrame.columns()+1)*cellHeight)+dp(12);
+        y=Math.min(y,location[1]+Math.max(0,getHeight()-bar.getMeasuredHeight()));
+        selectionMenu=popup;popup.showAtLocation(this,Gravity.TOP|Gravity.LEFT,x,y);
+    }
+    public boolean selectingText(){return selectionValid();}
+    private int nearestHandle(float x,float y){
+        if(!selectionValid())return 0;
+        int cols=selectedFrame.columns(),first=selection.first(),last=selection.last();
+        float fx=getPaddingLeft()+(first%cols)*cellWidth,fy=getPaddingTop()+(first/cols+1)*cellHeight;
+        float lx=getPaddingLeft()+(last%cols+1)*cellWidth,ly=getPaddingTop()+(last/cols+1)*cellHeight;
+        float start=(x-fx)*(x-fx)+(y-fy)*(y-fy),end=(x-lx)*(x-lx)+(y-ly)*(y-ly);
+        return Math.min(start,end)<=dp(26)*dp(26)?(start<end?1:2):0;
+    }
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        if(event.getActionMasked()==MotionEvent.ACTION_DOWN)multiTouch=false;
+        scaleDetector.onTouchEvent(event);
+        if(event.getPointerCount()>1||multiTouch){
+            multiTouch=true;removeCallbacks(selectOnHold);touchPointer=-1;
+            if(event.getActionMasked()==MotionEvent.ACTION_POINTER_DOWN){clearSelection();if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);}
+            if(event.getActionMasked()==MotionEvent.ACTION_UP||event.getActionMasked()==MotionEvent.ACTION_CANCEL){
+                saveSize();multiTouch=false;touchDragging=false;
+                if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);
+            }
+            return true;
+        }
+        switch(event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                touchPointer=event.getPointerId(0);
+                touchStartX=event.getX(0);
+                touchStartY=touchLastY=event.getY(0);
+                touchRemainder=0;
+                touchDragging=false;
+                movingHandle=nearestHandle(touchStartX,touchStartY);
+                dismissSelectionMenu();
+                removeCallbacks(selectOnHold);
+                if(selection==null) postDelayed(selectOnHold,ViewConfiguration.getLongPressTimeout());
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                int index=event.findPointerIndex(touchPointer);
+                if(index<0) return true;
+                float y=event.getY(index);
+                float x=event.getX(index);
+                if(!touchDragging && (Math.abs(y-touchStartY)>touchSlop || Math.abs(x-touchStartX)>touchSlop)) {
+                    removeCallbacks(selectOnHold);
+                    touchDragging=true;
+                    touchLastY=touchStartY;
+                    if(getParent()!=null) getParent().requestDisallowInterceptTouchEvent(true);
+                }
+                if(touchDragging && selection!=null) {
+                    if(movingHandle==1){selection.moveStart(cellRow(y-cellHeight*.5f,selectedFrame),cellCol(x,selectedFrame));invalidate();}
+                    else if(movingHandle==2){selection.moveEnd(cellRow(y-cellHeight*.5f,selectedFrame),cellCol(x-cellWidth*.5f,selectedFrame));invalidate();}
+                    else extendSelection(x,y);
+                } else if(touchDragging) {
+                    touchRemainder+=y-touchLastY;
+                    int lines=(int)(touchRemainder/cellHeight);
+                    if(lines!=0) {
+                        touchRemainder-=lines*cellHeight;
+                        scrollHistoryBy(lines);
+                    }
+                }
+                touchLastY=y;
+                return true;
+            case MotionEvent.ACTION_POINTER_DOWN:
+                removeCallbacks(selectOnHold);
+                clearSelection();
+                touchDragging=true;
+                return true;
+            case MotionEvent.ACTION_POINTER_UP:
+                if(event.getPointerId(event.getActionIndex())==touchPointer) touchPointer=-1;
+                return true;
+            case MotionEvent.ACTION_UP:
+                removeCallbacks(selectOnHold);
+                boolean click=!touchDragging && touchPointer!=-1;
+                touchPointer=-1;
+                if(getParent()!=null) getParent().requestDisallowInterceptTouchEvent(false);
+                if(selection!=null) {
+                    if(click&&movingHandle==0) clearSelection(); else showSelectionActions();
+                } else if(click) performClick();
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                removeCallbacks(selectOnHold);
+                clearSelection();
+                touchPointer=-1;
+                if(getParent()!=null) getParent().requestDisallowInterceptTouchEvent(false);
+                return true;
+            default: return super.onTouchEvent(event);
+        }
+    }
+    @Override public boolean onGenericMotionEvent(MotionEvent event) {
+        if(event.getActionMasked()==MotionEvent.ACTION_SCROLL) {
+            float axis=event.getAxisValue(MotionEvent.AXIS_VSCROLL);
+            if(axis!=0) {
+                int lines=axis>0?Math.max(1,Math.round(axis*3)):Math.min(-1,Math.round(axis*3));
+                if(scrollHistoryBy(lines)) return true;
+            }
+        }
+        return super.onGenericMotionEvent(event);
+    }
+    @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info);
+        boolean older=displayed!=null && (browsing==null ? displayed.historyRows()>0 :
+            historyBack<browsing.historyRows());
+        boolean newer=historyBack>0 || pendingHistory!=0;
+        info.setScrollable(older || newer);
+        if(older) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD);
+        if(newer) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD);
+        if(selectionValid()) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_COPY);
+    }
+    @Override public boolean performAccessibilityAction(int action,Bundle args) {
+        if(action==AccessibilityNodeInfo.ACTION_COPY && copySelection()) return true;
+        int page=displayed==null?1:Math.max(1,displayed.rows()-1);
+        if(action==AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD && scrollHistoryBy(page)) return true;
+        if(action==AccessibilityNodeInfo.ACTION_SCROLL_FORWARD && scrollHistoryBy(-page)) return true;
+        return super.performAccessibilityAction(action,args);
+    }
+
+    @Override protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        if(getBackground()==null) canvas.drawColor(TerminalPalette.DEFAULT_BACKGROUND);
+        boolean selecting=selectionValid();
+        SessionController.Frame frame=selecting?selectedFrame:displayed;
+        if(frame==null) return;
+        SessionController.HistoryFrame old=selecting?selectedHistory:browsing;
+        int back=selecting?selectedBack:historyBack;
+        boolean historical=old!=null && back>0 && old.compatible(frame);
+        int save=canvas.save();
+        canvas.clipRect(getPaddingLeft(),getPaddingTop(),getWidth()-getPaddingRight(),getHeight()-getPaddingBottom());
+        canvas.translate(getPaddingLeft(),getPaddingTop());
+        int rows=Math.min(frame.rows(),Math.max(0,(int)Math.ceil((getHeight()-getPaddingTop()-getPaddingBottom())/cellHeight)));
+        int cols=Math.min(frame.columns(),Math.max(0,(int)Math.ceil((getWidth()-getPaddingLeft()-getPaddingRight())/cellWidth)));
+        paint.setStyle(Paint.Style.FILL);
+        boolean solidCursor=blockCursor && !selecting && !historical && frame.cursorVisible();
+        for(int r=0;r<rows;r++) {
+            float y=r*cellHeight;
+            // Paint complete background row before glyphs.
+            for(int c=0;c<cols;c++) {
+                int fg=historical?old.foreground(back,r,c):frame.foreground(r,c);
+                int bgCode=historical?old.background(back,r,c):frame.background(r,c);
+                int attrs=historical?old.attributes(back,r,c):frame.attributes(r,c);
+                int bg=TerminalPalette.background(fg,bgCode,attrs);
+                // Only the default, non-inverted cell is transparent over artwork.
+                // An explicit color that happens to equal the default stays opaque.
+                if(bg!=TerminalPalette.DEFAULT_BACKGROUND ||
+                    (getBackground()!=null && (bgCode!=16 || (attrs&TerminalPalette.INVERSE)!=0))) {
+                    paint.setColor(bg);
+                    canvas.drawRect(c*cellWidth,y,(c+1)*cellWidth,y+cellHeight,paint);
+                }
+            }
+            if(solidCursor && r==frame.cursorRow() && frame.cursorColumn()<cols) {
+                paint.setColor(0xfff1f5fa);
+                float x=frame.cursorColumn()*cellWidth;
+                canvas.drawRect(x,y,x+cellWidth,y+cellHeight,paint);
+            }
+            if(selecting) {
+                paint.setColor(0x8040bfd4);
+                for(int c=0;c<cols;c++) if(selection.contains(r,c))
+                    canvas.drawRect(c*cellWidth,y,(c+1)*cellWidth,y+cellHeight,paint);
+            }
+            for(int c=0;c<cols;c++) {
+                int cp=historical?old.codepoint(back,r,c):frame.codepoint(r,c);
+                int width=historical?old.width(back,r,c):frame.width(r,c);
+                if(width==0) continue;
+                int firstMark=historical?old.mark(back,r,c,0):frame.mark(r,c,0);
+                int attrs=historical?old.attributes(back,r,c):frame.attributes(r,c);
+                if((attrs&TerminalPalette.CONCEAL)!=0) continue;
+                if(cp==' ' && firstMark==0 && (attrs&(TerminalPalette.UNDERLINE|TerminalPalette.STRIKE))==0) continue;
+                if(!Character.isValidCodePoint(cp) || (cp>=0xd800 && cp<=0xdfff)) cp=0xfffd;
+                int n=Character.toChars(cp,glyph,0);
+                for(int k=0;k<NativeSession.MARK_LIMIT;k++) {
+                    int mark=historical?old.mark(back,r,c,k):frame.mark(r,c,k);
+                    if(mark==0) break;
+                    if(Character.isValidCodePoint(mark) && !(mark>=0xd800 && mark<=0xdfff))
+                        n+=Character.toChars(mark,glyph,n);
+                }
+                int fg=historical?old.foreground(back,r,c):frame.foreground(r,c);
+                int bg=historical?old.background(back,r,c):frame.background(r,c);
+                paint.setColor(solidCursor && r==frame.cursorRow() && c==frame.cursorColumn()?0xff010408:TerminalPalette.foreground(fg,bg,attrs));
+                paint.setFakeBoldText((attrs&TerminalPalette.BOLD)!=0);
+                paint.setTextSkewX((attrs&TerminalPalette.ITALIC)!=0?-.25f:0);
+                paint.setUnderlineText((attrs&TerminalPalette.UNDERLINE)!=0);
+                paint.setStrikeThruText((attrs&TerminalPalette.STRIKE)!=0);
+                int glyphSave=canvas.save();
+                canvas.clipRect(c*cellWidth,y,Math.min(cols,c+Math.max(1,Math.min(2,width)))*cellWidth,y+cellHeight);
+                canvas.drawText(glyph,0,n,c*cellWidth,y+baseline,paint);
+                canvas.restoreToCount(glyphSave);
+            }
+        }
+        paint.setFakeBoldText(false);
+        paint.setTextSkewX(0);
+        paint.setUnderlineText(false);
+        paint.setStrikeThruText(false);
+        if(!blockCursor && !selecting && !historical && frame.cursorVisible() && frame.cursorRow()<rows && frame.cursorColumn()<cols) {
+            paint.setColor(0xff50cddc);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1);
+            float x=frame.cursorColumn()*cellWidth,y=frame.cursorRow()*cellHeight;
+            canvas.drawRect(x+.5f,y+.5f,x+cellWidth-.5f,y+cellHeight-.5f,paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
+        if(selecting){
+            int first=selection.first(),last=selection.last(),count=frame.columns();
+            paint.setColor(0xff32d3ff);
+            for(int i=0;i<2;i++){
+                int index=i==0?first:last;float x=(index%count+i)*cellWidth,y=(index/count+1)*cellHeight;
+                float cx=Math.max(dp(6),Math.min(cols*cellWidth-dp(6),x));
+                float cy=Math.min(rows*cellHeight-dp(6),y);
+                canvas.drawRect(x-dp(1),Math.max(0,y-cellHeight),x+dp(1),cy,paint);
+                canvas.drawCircle(cx,cy,dp(5),paint);
+            }
+        }
+        canvas.restoreToCount(save);
+    }
+    private boolean send(byte[] bytes) {
+        boolean accepted=session!=null && session.send(bytes);
+        if(accepted) {
+            if(scrollLocked) setScrollLocked(false);
+            removeCallbacks(selectOnHold);
+            if(browsing!=null || pendingHistory!=0 || selection!=null) resetHistory();
+        }
+        if(!accepted && rejection!=null) rejection.onInputRejected();
+        return accepted;
+    }
+    private boolean auxiliaryCtrl,auxiliaryAlt,lockedCtrl,lockedAlt;
+    private boolean scrollLocked,blockCursor;
+    public void setBlockCursor(boolean value){blockCursor=value;invalidate();}
+    public boolean blockCursor(){return blockCursor;}
+    private int keyboardMode;
+    public void setKeyboardMode(int value){
+        if(value<0||value>2)throw new IllegalArgumentException("Invalid keyboard mode");
+        keyboardMode=value;
+    }
+    public int keyboardMode(){return keyboardMode;}
+    public void setTerminalMargin(int value){
+        if(value<0||value>16)throw new IllegalArgumentException("Invalid margin");
+        setPadding(dp(value),0,dp(value),0);clearSelection();requestDimensions();invalidate();
+    }
+    public boolean touchRequestsKeyboard(){
+        return keyboardMode==0||(keyboardMode==1&&getResources().getConfiguration().keyboard==android.content.res.Configuration.KEYBOARD_NOKEYS);
+    }
+    public void openKeyboard(){
+        requestFocus();
+        InputMethodManager manager=(InputMethodManager)getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+        if(manager!=null)manager.showSoftInput(this,InputMethodManager.SHOW_IMPLICIT);
+    }
+    /** Freeze the visible live frame, not the PTY or its history. */
+    public boolean scrollLocked() { return scrollLocked; }
+    public void setScrollLocked(boolean value) {
+        scrollLocked=value && session!=null && displayed!=null;
+        if(!scrollLocked) {
+            displayed=session==null?null:session.frame();
+            resetHistory();
+            schedule();
+        }
+        invalidate();
+    }
+    public void setAuxiliaryModifiers(boolean ctrl,boolean alt) {
+        auxiliaryCtrl=ctrl;auxiliaryAlt=alt;
+        if(!ctrl)lockedCtrl=false;
+        if(!alt)lockedAlt=false;
+    }
+    public void lockAuxiliary(boolean ctrl) {
+        if(ctrl){lockedCtrl=auxiliaryCtrl=!auxiliaryCtrl;}
+        else{lockedAlt=auxiliaryAlt=!auxiliaryAlt;}
+    }
+    public boolean auxiliaryLocked(boolean ctrl){return ctrl?lockedCtrl:lockedAlt;}
+    private void consumeAuxiliary(){setAuxiliaryModifiers(lockedCtrl,lockedAlt);}
+    public boolean auxiliaryCtrl() { return auxiliaryCtrl; }
+    public boolean auxiliaryAlt() { return auxiliaryAlt; }
+    public boolean sendKey(TerminalInput.Key key) { return sendKey(key,false,false,false); }
+    private boolean sendKey(TerminalInput.Key key,boolean shift,boolean alt,boolean ctrl) {
+        SessionController.Frame current=session==null?null:session.frame();
+        boolean accepted=send(TerminalInput.key(key,current!=null && current.applicationCursor(),shift,alt||auxiliaryAlt,ctrl||auxiliaryCtrl));
+        if(accepted) consumeAuxiliary();
+        return accepted;
+    }
+    public boolean sendText(CharSequence text) {
+        try {
+            if(auxiliaryCtrl || auxiliaryAlt) {
+                String value=java.util.Objects.requireNonNull(text).toString();
+                if(value.codePointCount(0,value.length())!=1) {
+                    if(rejection!=null) rejection.onInputRejected();
+                    return false;
+                }
+                byte[] bytes=TerminalInput.character(value.codePointAt(0),auxiliaryCtrl,auxiliaryAlt);
+                boolean accepted=bytes.length>0 && send(bytes);
+                if(accepted) consumeAuxiliary();
+                return accepted;
+            }
+            return send(TerminalInput.text(text));
+        }
+        catch(IllegalArgumentException e) {
+            if(rejection!=null) rejection.onInputRejected();
+            return false;
+        }
+    }
+    /** Explicit plain-text clipboard action. Never read clipboard in background. */
+    public boolean pasteClipboard() {
+        if(session==null || !hasFocus()) return false;
+        try {
+            ClipboardManager manager=(ClipboardManager)getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+            if(manager==null) return false;
+            ClipData clip=manager.getPrimaryClip();
+            if(clip==null || clip.getItemCount()!=1) return false;
+            CharSequence raw=clip.getItemAt(0).getText();
+            if(raw==null || raw.length()>SessionController.INPUT_CAPACITY) return false;
+            return requestPaste(raw.toString());
+        }catch(SecurityException|IllegalStateException denied){return false;}
+    }
+    private void dismissPaste(){if(pendingPaste!=null){pendingPaste.dismiss();pendingPaste=null;}}
+    private boolean requestPaste(String text){
+        if(session==null||!isAttachedToWindow()||pendingPaste!=null)return false;
+        final SessionController owner=session;final long generation=sessionGeneration;
+        try{
+            SessionController.Frame f=owner.frame();
+            TerminalInput.paste(text,f!=null&&f.bracketedPaste());
+            if(text.indexOf('\n')>=0||text.indexOf('\r')>=0||text.indexOf('\t')>=0){
+                int theme=getResources().getIdentifier("EliteDialogTheme","style",getContext().getPackageName());
+                android.app.AlertDialog.Builder builder=theme==0?new android.app.AlertDialog.Builder(getContext()):new android.app.AlertDialog.Builder(getContext(),theme);
+                pendingPaste=builder.setTitle("Confirmar colagem")
+                    .setMessage("O conteúdo possui quebras de linha ou tabulações. Mesmo no modo de colagem protegido, o programa em execução pode interpretar comandos. Colar este conteúdo?")
+                    .setNegativeButton("Cancelar",null)
+                    .setPositiveButton("Colar",(dialog,which)->{if(session==owner&&sessionGeneration==generation&&isAttachedToWindow())pasteText(text);}).create();
+                final android.app.AlertDialog dialog=pendingPaste;
+                dialog.setOnDismissListener(d->{if(pendingPaste==dialog)pendingPaste=null;});
+                dialog.show();return true;
+            }
+            return pasteText(text);
+        }catch(IllegalArgumentException|IllegalStateException denied){
+            android.widget.Toast.makeText(getContext(),"Colagem indisponível ou conteúdo não seguro para o modo atual.",android.widget.Toast.LENGTH_SHORT).show();return false;
+        }
+    }
+    private boolean imeText(CharSequence value){
+        if(value==null)return false;
+        String text=value.toString();
+        if(text.isEmpty())return true;
+        if(text.indexOf('\n')>=0||text.indexOf('\r')>=0||text.indexOf('\t')>=0)return requestPaste(text);
+        for(int i=0;i<text.length();i++)if(Character.isISOControl(text.charAt(i)))return false;
+        // IME clipboard commits may contain several characters. Do not apply
+        // a latched auxiliary modifier to a whole pasted string.
+        return text.codePointCount(0,text.length())>1?requestPaste(text):sendText(text);
+    }
+    private boolean pasteText(String text) {
+        boolean accepted=false;
+        try { accepted=session!=null && session.sendPaste(text); }
+        catch(IllegalArgumentException denied) { /* no input queued */ }
+        if(accepted) {
+            removeCallbacks(selectOnHold);
+            if(browsing!=null || pendingHistory!=0 || selection!=null) resetHistory();
+        } else if(rejection!=null) rejection.onInputRejected();
+        return accepted;
+    }
+    private static char keypadCharacter(int code) {
+        if(code>=KeyEvent.KEYCODE_NUMPAD_0 && code<=KeyEvent.KEYCODE_NUMPAD_9)
+            return (char)('0'+code-KeyEvent.KEYCODE_NUMPAD_0);
+        switch(code) {
+            case KeyEvent.KEYCODE_NUMPAD_ADD: return '+';
+            case KeyEvent.KEYCODE_NUMPAD_SUBTRACT: return '-';
+            case KeyEvent.KEYCODE_NUMPAD_MULTIPLY: return '*';
+            case KeyEvent.KEYCODE_NUMPAD_DIVIDE: return '/';
+            case KeyEvent.KEYCODE_NUMPAD_DOT: return '.';
+            case KeyEvent.KEYCODE_NUMPAD_COMMA: return ',';
+            case KeyEvent.KEYCODE_NUMPAD_EQUALS: return '=';
+            case KeyEvent.KEYCODE_NUMPAD_ENTER: return '\r';
+            default: return 0;
+        }
+    }
+    public boolean sendControl(int codepoint) {
+        byte[] bytes=TerminalInput.character(codepoint,true,false);
+        return bytes.length>0 && send(bytes);
+    }
+    @Override public boolean performClick() {
+        super.performClick();
+        requestFocus();
+        if(touchRequestsKeyboard())openKeyboard();
+        return true;
+    }
+    @Override protected void onFocusChanged(boolean gainFocus,int direction,android.graphics.Rect previous) {
+        super.onFocusChanged(gainFocus,direction,previous);
+        if(!gainFocus) {
+            if(handledKeys!=null) handledKeys.clear();
+        }
+    }
+    @Override public boolean onCheckIsTextEditor() { return true; }
+    @Override public InputConnection onCreateInputConnection(EditorInfo out) {
+        out.inputType=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS|InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD;
+        out.imeOptions=EditorInfo.IME_FLAG_NO_EXTRACT_UI|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING|EditorInfo.IME_ACTION_NONE;
+        inputGeneration++;
+        return new BaseInputConnection(this,true) {
+            private final SessionController owner=session;
+            private final long generation=inputGeneration;
+            private String composing="";
+            private boolean current() { return owner!=null && owner==session && generation==inputGeneration && isAttachedToWindow() && hasFocus(); }
+            @Override public boolean setComposingText(CharSequence text,int newCursorPosition) {
+                if(!current() || text==null || text.length()>SessionController.INPUT_CAPACITY) return false;
+                composing=text.toString();
+                return true;
+            }
+            @Override public boolean finishComposingText() {
+                if(!current()) return false;
+                if(composing.isEmpty()) return true;
+                if(!imeText(composing)) return false;
+                composing="";
+                return true;
+            }
+            @Override public boolean commitText(CharSequence text,int newCursorPosition) {
+                if(!current()||text==null)return false;
+                // Some keyboards send Enter as one character rather than KEYCODE_ENTER.
+                // Explicit clipboard actions always use requestPaste, even for one newline.
+                if(composing.isEmpty()&&(text.toString().equals("\n")||text.toString().equals("\r")))return sendKey(TerminalInput.Key.ENTER);
+                if(!imeText(text)) return false;
+                composing="";
+                return true;
+            }
+            @Override public CharSequence getTextBeforeCursor(int length,int flags){
+                if(!current()||length<=0)return "";
+                int start=Math.max(0,composing.length()-length);
+                if(start>0&&start<composing.length()&&Character.isLowSurrogate(composing.charAt(start)))start++;
+                return composing.substring(start);
+            }
+            @Override public CharSequence getTextAfterCursor(int length,int flags){return "";}
+            @Override public CharSequence getSelectedText(int flags){return null;}
+            @Override public boolean deleteSurroundingText(int before,int after) {
+                if(!current() || after!=0 || before<0 || before>1024) return false;
+                if(before==0) return true;
+                if(!composing.isEmpty()) {
+                    int end=Math.max(0,composing.length()-before);
+                    if(end>0 && Character.isHighSurrogate(composing.charAt(end-1))) end--;
+                    composing=composing.substring(0,end);
+                    return true;
+                }
+                return send(TerminalInput.backspaces(before));
+            }
+            @Override public boolean deleteSurroundingTextInCodePoints(int before,int after) {
+                if(!current() || after!=0 || before<0 || before>1024) return false;
+                if(before==0) return true;
+                if(!composing.isEmpty()) {
+                    int count=composing.codePointCount(0,composing.length());
+                    int end=composing.offsetByCodePoints(0,Math.max(0,count-before));
+                    composing=composing.substring(0,end);
+                    return true;
+                }
+                return send(TerminalInput.backspaces(before));
+            }
+            @Override public boolean performContextMenuAction(int id){
+                if(!current())return false;
+                if(id==android.R.id.paste||id==android.R.id.pasteAsPlainText){composing="";return pasteClipboard();}
+                if(id==android.R.id.copy)return copySelection();
+                if(id==android.R.id.selectAll){if(!selectionValid()&&!beginSelection(getPaddingLeft(),getPaddingTop()))return false;selectAllVisible();return true;}
+                return false;
+            }
+            @Override public boolean sendKeyEvent(KeyEvent event) {
+                return current() && (event.getAction()==KeyEvent.ACTION_DOWN ? onKeyDown(event.getKeyCode(),event) :
+                    event.getAction()==KeyEvent.ACTION_UP && onKeyUp(event.getKeyCode(),event));
+            }
+            @Override public boolean performEditorAction(int action) {
+                return current() && sendKey(TerminalInput.Key.ENTER);
+            }
+        };
+    }
+    private final java.util.HashSet<Integer> handledKeys=new java.util.HashSet<>();
+    @Override public boolean onKeyUp(int code,KeyEvent event) {
+        return handledKeys.remove(code) || super.onKeyUp(code,event);
+    }
+    @Override public boolean onKeyDown(int code,KeyEvent event) {
+        if(code==KeyEvent.KEYCODE_V && event.isCtrlPressed() && event.isShiftPressed()) {
+            if(event.getRepeatCount()==0) pasteClipboard();
+            handledKeys.add(code);
+            return true;
+        }
+        if(code==KeyEvent.KEYCODE_C && event.isCtrlPressed() && event.isShiftPressed()) {
+            if(copySelection()) { handledKeys.add(code); return true; }
+            return super.onKeyDown(code,event);
+        }
+        if(code==KeyEvent.KEYCODE_ESCAPE && selection!=null) {
+            clearSelection(); handledKeys.add(code); return true;
+        }
+        SessionController.Frame current=session==null?null:session.frame();
+        char keypad=keypadCharacter(code);
+        if(keypad!=0 && current!=null && current.applicationKeypad() &&
+            !event.isCtrlPressed() && !event.isAltPressed() && !event.isShiftPressed()) {
+            handledKeys.add(code);
+            send(TerminalInput.keypad(keypad,true,false));
+            return true;
+        }
+        TerminalInput.Key key=null;
+        switch(code) {
+            case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER: key=TerminalInput.Key.ENTER; break;
+            case KeyEvent.KEYCODE_DEL: key=TerminalInput.Key.BACKSPACE; break;
+            case KeyEvent.KEYCODE_FORWARD_DEL: key=TerminalInput.Key.DELETE; break;
+            case KeyEvent.KEYCODE_TAB: key=TerminalInput.Key.TAB; break;
+            case KeyEvent.KEYCODE_ESCAPE: key=TerminalInput.Key.ESCAPE; break;
+            case KeyEvent.KEYCODE_DPAD_UP: key=TerminalInput.Key.UP; break;
+            case KeyEvent.KEYCODE_DPAD_DOWN: key=TerminalInput.Key.DOWN; break;
+            case KeyEvent.KEYCODE_DPAD_LEFT: key=TerminalInput.Key.LEFT; break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: key=TerminalInput.Key.RIGHT; break;
+            case KeyEvent.KEYCODE_MOVE_HOME: key=TerminalInput.Key.HOME; break;
+            case KeyEvent.KEYCODE_MOVE_END: key=TerminalInput.Key.END; break;
+            case KeyEvent.KEYCODE_PAGE_UP: key=TerminalInput.Key.PAGE_UP; break;
+            case KeyEvent.KEYCODE_PAGE_DOWN: key=TerminalInput.Key.PAGE_DOWN; break;
+            case KeyEvent.KEYCODE_INSERT: key=TerminalInput.Key.INSERT; break;
+            case KeyEvent.KEYCODE_F1: key=TerminalInput.Key.F1; break;
+            case KeyEvent.KEYCODE_F2: key=TerminalInput.Key.F2; break;
+            case KeyEvent.KEYCODE_F3: key=TerminalInput.Key.F3; break;
+            case KeyEvent.KEYCODE_F4: key=TerminalInput.Key.F4; break;
+            case KeyEvent.KEYCODE_F5: key=TerminalInput.Key.F5; break;
+            case KeyEvent.KEYCODE_F6: key=TerminalInput.Key.F6; break;
+            case KeyEvent.KEYCODE_F7: key=TerminalInput.Key.F7; break;
+            case KeyEvent.KEYCODE_F8: key=TerminalInput.Key.F8; break;
+            case KeyEvent.KEYCODE_F9: key=TerminalInput.Key.F9; break;
+            case KeyEvent.KEYCODE_F10: key=TerminalInput.Key.F10; break;
+            case KeyEvent.KEYCODE_F11: key=TerminalInput.Key.F11; break;
+            case KeyEvent.KEYCODE_F12: key=TerminalInput.Key.F12; break;
+            default: break;
+        }
+        if(key!=null) { handledKeys.add(code); sendKey(key,event.isShiftPressed(),event.isAltPressed(),event.isCtrlPressed()); return true; }
+        int cp=event.getUnicodeChar(event.getMetaState()&~(KeyEvent.META_CTRL_MASK|KeyEvent.META_ALT_MASK));
+        if(cp>0 && Character.isValidCodePoint(cp) && !(cp>=0xd800 && cp<=0xdfff)) {
+            byte[] bytes=TerminalInput.character(cp,event.isCtrlPressed()||auxiliaryCtrl,event.isAltPressed()||auxiliaryAlt);
+            if(bytes.length!=0) {
+                handledKeys.add(code);
+                if(send(bytes)) consumeAuxiliary();
+                return true;
+            }
+        }
+        return super.onKeyDown(code,event);
+    }
+}

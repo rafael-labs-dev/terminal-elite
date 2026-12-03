@@ -1,0 +1,7 @@
+{
+  "name": "terminal-elite-node-smoke",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {"test": "node --test", "start": "node server.cjs"},
+  "dependencies": {"picocolors": "1.1.1"}
+}

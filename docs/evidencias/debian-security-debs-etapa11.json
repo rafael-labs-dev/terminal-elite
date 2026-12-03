@@ -1,0 +1,26 @@
+{
+  "libzstd1": {
+    "Package": "libzstd1",
+    "Version": "1.5.7+dfsg-1+deb13u1",
+    "Architecture": "arm64",
+    "Filename": "pool/updates/main/libz/libzstd/libzstd1_1.5.7+dfsg-1+deb13u1_arm64.deb",
+    "Size": "266336",
+    "SHA256": "ab5ad90f986b315bfa12be50f438aa3453e32da3b29540844d2d847800d2ce08"
+  },
+  "login.defs": {
+    "Package": "login.defs",
+    "Version": "1:4.17.4-2+deb13u1",
+    "Architecture": "all",
+    "Filename": "pool/updates/main/s/shadow/login.defs_4.17.4-2+deb13u1_all.deb",
+    "Size": "186196",
+    "SHA256": "5573474d7bdfab60b27abdb6cbd5c5d4bf898e86d17fd8956eed6a4ebf1a4246"
+  },
+  "passwd": {
+    "Package": "passwd",
+    "Version": "1:4.17.4-2+deb13u1",
+    "Architecture": "arm64",
+    "Filename": "pool/updates/main/s/shadow/passwd_4.17.4-2+deb13u1_arm64.deb",
+    "Size": "1206524",
+    "SHA256": "49acfe766c3dea4f760e330ff9f1142c052ba2198442a35ad7d22ecf65508f6f"
+  }
+}

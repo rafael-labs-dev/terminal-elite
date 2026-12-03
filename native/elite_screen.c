@@ -1,0 +1,1145 @@
+#include "elite_screen.h"
+
+#include <errno.h>
+#include <stdbool.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
+
+struct interval { uint32_t first, last; };
+#include "elite_unicode_data.inc"
+static bool contains(const struct interval *a, size_t n, uint32_t cp) {
+    size_t lo = 0, hi = n;
+    while (lo < hi) {
+        size_t m = lo + (hi - lo)/2;
+        if (cp < a[m].first) hi = m;
+        else if (cp > a[m].last) lo = m + 1;
+        else return true;
+    }
+    return false;
+}
+#define IN_TABLE(a, cp) contains(a, sizeof(a)/sizeof((a)[0]), cp)
+
+enum parser_state { TEXT, ESCAPE, ESCAPE_INTERMEDIATE, CSI, CONTROL_STRING, CONTROL_STRING_ESCAPE };
+enum { PARAMETER_LIMIT = 16, DIMENSION_LIMIT = 512, PARAMETER_MAX = 10000, REPLY_LIMIT = 4096 };
+
+struct cursor_save {
+    unsigned row, column;
+    uint32_t foreground, background;
+    uint8_t attributes;
+    bool wrap, origin;
+    bool g0_graphics, g1_graphics, use_g1;
+};
+
+/* Physical row metadata: occupied columns (including printed spaces) and
+ * whether the next row continues this logical line. Fixed, bounded storage. */
+struct row_meta { unsigned used; bool soft; };
+
+struct elite_screen {
+    unsigned rows, columns, row, column;
+    uint32_t foreground, background;
+    uint8_t attributes;
+    bool wrap, autowrap, origin, insert;
+    bool application_cursor, application_keypad, bracketed_paste;
+    bool g0_graphics, g1_graphics, use_g1;
+    bool primary_g0_graphics, primary_g1_graphics, primary_use_g1;
+    uint8_t escape_intermediate;
+    bool tab_stops[DIMENSION_LIMIT];
+    unsigned top, bottom;
+    struct cursor_save saved, primary_saved;
+    unsigned primary_top, primary_bottom;
+    bool primary_origin, primary_autowrap, primary_insert;
+    bool cursor_visible, private_csi, csi_parameter_started;
+    bool alternate_active;
+    unsigned primary_row, primary_column;
+    uint32_t primary_foreground, primary_background;
+    uint8_t primary_attributes;
+    bool primary_wrap;
+    enum parser_state state;
+    unsigned parameters[PARAMETER_LIMIT];
+    unsigned parameter_count;
+    bool ignore_csi;
+    bool osc;
+    uint32_t unicode, minimum;
+    unsigned continuation;
+    uint8_t continuation_low, continuation_high;
+    bool last_valid, pending_joiner;
+    size_t last_cell;
+    uint8_t replies[REPLY_LIMIT];
+    size_t reply_count;
+    struct elite_cell *history;
+    unsigned history_capacity, history_count, history_start;
+    uint32_t history_epoch;
+    bool linear, primary_linear;
+    struct row_meta meta[DIMENSION_LIMIT], primary_meta[DIMENSION_LIMIT];
+    struct row_meta history_meta[1000];
+    struct elite_cell cells[];
+};
+
+static struct elite_cell blank_cell(uint32_t fg, uint32_t bg) {
+    return (struct elite_cell){.codepoint=' ', .foreground=fg, .background=bg, .width=1};
+}
+static struct elite_cell erase_cell(uint32_t fg,uint32_t bg,uint8_t attrs) {
+    struct elite_cell cell=blank_cell(fg,bg);
+    cell.attributes=attrs&ELITE_INVERSE;
+    return cell;
+}
+static void blank_range(struct elite_screen *s, size_t start, size_t end) {
+    struct elite_cell blank = erase_cell(s->foreground,s->background,s->attributes);
+    for (size_t i = start; i < end; ++i) s->cells[i] = blank;
+}
+/* An erase of either half erases the complete glyph, never across rows. */
+static void erase(struct elite_screen *s, size_t start, size_t end) {
+    size_t count = (size_t)s->rows*s->columns;
+    if (start >= end) return;
+    if (start % s->columns && s->cells[start].width == 0) --start;
+    if (end < count && end % s->columns && s->cells[end-1].width == 2) ++end;
+    blank_range(s,start,end);
+    s->last_valid = s->pending_joiner = false;
+}
+/* Repair only cut pairs after edits or clipped resizes. */
+static void repair_row(struct elite_cell *line, unsigned columns, struct elite_cell blank) {
+    for (unsigned i=0;i<columns;++i) {
+        if (line[i].width == 2) {
+            if (i+1 >= columns || line[i+1].width != 0) line[i]=blank;
+            else { ++i; }
+        } else if (line[i].width != 1) line[i]=blank;
+    }
+}
+
+struct elite_screen *elite_screen_create(unsigned rows, unsigned columns) {
+    if (rows == 0 || rows > DIMENSION_LIMIT || columns == 0 || columns > DIMENSION_LIMIT) {
+        errno = EINVAL;
+        return NULL;
+    }
+    size_t count = (size_t)rows * columns;
+    struct elite_screen *s = calloc(1, sizeof(*s) + 2 * count * sizeof(s->cells[0]));
+    if (!s) return NULL;
+    s->rows = rows;
+    s->columns = columns;
+    s->foreground = s->background = ELITE_DEFAULT_COLOR;
+    s->cursor_visible = true;
+    s->autowrap = true;
+    s->linear = true;
+    s->bottom = rows - 1;
+    for(unsigned c=8;c<DIMENSION_LIMIT;c+=8) s->tab_stops[c]=true;
+    s->saved.foreground = s->saved.background = ELITE_DEFAULT_COLOR;
+    blank_range(s, 0, count);
+    return s;
+}
+
+void elite_screen_destroy(struct elite_screen *s) {
+    if (s) free(s->history);
+    free(s);
+}
+
+bool elite_screen_application_cursor(const struct elite_screen *s) {
+    return s && s->application_cursor;
+}
+
+unsigned elite_screen_input_modes(const struct elite_screen *s) {
+    return s ? (s->application_cursor ? 1u : 0u) |
+               (s->application_keypad ? 2u : 0u) |
+               (s->bracketed_paste ? 4u : 0u) : 0u;
+}
+
+bool elite_screen_cursor_visible(const struct elite_screen *s) {
+    return s->cursor_visible;
+}
+
+static void alternate_screen(struct elite_screen *s, bool enter) {
+    size_t count = (size_t)s->rows * s->columns;
+    size_t bytes = count * sizeof(s->cells[0]);
+    struct elite_cell *snapshot = s->cells + count;
+    if (enter) {
+        if (s->alternate_active) return;
+        memcpy(snapshot, s->cells, bytes);
+        s->alternate_active = true;
+        s->history_epoch++;
+        s->primary_row = s->row;
+        s->primary_column = s->column;
+        s->primary_foreground = s->foreground;
+        s->primary_background = s->background;
+        s->primary_attributes = s->attributes;
+        s->primary_wrap = s->wrap;
+        s->primary_linear = s->linear;
+        memcpy(s->primary_meta,s->meta,sizeof(s->meta));
+        memset(s->meta,0,sizeof(s->meta));
+        s->linear=false;
+        s->primary_saved = s->saved;
+        s->primary_top = s->top;
+        s->primary_bottom = s->bottom;
+        s->primary_origin = s->origin;
+        s->primary_autowrap = s->autowrap;
+        s->primary_insert = s->insert;
+        s->primary_g0_graphics=s->g0_graphics;
+        s->primary_g1_graphics=s->g1_graphics;
+        s->primary_use_g1=s->use_g1;
+        s->top = 0;
+        s->bottom = s->rows - 1;
+        s->origin = s->insert = false;
+        s->autowrap = true;
+        s->saved = (struct cursor_save){.foreground=ELITE_DEFAULT_COLOR, .background=ELITE_DEFAULT_COLOR};
+        s->row = s->column = 0;
+        s->wrap = false;
+        erase(s, 0, count);
+    } else {
+        if (!s->alternate_active) return;
+        memcpy(s->cells, snapshot, bytes);
+        s->alternate_active = false;
+        s->history_epoch++;
+        s->row = s->primary_row;
+        s->column = s->primary_column;
+        s->foreground = s->primary_foreground;
+        s->background = s->primary_background;
+        s->attributes = s->primary_attributes;
+        s->wrap = s->primary_wrap;
+        s->linear = s->primary_linear;
+        memcpy(s->meta,s->primary_meta,sizeof(s->meta));
+        s->saved = s->primary_saved;
+        s->top = s->primary_top;
+        s->bottom = s->primary_bottom;
+        s->origin = s->primary_origin;
+        s->autowrap = s->primary_autowrap;
+        s->insert = s->primary_insert;
+        s->g0_graphics=s->primary_g0_graphics;
+        s->g1_graphics=s->primary_g1_graphics;
+        s->use_g1=s->primary_use_g1;
+    }
+}
+
+const struct elite_cell *elite_screen_cells(const struct elite_screen *s) {
+    return s->cells;
+}
+
+void elite_screen_cursor(const struct elite_screen *s, unsigned *row, unsigned *column) {
+    *row = s->row;
+    *column = s->column;
+}
+
+static unsigned min(unsigned a, unsigned b) { return a < b ? a : b; }
+
+/* Lazily allocate a bounded primary-buffer history. At most 512 KiB
+ * of cells and at most 1000 physical lines per screen. No UI dependency. */
+static unsigned history_limit(unsigned columns) {
+    return min(1000, (512U * 1024U) / (columns * sizeof(struct elite_cell)));
+}
+
+static bool history_allocate(struct elite_screen *s) {
+    if (s->history) return true;
+    unsigned capacity = history_limit(s->columns);
+    s->history = malloc((size_t)capacity * s->columns * sizeof(s->cells[0]));
+    if (!s->history) return false;
+    s->history_capacity = capacity;
+    return true;
+}
+
+size_t elite_screen_history_count(const struct elite_screen *s) {
+    return s && !s->alternate_active ? s->history_count : 0;
+}
+
+uint32_t elite_screen_history_epoch(const struct elite_screen *s) {
+    return s ? s->history_epoch : 0;
+}
+
+const struct elite_cell *elite_screen_history_row(const struct elite_screen *s, size_t index) {
+    if (!s || s->alternate_active || index >= s->history_count) return NULL;
+    size_t slot = (s->history_start + index) % s->history_capacity;
+    return s->history + slot * s->columns;
+}
+
+/* Packed metadata for a coherent snapshot: used columns (bits 0-9),
+ * soft break (bit 10). Unknown/addressed layout exposes physical lines. */
+static unsigned pack_row_info(const struct elite_screen *s,struct row_meta meta) {
+    if(!s->linear || s->alternate_active) return s->columns;
+    return min(meta.used,s->columns) | (meta.soft?1024U:0U);
+}
+unsigned elite_screen_row_info(const struct elite_screen *s,unsigned row) {
+    if(!s || row>=s->rows) return 0;
+    return pack_row_info(s,s->meta[row]);
+}
+unsigned elite_screen_history_row_info(const struct elite_screen *s,size_t index) {
+    if(!s || s->alternate_active || index>=s->history_count) return 0;
+    return pack_row_info(s,s->history_meta[(s->history_start+index)%s->history_capacity]);
+}
+static bool history_append(struct elite_screen *s, const struct elite_cell *line, struct row_meta meta) {
+    if (!history_allocate(s)) return false;
+    unsigned slot = (s->history_start + s->history_count) % s->history_capacity;
+    memcpy(s->history + (size_t)slot * s->columns, line,
+           (size_t)s->columns * sizeof(s->cells[0]));
+    s->history_meta[slot] = meta;
+    if (s->history_count == s->history_capacity)
+        s->history_start = (s->history_start + 1) % s->history_capacity;
+    else s->history_count++;
+    return true;
+}
+
+static void history_clear(struct elite_screen *s) {
+    free(s->history);
+    s->history = NULL;
+    s->history_start = s->history_count = s->history_capacity = 0;
+    s->history_epoch++;
+}
+
+static void scroll(struct elite_screen *s, unsigned top, unsigned bottom,
+                   unsigned distance, bool down) {
+    s->last_valid = s->pending_joiner = false;
+    unsigned lines = bottom - top + 1;
+    distance = min(distance, lines);
+    size_t base = (size_t)top * s->columns;
+    size_t shift = (size_t)distance * s->columns;
+    size_t retained = (size_t)(lines - distance) * s->columns;
+    if (down) {
+        memmove(s->meta+top+distance,s->meta+top,(lines-distance)*sizeof(s->meta[0]));
+        memset(s->meta+top,0,distance*sizeof(s->meta[0]));
+        memmove(s->cells + base + shift, s->cells + base,
+                retained * sizeof(s->cells[0]));
+        blank_range(s, base, base + shift);
+    } else {
+        memmove(s->meta+top,s->meta+top+distance,(lines-distance)*sizeof(s->meta[0]));
+        memset(s->meta+bottom+1-distance,0,distance*sizeof(s->meta[0]));
+        memmove(s->cells + base, s->cells + base + shift,
+                retained * sizeof(s->cells[0]));
+        blank_range(s, base + retained, base + retained + shift);
+    }
+}
+
+static void advance_line(struct elite_screen *s, bool soft) {
+    s->meta[s->row].soft = soft;
+    s->last_valid = s->pending_joiner = false;
+    s->wrap = false;
+    if (s->row == s->bottom) {
+        if (!s->alternate_active && s->top == 0 && s->bottom == s->rows - 1)
+            (void)history_append(s, s->cells,s->meta[0]);
+        scroll(s, s->top, s->bottom, 1, false);
+    }
+    else if (s->row + 1 < s->rows) s->row++;
+    else s->linear=false;
+}
+static void line_feed(struct elite_screen *s) {
+    if(s->column!=0) s->linear=false;
+    advance_line(s,false);
+}
+
+static void reverse_index(struct elite_screen *s) {
+    s->linear=false;
+    s->last_valid = s->pending_joiner = false;
+    s->wrap = false;
+    if (s->row == s->top) scroll(s, s->top, s->bottom, 1, true);
+    else if (s->row) s->row--;
+}
+
+static void edit_chars(struct elite_screen *s, unsigned n, bool insert) {
+    s->linear=false;
+    size_t cursor = (size_t)s->row * s->columns + s->column;
+    unsigned available = s->columns - s->column;
+    n = min(n, available);
+    if (s->cells[cursor].width == 0) erase(s,cursor,cursor+1);
+    if (!insert && n < available && s->cells[cursor+n].width == 0)
+        erase(s,cursor+n,cursor+n+1);
+    size_t retained = (size_t)(available - n);
+    if (insert) {
+        memmove(s->cells + cursor + n, s->cells + cursor,
+                retained * sizeof(s->cells[0]));
+        blank_range(s, cursor, cursor + n);
+    } else {
+        memmove(s->cells + cursor, s->cells + cursor + n,
+                retained * sizeof(s->cells[0]));
+        blank_range(s, cursor + retained, cursor + available);
+    }
+    repair_row(s->cells + (size_t)s->row*s->columns, s->columns,
+               erase_cell(s->foreground,s->background,s->attributes));
+    s->last_valid=s->pending_joiner=false;
+}
+
+static void save_cursor(struct elite_screen *s) {
+    s->linear=false;
+    s->saved = (struct cursor_save){.row=s->row,.column=s->column,.foreground=s->foreground,
+        .background=s->background,.attributes=s->attributes,.wrap=s->wrap,.origin=s->origin,
+        .g0_graphics=s->g0_graphics,.g1_graphics=s->g1_graphics,.use_g1=s->use_g1};
+}
+
+static void restore_cursor(struct elite_screen *s) {
+    s->linear=false;
+    s->origin = s->saved.origin;
+    s->row = min(s->saved.row, s->rows - 1);
+    if (s->origin) {
+        if (s->row < s->top) s->row = s->top;
+        s->row = min(s->row, s->bottom);
+    }
+    s->column = min(s->saved.column, s->columns - 1);
+    s->foreground = s->saved.foreground;
+    s->background = s->saved.background;
+    s->attributes = s->saved.attributes;
+    s->g0_graphics=s->saved.g0_graphics;
+    s->g1_graphics=s->saved.g1_graphics;
+    s->use_g1=s->saved.use_g1;
+    s->wrap = s->saved.wrap && s->autowrap && s->column == s->columns - 1;
+}
+
+static void home_cursor(struct elite_screen *s) {
+    s->row = s->origin ? s->top : 0;
+    s->column = 0;
+    s->wrap = false;
+}
+
+/* A bounded subset of emoji clusters: a wide pictograph may retain a skin
+ * modifier or a wide pictographic ZWJ continuation in its existing marks.
+ * Unsupported/oversized sequences fall back to separate visible glyphs.
+ * This grouping alone never changes a previously emitted glyph's width. */
+/* Regional indicators reserve two columns individually. A consecutive pair
+ * shares those columns, keeping the same bounded cell/JNI representation.
+ * A third indicator starts a new pair. No country-code validity claim. */
+static bool regional_indicator(uint32_t cp) { return cp>=0x1f1e6 && cp<=0x1f1ff; }
+static bool emoji_modifier(uint32_t cp) { return cp>=0x1f3fb && cp<=0x1f3ff; }
+static bool emoji_tail(const struct elite_cell *cell,uint32_t *tail) {
+    if(cell->width!=2 || !IN_TABLE(extended_pictographic,cell->codepoint)) return false;
+    *tail=cell->codepoint;
+    for(unsigned i=0;i<cell->mark_count;++i) {
+        uint32_t cp=cell->marks[i];
+        if(cp==0x200d) {
+            if(++i>=cell->mark_count || !IN_TABLE(extended_pictographic,cell->marks[i])) return false;
+            *tail=cell->marks[i];
+        } else if(cp!=0xfe0f && !emoji_modifier(cp)) return false;
+    }
+    return true;
+}
+
+/* Keycap sequences (#, *, 0..9 + optional VS16 + U+20E3) are
+ * promoted only while the original glyph is still the immediate target.
+ * At the right edge, move a sequential glyph intact to the next row.
+ * An addressed/insert-mode edge or a one-column grid stays narrow. */
+static bool keycap_base(uint32_t cp) {
+    return cp=='#' || cp=='*' || (cp>='0' && cp<='9');
+}
+/* Shared promotion for a completed keycap or an eligible emoji VS16.
+ * The caller has already retained the selector/combining scalar. */
+static bool promote_last(struct elite_screen *s) {
+    if(!s->last_valid) return false;
+    size_t offset=s->last_cell;
+    struct elite_cell cell=s->cells[offset];
+    if(cell.width!=1) return false;
+    unsigned row=(unsigned)(offset/s->columns),col=(unsigned)(offset%s->columns);
+    if(s->columns<2 || row!=s->row) return true;
+    if(col+1==s->columns) {
+        if(!s->wrap || !s->linear || s->insert || s->alternate_active || s->origin ||
+           s->top!=0 || s->bottom!=s->rows-1 ||
+           s->background!=ELITE_DEFAULT_COLOR || cell.background!=ELITE_DEFAULT_COLOR ||
+           (cell.attributes&ELITE_INVERSE)) return true;
+        /* The previous narrow glyph occupied the final column; reclaim
+         * that column as a synthetic wide-wrap gap, not a printed space. */
+        s->cells[offset]=blank_cell(ELITE_DEFAULT_COLOR,ELITE_DEFAULT_COLOR);
+        s->meta[row].used=col;
+        s->column=0;
+        advance_line(s,true);
+        offset=(size_t)s->row*s->columns;
+        col=0;
+    } else if(s->wrap || s->column!=col+1) return true;
+    else {
+        if(col+1<s->meta[row].used) s->linear=false;
+        if(s->insert) edit_chars(s,1,true);
+        erase(s,offset+1,offset+2);
+    }
+    cell.width=2;
+    s->cells[offset]=cell;
+    s->cells[offset+1]=(struct elite_cell){.foreground=cell.foreground,
+        .background=cell.background,.attributes=cell.attributes};
+    unsigned end=col+2;
+    if(end>s->meta[s->row].used) s->meta[s->row].used=end;
+    s->last_cell=offset;
+    s->last_valid=true;
+    s->column=min(end,s->columns-1);
+    s->wrap=end==s->columns && s->autowrap;
+    return true;
+}
+
+static bool complete_keycap(struct elite_screen *s) {
+    if(!s->last_valid) return false;
+    struct elite_cell *cell=&s->cells[s->last_cell];
+    if(cell->width!=1 || !keycap_base(cell->codepoint) ||
+       (cell->mark_count && (cell->mark_count!=1 || cell->marks[0]!=0xfe0f))) return false;
+    cell->marks[cell->mark_count++]=0x20e3;
+    return promote_last(s);
+}
+static bool complete_emoji_presentation(struct elite_screen *s) {
+    if(!s->last_valid) return false;
+    struct elite_cell *cell=&s->cells[s->last_cell];
+    /* Digits, # and * remain narrow until the actual keycap is complete.
+     * VS15 never retroactively contracts a wide cell. */
+    if(cell->width!=1 || cell->mark_count || keycap_base(cell->codepoint) ||
+       !IN_TABLE(emoji_vs16,cell->codepoint)) return false;
+    cell->marks[cell->mark_count++]=0xfe0f;
+    return promote_last(s);
+}
+
+/* A narrow pictographic modifier base can become emoji-wide without VS16. */
+static bool complete_narrow_modifier(struct elite_screen *s,uint32_t codepoint) {
+    if(!s->last_valid || !emoji_modifier(codepoint)) return false;
+    struct elite_cell *cell=&s->cells[s->last_cell];
+    if(cell->width!=1 || !IN_TABLE(emoji_modifier_base,cell->codepoint) ||
+       (cell->mark_count && (cell->mark_count!=1 || cell->marks[0]!=0xfe0f))) return false;
+    cell->marks[cell->mark_count++]=codepoint;
+    return promote_last(s);
+}
+
+static void put(struct elite_screen *s, uint32_t codepoint) {
+    bool join=s->pending_joiner;
+    s->pending_joiner=false;
+    if(codepoint==0x20e3 && !join && complete_keycap(s)) return;
+    if(codepoint==0xfe0f && !join && complete_emoji_presentation(s)) return;
+    if(!join && complete_narrow_modifier(s,codepoint)) return;
+    if(s->last_valid && regional_indicator(codepoint)) {
+        struct elite_cell *base=&s->cells[s->last_cell];
+        if(base->width==2 && regional_indicator(base->codepoint) && !base->mark_count) {
+            base->marks[base->mark_count++]=codepoint;
+            return;
+        }
+    }
+    if(s->last_valid && (join || codepoint==0x200d || emoji_modifier(codepoint))) {
+        struct elite_cell *base=&s->cells[s->last_cell];
+        uint32_t tail;
+        if(emoji_tail(base,&tail)) {
+            if(join && IN_TABLE(extended_pictographic,codepoint) &&
+               base->mark_count+2<=ELITE_MARK_LIMIT) {
+                base->marks[base->mark_count++]=0x200d;
+                base->marks[base->mark_count++]=codepoint;
+                return;
+            }
+            if(!join && codepoint==0x200d && base->mark_count+2<=ELITE_MARK_LIMIT) {
+                s->pending_joiner=true;
+                return;
+            }
+            if(!join && emoji_modifier(codepoint) && IN_TABLE(emoji_modifier_base,tail) &&
+               base->mark_count<ELITE_MARK_LIMIT &&
+               (!base->mark_count || !emoji_modifier(base->marks[base->mark_count-1]))) {
+                base->marks[base->mark_count++]=codepoint;
+                return;
+            }
+        }
+    }
+    if (IN_TABLE(format_controls, codepoint)) {
+        if(s->last_valid && regional_indicator(s->cells[s->last_cell].codepoint))
+            s->last_valid=false;
+        return;
+    }
+    if (IN_TABLE(marks, codepoint)) {
+        if (!s->last_valid) put(s, 0x25cc);
+        struct elite_cell *base = &s->cells[s->last_cell];
+        if (base->mark_count < ELITE_MARK_LIMIT)
+            base->marks[base->mark_count++] = codepoint;
+        return;
+    }
+    unsigned width = (IN_TABLE(wide, codepoint) || regional_indicator(codepoint)) ? 2U : 1U;
+    if (width > s->columns || (width == 2 && !s->autowrap && s->column+1 == s->columns)) {
+        width=1;
+        codepoint=0xfffd;
+    }
+    if (s->wrap || (width==2 && s->column+1==s->columns)) {
+        s->column = 0;
+        advance_line(s,true);
+    }
+    if (s->column<s->meta[s->row].used) s->linear=false;
+    if (s->insert) edit_chars(s, width, true);
+    size_t offset = (size_t)s->row * s->columns + s->column;
+    erase(s,offset,offset+width);
+    s->cells[offset] = (struct elite_cell){.codepoint=codepoint,.foreground=s->foreground,
+                                            .background=s->background,.attributes=s->attributes,.width=width};
+    if (width==2)
+        s->cells[offset+1]=(struct elite_cell){.foreground=s->foreground,.background=s->background,.attributes=s->attributes};
+    unsigned end=s->column+width;
+    if(end>s->meta[s->row].used) s->meta[s->row].used=end;
+    s->last_cell=offset;
+    s->last_valid=true;
+    if (s->column + width == s->columns) {
+        s->column=s->columns-1;
+        s->wrap=s->autowrap;
+    } else s->column+=width;
+}
+
+void elite_screen_dimensions(const struct elite_screen *s, unsigned *rows, unsigned *columns) {
+    if (rows) *rows = s->rows;
+    if (columns) *columns = s->columns;
+}
+
+/* Stream logical lines twice: count first, then retain the newest physical
+ * rows in bounded history and the viewport. Only one row of scratch data;
+ * never allocate a flattened transcript. The old screen stays untouched. */
+struct reflow {
+    struct elite_screen *out;
+    struct elite_cell line[DIMENSION_LIMIT];
+    size_t total, first_live;
+    unsigned used;
+    bool emit;
+};
+static bool reflow_line(struct reflow *r,bool soft) {
+    unsigned cols=r->out->columns;
+    if(r->emit) {
+        struct elite_cell blank=blank_cell(ELITE_DEFAULT_COLOR,ELITE_DEFAULT_COLOR);
+        for(unsigned i=r->used;i<cols;++i) r->line[i]=blank;
+        struct row_meta meta={r->used,soft};
+        if(r->total<r->first_live) {
+            if(!history_append(r->out,r->line,meta)) return false;
+        } else {
+            size_t row=r->total-r->first_live;
+            if(row>=r->out->rows) return false;
+            memcpy(r->out->cells+row*cols,r->line,cols*sizeof(r->line[0]));
+            r->out->meta[row]=meta;
+        }
+    }
+    ++r->total;
+    r->used=0;
+    return true;
+}
+static bool reflow_pass(const struct elite_screen *old,struct reflow *r) {
+    size_t limit=(size_t)old->history_count+old->row+1;
+    unsigned cols=r->out->columns;
+    for(size_t i=0;i<limit;++i) {
+        struct row_meta meta;
+        const struct elite_cell *line;
+        if(i<old->history_count) {
+            size_t slot=(old->history_start+i)%old->history_capacity;
+            meta=old->history_meta[slot];
+            line=old->history+slot*old->columns;
+        } else {
+            size_t row=i-old->history_count;
+            meta=old->meta[row];
+            line=old->cells+row*old->columns;
+        }
+        unsigned used=meta.used;
+        if(i+1==limit && !old->wrap && old->column>used) used=old->column;
+        if(used>old->columns) return false;
+        for(unsigned c=used;c<old->columns;++c)
+            if(line[c].background!=ELITE_DEFAULT_COLOR || (line[c].attributes&ELITE_INVERSE)) return false;
+        for(unsigned c=0;c<used;) {
+            struct elite_cell cell=line[c];
+            unsigned width=cell.width;
+            if(width<1 || width>2 || c+width>used || width>cols) return false;
+            if(r->used+width>cols && !reflow_line(r,true)) return false;
+            if(r->emit) {
+                memcpy(r->line+r->used,line+c,width*sizeof(cell));
+                if(old->last_valid && i>=old->history_count &&
+                   (i-old->history_count)*old->columns+c==old->last_cell &&
+                   r->total>=r->first_live) {
+                    r->out->last_cell=(r->total-r->first_live)*cols+r->used;
+                    r->out->last_valid=true;
+                    r->out->pending_joiner=old->pending_joiner;
+                }
+            }
+            r->used+=width;
+            c+=width;
+        }
+        if(!meta.soft || i+1==limit) {
+            if(i+1==limit && r->emit) {
+                size_t row=r->total-r->first_live;
+                r->out->row=(unsigned)row;
+                r->out->column=min(r->used,cols-1);
+                r->out->wrap=r->used==cols && r->out->autowrap;
+            }
+            if(!reflow_line(r,false)) return false;
+        }
+    }
+    return true;
+}
+
+struct elite_screen *elite_screen_resize_copy(const struct elite_screen *old,
+                                               unsigned rows, unsigned columns) {
+    if (!old) {
+        errno = EINVAL;
+        return NULL;
+    }
+    struct elite_screen *next = elite_screen_create(rows, columns);
+    if (!next) return NULL;
+    *next = *old;
+    /* Never share ring ownership across a resize transaction. */
+    next->history = NULL;
+    next->history_capacity = next->history_count = next->history_start = 0;
+    next->history_epoch++;
+    next->last_valid=next->pending_joiner=false;
+    next->rows = rows;
+    next->columns = columns;
+    next->row = min(old->row, rows - 1);
+    next->column = min(old->column, columns - 1);
+    next->wrap = old->wrap && columns == old->columns && old->row < rows;
+    next->primary_row = min(old->primary_row, rows - 1);
+    next->primary_column = min(old->primary_column, columns - 1);
+    next->primary_wrap = old->primary_wrap && columns == old->columns && old->primary_row < rows;
+    /* A resize resets scrolling margins for both buffers. */
+    next->top = next->primary_top = 0;
+    next->bottom = next->primary_bottom = rows - 1;
+    next->saved.row = min(next->saved.row, rows - 1);
+    next->saved.column = min(next->saved.column, columns - 1);
+    next->primary_saved.row = min(next->primary_saved.row, rows - 1);
+    next->primary_saved.column = min(next->primary_saved.column, columns - 1);
+    if (columns != old->columns) next->saved.wrap = next->primary_saved.wrap = false;
+
+    size_t count = (size_t)rows * columns;
+    /* A cursor at the logical end is unambiguous; arbitrary addressed
+     * layouts and one-column wide-glyph clipping retain the grid policy. */
+    if(old->linear && !old->alternate_active && columns>=2 &&
+       (old->wrap || old->column>=old->meta[old->row].used)) {
+        struct reflow r={.out=next};
+        if(reflow_pass(old,&r)) {
+            size_t first=r.total>rows?r.total-rows:0;
+            memset(next->meta,0,sizeof(next->meta));
+            blank_range(next,0,count);
+            r=(struct reflow){.out=next,.first_live=first,.emit=true};
+            if(!reflow_pass(old,&r)) {
+                elite_screen_destroy(next);
+                return NULL;
+            }
+            return next;
+        }
+    }
+    /* Height shrink with full primary margins: preserve the actual
+     * cursor line instead of clamping it onto an unrelated older row.
+     * Moved top rows enter bounded history as physical (hard-break) rows.
+     * Alternate screens and partial scrolling regions retain grid clipping. */
+    unsigned shift=0;
+    if(!old->alternate_active && !old->origin && old->top==0 &&
+       old->bottom==old->rows-1 &&
+       rows<old->rows && old->row>=rows) {
+        shift=old->row-(rows-1);
+        next->row=old->row-shift;
+        next->wrap=old->wrap && columns==old->columns;
+        next->saved.row=old->saved.row>=shift?
+            min(old->saved.row-shift,rows-1):0;
+    }
+    /* Metadata from a clipped screen cannot be used as a logical transcript. */
+    next->linear=next->primary_linear=false;
+    memset(next->meta,0,sizeof(next->meta));
+    memset(next->primary_meta,0,sizeof(next->primary_meta));
+    memset(next->history_meta,0,sizeof(next->history_meta));
+    size_t old_count = (size_t)old->rows * old->columns;
+    blank_range(next, 0, count);
+    struct elite_cell primary_blank = erase_cell(old->primary_foreground, old->primary_background,old->primary_attributes);
+    if (old->alternate_active)
+        for (size_t i = 0; i < count; ++i) next->cells[count + i] = primary_blank;
+    size_t width = (size_t)min(columns, old->columns) * sizeof(next->cells[0]);
+    for (unsigned r = 0; r < min(rows, old->rows-shift); ++r) {
+        memcpy(next->cells + (size_t)r * columns,
+               old->cells + (size_t)(r+shift) * old->columns, width);
+        if (old->alternate_active)
+            memcpy(next->cells + count + (size_t)r * columns,
+                   old->cells + old_count + (size_t)r * old->columns, width);
+    }
+    for (unsigned r=0;r<rows;++r) {
+        repair_row(next->cells+(size_t)r*columns,columns,erase_cell(next->foreground,next->background,next->attributes));
+        if (old->alternate_active) repair_row(next->cells+count+(size_t)r*columns,columns,primary_blank);
+    }
+    /* Preserve a combining target in a retained, complete physical cell.
+     * The target is never revived if clipping removed either half. */
+    if(old->last_valid) {
+        size_t r=old->last_cell/old->columns,c=old->last_cell%old->columns;
+        unsigned w=old->cells[old->last_cell].width;
+        if(r>=shift && r-shift<rows && c<columns && w>=1 && w<=2 && c+w<=columns) {
+            next->last_cell=(r-shift)*columns+c;
+            next->last_valid=true;
+            next->pending_joiner=old->pending_joiner;
+        }
+    }
+    if (old->history_count) {
+        if (!history_allocate(next)) {
+            elite_screen_destroy(next);
+            return NULL;
+        }
+        unsigned retained = min(old->history_count, next->history_capacity);
+        unsigned first = old->history_count - retained;
+        struct elite_cell blank = blank_cell(ELITE_DEFAULT_COLOR, ELITE_DEFAULT_COLOR);
+        for (unsigned i = 0; i < retained; ++i) {
+            size_t slot = (old->history_start + first + i) % old->history_capacity;
+            struct elite_cell *dst = next->history + (size_t)i * columns;
+            for (unsigned c = 0; c < columns; ++c) dst[c] = blank;
+            memcpy(dst, old->history + slot * old->columns, width);
+            repair_row(dst, columns, blank);
+        }
+        next->history_count = retained;
+    }
+    /* Use a destination-width scratch row for simultaneous width changes;
+     * never read beyond the source row or leave a clipped wide half. */
+    struct elite_cell displaced[DIMENSION_LIMIT];
+    struct elite_cell history_blank=blank_cell(ELITE_DEFAULT_COLOR,ELITE_DEFAULT_COLOR);
+    for(unsigned r=0;r<shift;++r) {
+        struct row_meta physical={.used=columns,.soft=false};
+        for(unsigned c=0;c<columns;++c) displaced[c]=history_blank;
+        memcpy(displaced,old->cells+(size_t)r*old->columns,width);
+        repair_row(displaced,columns,history_blank);
+        if(!history_append(next,displaced,physical)) {
+            elite_screen_destroy(next);
+            return NULL;
+        }
+    }
+    return next;
+}
+
+/* SGR semicolon form. Reject incomplete/out-of-range color groups rather
+ * than interpreting their components as independent style commands. */
+static void colors(struct elite_screen *s) {
+    for (unsigned i=0;i<s->parameter_count;++i) {
+        unsigned option=s->parameters[i];
+        if(option==38 || option==48 || option==58) {
+            if(i+1>=s->parameter_count) return;
+            unsigned mode=s->parameters[++i], value;
+            if(mode==5) {
+                if(i+1>=s->parameter_count) return;
+                unsigned index=s->parameters[++i];
+                if(index>255) continue;
+                value=index<16?index:index+1;
+            } else if(mode==2) {
+                if(i+3>=s->parameter_count) return;
+                unsigned r=s->parameters[i+1],g=s->parameters[i+2],b=s->parameters[i+3];
+                i+=3;
+                if(r>255 || g>255 || b>255) continue;
+                value=ELITE_RGB|(r<<16)|(g<<8)|b;
+            } else return;
+            if(option==38) s->foreground=value;
+            else if(option==48) s->background=value;
+            /* Underline-specific colors are consumed, not implemented. */
+        } else if(option==0) {
+            s->foreground=s->background=ELITE_DEFAULT_COLOR;
+            s->attributes=0;
+        } else if(option==1) s->attributes|=ELITE_BOLD;
+        else if(option==2) s->attributes|=ELITE_FAINT;
+        else if(option==3) s->attributes|=ELITE_ITALIC;
+        else if(option==4) s->attributes|=ELITE_UNDERLINE;
+        else if(option==7) s->attributes|=ELITE_INVERSE;
+        else if(option==8) s->attributes|=ELITE_CONCEAL;
+        else if(option==9) s->attributes|=ELITE_STRIKE;
+        else if(option==22) s->attributes&=~(ELITE_BOLD|ELITE_FAINT);
+        else if(option==23) s->attributes&=~ELITE_ITALIC;
+        else if(option==24) s->attributes&=~ELITE_UNDERLINE;
+        else if(option==27) s->attributes&=~ELITE_INVERSE;
+        else if(option==28) s->attributes&=~ELITE_CONCEAL;
+        else if(option==29) s->attributes&=~ELITE_STRIKE;
+        else if(option==39) s->foreground=ELITE_DEFAULT_COLOR;
+        else if(option==49) s->background=ELITE_DEFAULT_COLOR;
+        else if(option>=30 && option<=37) s->foreground=option-30;
+        else if(option>=40 && option<=47) s->background=option-40;
+        else if(option>=90 && option<=97) s->foreground=option-90+8;
+        else if(option>=100 && option<=107) s->background=option-100+8;
+    }
+}
+
+/* Only fixed terminal protocol replies, never environment or user data.
+ * Drop a whole new reply on saturation, never a partial escape sequence. */
+static void reply(struct elite_screen *s,const char *text) {
+    size_t n=strlen(text);
+    if(n<=sizeof(s->replies)-s->reply_count) {
+        memcpy(s->replies+s->reply_count,text,n);
+        s->reply_count+=n;
+    }
+}
+size_t elite_screen_reply(const struct elite_screen *s,const uint8_t **bytes) {
+    if(bytes) *bytes=s?s->replies:NULL;
+    return s?s->reply_count:0;
+}
+void elite_screen_reply_consume(struct elite_screen *s,size_t count) {
+    if(!s) return;
+    if(count>s->reply_count) count=s->reply_count;
+    memmove(s->replies,s->replies+count,s->reply_count-count);
+    s->reply_count-=count;
+}
+static void cursor_report(struct elite_screen *s,bool private_report) {
+    unsigned row=s->row;
+    if(s->origin && row>=s->top) row-=s->top;
+    char text[32];
+    int n=snprintf(text,sizeof(text),"\033[%s%u;%uR",private_report?"?":"",row+1,s->column+1);
+    if(n>0 && (size_t)n<sizeof(text)) reply(s,text);
+}
+
+/* DEC special graphics applies only to GL ASCII bytes, never UTF-8. */
+static uint32_t graphic_codepoint(const struct elite_screen *s,uint8_t byte) {
+    static const uint32_t map[]={
+        0x20,0x25c6,0x2592,0x2409,0x240c,0x240d,0x240a,0x00b0,
+        0x00b1,0x2424,0x240b,0x2518,0x2510,0x250c,0x2514,0x253c,
+        0x23ba,0x23bb,0x2500,0x23bc,0x23bd,0x251c,0x2524,0x2534,
+        0x252c,0x2502,0x2264,0x2265,0x03c0,0x2260,0x00a3,0x00b7};
+    if(byte>=0x5f && byte<=0x7e && (s->use_g1?s->g1_graphics:s->g0_graphics))
+        return map[byte-0x5f];
+    return byte;
+}
+static void move_tabs(struct elite_screen *s,unsigned count,bool backward) {
+    while(count && (backward?s->column>0:s->column+1<s->columns)) {
+        if(backward) --s->column;
+        else ++s->column;
+        if(s->tab_stops[s->column]) --count;
+    }
+    s->wrap=false;
+}
+static void dispatch_csi(struct elite_screen *s, uint8_t command) {
+    if (s->ignore_csi) return;
+    /* Queries do not edit the screen or invalidate logical reflow. */
+    if(command=='n') {
+        if(s->parameter_count!=1) return;
+        if(s->parameters[0]==6) cursor_report(s,s->private_csi);
+        else if(s->parameters[0]==5 && !s->private_csi) reply(s,"\033[0n");
+        return;
+    }
+    if(command=='c') {
+        /* Conservative primary DA: VT100 without optional features. */
+        if(!s->private_csi && s->parameter_count==1 && s->parameters[0]==0)
+            reply(s,"\033[?1;0c");
+        return;
+    }
+    if(command=='t') {
+        if(!s->private_csi && s->parameter_count==1 && s->parameters[0]==18) {
+            char text[32];
+            int n=snprintf(text,sizeof(text),"\033[8;%u;%ut",s->rows,s->columns);
+            if(n>0 && (size_t)n<sizeof(text)) reply(s,text);
+        }
+        return;
+    }
+    if (s->private_csi) {
+        if (command != 'h' && command != 'l') return;
+        bool enable = command == 'h';
+        for (unsigned i = 0; i < s->parameter_count; i++) {
+            if (s->parameters[i] == 1) s->application_cursor=enable;
+            else if (s->parameters[i] == 2004) s->bracketed_paste=enable;
+            else if (s->parameters[i] == 66) s->application_keypad=enable;
+            else if (s->parameters[i] == 1049) alternate_screen(s, enable);
+            else if (s->parameters[i] == 25) s->cursor_visible = enable;
+            else if (s->parameters[i] == 6) { s->linear=false; s->origin = enable; home_cursor(s); }
+            else if (s->parameters[i] == 7) { s->linear=false; s->autowrap = enable; s->wrap = false; }
+        }
+        return;
+    }
+    unsigned mode = s->parameters[0];
+    unsigned distance = mode ? mode : 1;
+    if(command=='g') {
+        if(mode==0) s->tab_stops[s->column]=false;
+        else if(mode==3) memset(s->tab_stops,0,sizeof(s->tab_stops));
+        return;
+    }
+    size_t line = (size_t)s->row * s->columns;
+    size_t cursor = line + s->column;
+    size_t count = (size_t)s->rows * s->columns;
+    /* Addressed editing may make physical layout significant. Keep the
+     * existing clip policy rather than guessing a logical flow. */
+    if (command!='m' && !(command=='J' && mode==3)) s->linear=false;
+    switch (command) {
+        case 'A': case 'F': {
+            unsigned top = s->row >= s->top ? s->top : 0;
+            s->row -= min(s->row - top, distance);
+            if (command == 'F') s->column = 0;
+            break;
+        }
+        case 'B': case 'E': case 'e': {
+            unsigned bottom = s->row <= s->bottom ? s->bottom : s->rows - 1;
+            s->row = min(s->row + distance, bottom);
+            if (command == 'E') s->column = 0;
+            break;
+        }
+        case 'C': case 'a': s->column = min(s->column + distance, s->columns - 1); break;
+        case 'D': s->column -= min(s->column, distance); break;
+        case 'I': move_tabs(s,distance,false); break;
+        case 'Z': move_tabs(s,distance,true); break;
+        case 'G': case '`': s->column = min(distance - 1, s->columns - 1); break;
+        case 'd':
+            s->row = s->origin ? min(s->top + distance - 1, s->bottom)
+                              : min(distance - 1, s->rows - 1);
+            break;
+        case 'H': case 'f': {
+            unsigned column = s->parameters[1];
+            s->row = s->origin ? min(s->top + distance - 1, s->bottom)
+                              : min(distance - 1, s->rows - 1);
+            s->column = min(column ? column - 1 : 0, s->columns - 1);
+            break;
+        }
+        case 'r': {
+            unsigned top = distance - 1;
+            unsigned bottom = s->parameters[1] ? s->parameters[1] - 1 : s->rows - 1;
+            if (top >= bottom || bottom >= s->rows) return;
+            s->top = top;
+            s->bottom = bottom;
+            home_cursor(s);
+            return;
+        }
+        case '@': edit_chars(s, distance, true); break;
+        case 'P': edit_chars(s, distance, false); break;
+        case 'X': erase(s, cursor, cursor + min(distance, s->columns - s->column)); break;
+        case 'L': case 'M':
+            if (s->row >= s->top && s->row <= s->bottom)
+                scroll(s, s->row, s->bottom, distance, command == 'L');
+            break;
+        case 'S': case 'T': scroll(s, s->top, s->bottom, distance, command == 'T'); break;
+        case 's': save_cursor(s); return;
+        case 'u': restore_cursor(s); return;
+        case 'h': case 'l':
+            for (unsigned i = 0; i < s->parameter_count; ++i)
+                if (s->parameters[i] == 4) s->insert = command == 'h';
+            return;
+        case 'J':
+            if (mode == 0) erase(s, cursor, count);
+            if (mode == 1) erase(s, 0, cursor + 1);
+            if (mode == 2) {
+                erase(s,0,count);
+                memset(s->meta,0,sizeof(s->meta));
+                /* A home-position clear with no older transcript is a new,
+                 * unambiguous sequential screen, even after addressed edits. */
+                if(!s->alternate_active && !s->history_count && !s->row && !s->column &&
+                   !s->origin && !s->insert && s->autowrap && s->top==0 &&
+                   s->bottom==s->rows-1 && s->background==ELITE_DEFAULT_COLOR &&
+                   !(s->attributes&ELITE_INVERSE))
+                    s->linear=true;
+            }
+            if (mode == 3 && !s->alternate_active) history_clear(s);
+            break;
+        case 'K':
+            if (mode == 0) erase(s, cursor, line + s->columns);
+            if (mode == 1) erase(s, line, cursor + 1);
+            if (mode == 2) erase(s, line, line + s->columns);
+            break;
+        case 'm': colors(s); return;
+        default: return;
+    }
+    s->wrap = false;
+}
+
+static void control(struct elite_screen *s, uint8_t byte) {
+    s->last_valid=s->pending_joiner=false;
+    switch (byte) {
+        case 0x1b: s->state = ESCAPE; break;
+        case '\r': s->column = 0; s->wrap = false; break;
+        case '\n': case '\v': case '\f': line_feed(s); break;
+        case '\b':
+            s->linear=false;
+            if (s->column) s->column--;
+            s->wrap = false;
+            break;
+        case '\t': move_tabs(s,1,false); break;
+        case 0x0e: s->use_g1=true; break;
+        case 0x0f: s->use_g1=false; break;
+    }
+}
+
+static bool parse_escape(struct elite_screen *s, uint8_t byte) {
+    switch (s->state) {
+        case TEXT: return false;
+        case ESCAPE:
+            if (byte == '[') {
+                memset(s->parameters, 0, sizeof(s->parameters));
+                s->parameter_count = 1;
+                s->ignore_csi = false;
+                s->private_csi = false;
+                s->csi_parameter_started = false;
+                s->state = CSI;
+            } else if (byte == ']' || byte == 'P' || byte == '_' || byte == '^' || byte == 'X') {
+                s->osc = byte == ']';
+                s->state = CONTROL_STRING;
+            } else if (byte >= 0x20 && byte <= 0x2f) {
+                s->escape_intermediate=byte;
+                s->state = ESCAPE_INTERMEDIATE;
+            } else if (byte == 0x18 || byte == 0x1a) s->state = TEXT;
+            else if (byte < 0x20) control(s, byte);
+            else {
+                if (byte == 'D') line_feed(s);
+                else if (byte == 'E') { s->column = 0; line_feed(s); }
+                else if (byte == 'M') reverse_index(s);
+                else if (byte == 'H') s->tab_stops[s->column]=true;
+                else if (byte == '=') s->application_keypad=true;
+                else if (byte == '>') s->application_keypad=false;
+                else if (byte == '7') save_cursor(s);
+                else if (byte == '8') restore_cursor(s);
+                s->state = TEXT;
+            }
+            break;
+        case ESCAPE_INTERMEDIATE:
+            if (byte == 0x1b) s->state = ESCAPE;
+            else if (byte == 0x18 || byte == 0x1a) s->state = TEXT;
+            else if (byte < 0x20) control(s, byte);
+            else if (byte>=0x20 && byte<=0x2f) s->escape_intermediate=0;
+            else if (byte >= 0x30) {
+                if(byte=='0' || byte=='B') {
+                    if(s->escape_intermediate=='(') s->g0_graphics=byte=='0';
+                    if(s->escape_intermediate==')') s->g1_graphics=byte=='0';
+                }
+                s->state=TEXT;
+            }
+            break;
+        case CSI:
+            if (byte == 0x1b) s->state = ESCAPE;
+            else if (byte == 0x18 || byte == 0x1a) s->state = TEXT;
+            else if (byte < 0x20) control(s, byte);
+            else if (byte >= 0x40 && byte <= 0x7e) {
+                dispatch_csi(s, byte);
+                s->state = TEXT;
+            } else if (!s->ignore_csi) {
+                if (byte == '?' && !s->private_csi && !s->csi_parameter_started) {
+                    s->private_csi = true;
+                } else if (byte >= '0' && byte <= '9') {
+                    s->csi_parameter_started = true;
+                    unsigned *parameter = &s->parameters[s->parameter_count - 1];
+                    *parameter = min(*parameter * 10 + byte - '0', PARAMETER_MAX);
+                } else if (byte == ';' && s->parameter_count < PARAMETER_LIMIT) {
+                    s->csi_parameter_started = true;
+                    s->parameter_count++;
+                } else s->ignore_csi = true;
+            }
+            break;
+        case CONTROL_STRING:
+            if ((s->osc && byte == 7) || byte == 0x18 || byte == 0x1a) s->state = TEXT;
+            else if (byte == 0x1b) s->state = CONTROL_STRING_ESCAPE;
+            break;
+        case CONTROL_STRING_ESCAPE:
+            if (byte == '\\' || (s->osc && byte == 7) || byte == 0x18 || byte == 0x1a) s->state = TEXT;
+            else if (byte != 0x1b) s->state = CONTROL_STRING;
+            break;
+    }
+    return true;
+}
+
+static void feed_byte(struct elite_screen *s, uint8_t byte) {
+    if (s->continuation) {
+        if (byte >= s->continuation_low && byte <= s->continuation_high) {
+            s->unicode = (s->unicode << 6) | (byte & 0x3f);
+            s->continuation_low=0x80;
+            s->continuation_high=0xbf;
+            if (--s->continuation == 0) {
+                uint32_t value = s->unicode;
+                bool invalid = value < s->minimum || value > 0x10ffff ||
+                    (value >= 0xd800 && value <= 0xdfff);
+                put(s, invalid ? 0xfffd : value);
+            }
+            return;
+        }
+        /* Replace the valid prefix and reprocess the offending byte. */
+        s->continuation = 0;
+        put(s, 0xfffd);
+    }
+    if (parse_escape(s, byte)) return;
+    if (byte < 0x20 || byte == 0x7f) control(s, byte);
+    else if (byte < 0x80) put(s, graphic_codepoint(s,byte));
+    else if (byte >= 0xc2 && byte <= 0xdf) {
+        s->unicode = byte & 0x1f;
+        s->minimum = 0x80;
+        s->continuation = 1;
+        s->continuation_low=0x80; s->continuation_high=0xbf;
+    } else if (byte >= 0xe0 && byte <= 0xef) {
+        s->unicode = byte & 0x0f;
+        s->minimum = 0x800;
+        s->continuation = 2;
+        s->continuation_low=byte==0xe0?0xa0:0x80;
+        s->continuation_high=byte==0xed?0x9f:0xbf;
+    } else if (byte >= 0xf0 && byte <= 0xf4) {
+        s->unicode = byte & 0x07;
+        s->minimum = 0x10000;
+        s->continuation = 3;
+        s->continuation_low=byte==0xf0?0x90:0x80;
+        s->continuation_high=byte==0xf4?0x8f:0xbf;
+    } else put(s, 0xfffd);
+}
+
+void elite_screen_feed(struct elite_screen *s, const uint8_t *bytes, size_t length) {
+    for (size_t i = 0; i < length; i++) feed_byte(s, bytes[i]);
+}
+
+/* End of a natural output stream: a truncated UTF-8 prefix is visible once.
+ * Incomplete escape/control strings are discarded, never printed or replayed. */
+void elite_screen_finish(struct elite_screen *s) {
+    if (!s) return;
+    if (s->continuation) {
+        s->continuation=0;
+        put(s,0xfffd);
+    }
+    s->pending_joiner=false;
+    s->state=TEXT;
+}

@@ -1,0 +1,47 @@
+--- a/src/cli/cli.c
++++ b/src/cli/cli.c
+@@ -131,7 +131,7 @@
+ 	/* termux-exec replaced execve with path with one that doesn't exist inside proot?  */
+ 	if (status == -ENOENT && getenv("LD_PRELOAD") != NULL && strstr(getenv("LD_PRELOAD"), "libtermux-exec.so") != NULL) {
+ 		note(tracee, INFO, USER,
+-"It seems that termux-exec is active and is prepending /data/data/com.termux/... to executable paths\n"
++"An incompatible external exec wrapper is rewriting executable paths\n"
+ "If this is path is not available inside proot, please \"unset LD_PRELOAD\"");
+ 		return;
+ 	}
+--- a/src/extension/ashmem_memfd/ashmem_memfd.c
++++ b/src/extension/ashmem_memfd/ashmem_memfd.c
+@@ -1,6 +1,7 @@
+ #if defined(__ANDROID__) || defined(__BIONIC__)
+ 
+ #include <stdlib.h>
++#include <string.h>
+ #include <signal.h>
+ #include <unistd.h>
+ #include <sys/syscall.h>  /* __NR_memfd_create,  */
+--- a/src/GNUmakefile
++++ b/src/GNUmakefile
+@@ -243,7 +243,7 @@
+ endif
+ 
+ loader/loader-info.c: loader/loader
+-	readelf -s $< | awk -f loader/loader-info.awk > $@
++	readelf -sW $< | python3 loader/loader-info.py > $@
+ 
+ ######################################################################
+ # Dependencies
+--- /dev/null
++++ b/src/loader/loader-info.py
+@@ -0,0 +1,12 @@
++import sys
++symbols={}
++for line in sys.stdin:
++    fields=line.split()
++    if len(fields)==8 and fields[0].endswith(":") and fields[-1] in ("_start","pokedata_workaround"):
++        if fields[-1] in symbols:
++            raise SystemExit("Duplicate loader symbol")
++        symbols[fields[-1]]=int(fields[1],16)
++offset=symbols["pokedata_workaround"]-symbols["_start"]
++assert 0<=offset<1048576
++print("#include <unistd.h>")
++print("const ssize_t offset_to_pokedata_workaround=%d;" % offset)

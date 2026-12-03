@@ -1,0 +1,12 @@
+.gradle/
+build/
+out/
+*.apk
+*.aab
+*.jks
+*.p12
+*.keystore
+.env
+.env.*
+insumos-migracao/
+__pycache__/

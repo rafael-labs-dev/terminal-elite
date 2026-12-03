@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="360dp" android:height="640dp" android:viewportWidth="360" android:viewportHeight="640">
+    <path android:pathData="M0,0 H360 V640 H0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="360" android:endY="640"
+                android:startColor="#010408" android:centerColor="#040B15" android:endColor="#010307"/>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M0,520 C96,478 175,486 247,418 C290,377 323,328 360,299 L360,404 C285,468 173,540 0,594 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="82" android:startY="600" android:endX="320" android:endY="320"
+                android:startColor="#02070E" android:centerColor="#071725" android:endColor="#0A233A"/>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M0,598 C136,562 224,494 286,436 C322,402 342,383 360,374 L360,464 C267,532 142,608 0,628 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="620" android:endX="360" android:endY="374"
+                android:startColor="#02060C" android:centerColor="#04111D" android:endColor="#071C2F"/>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M0,520 C96,478 175,486 247,418 C290,377 323,328 360,299" android:fillColor="#00000000" android:strokeColor="#123654" android:strokeWidth="1.6"/>
+    <path android:pathData="M0,598 C136,562 224,494 286,436 C322,402 342,383 360,374" android:fillColor="#00000000" android:strokeColor="#0D4770" android:strokeWidth="1.8"/>
+    <path android:pathData="M0,598 C136,562 224,494 286,436 C322,402 342,383 360,374" android:fillColor="#00000000" android:strokeColor="#1877AC" android:strokeAlpha="0.38" android:strokeWidth="0.55"/>
+</vector>

@@ -1,0 +1,320 @@
+package com.terminal.elite.debian.test;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.Intent;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.view.MotionEvent;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
+import com.terminal.elite.engine.*;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+public final class DebianUxInstrumentation extends Instrumentation {
+    private boolean reopen,gboard;
+    @Override public void onCreate(Bundle b){super.onCreate(b);reopen="true".equals(b.getString("reopen"));gboard="true".equals(b.getString("gboard"));start();}
+    private void capture(DebianTestActivity activity,String filename)throws IOException,InterruptedException{
+        waitForIdleSync();Thread.sleep(750);
+        android.graphics.Bitmap bitmap=getUiAutomation().takeScreenshot();
+        if(bitmap==null)throw new IOException("Screenshot unavailable");
+        try{
+            java.io.File dir=activity.getExternalFilesDir("ux-evidence");
+            if(dir==null||(!dir.isDirectory()&&!dir.mkdirs()))throw new IOException("Evidence directory unavailable");
+            try(java.io.OutputStream stream=new java.io.FileOutputStream(new java.io.File(dir,filename))){if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,stream))throw new IOException("Screenshot failed");}
+        }finally{bitmap.recycle();}
+    }
+    private static void check(boolean ok,String reason)throws IOException{if(!ok)throw new IOException(reason);}
+    private static Object field(Object obj,String name){
+        try{java.lang.reflect.Field f=obj.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(obj);}
+        catch(ReflectiveOperationException e){throw new AssertionError(e);}
+    }
+    private interface Condition{boolean ready();}
+    private void await(Condition c,long timeout,String message)throws Exception{
+        long end=SystemClock.elapsedRealtime()+timeout;
+        AtomicBoolean ready=new AtomicBoolean();
+        while(SystemClock.elapsedRealtime()<end){runOnMainSync(()->ready.set(c.ready()));if(ready.get())return;Thread.sleep(50);}
+        throw new IOException(message);
+    }
+    private static void send(SessionController s,String text)throws IOException{check(s.send(text.getBytes(StandardCharsets.UTF_8)),"Terminal queue rejected");}
+    private static boolean contains(SessionController.Frame frame,String text){
+        if(frame==null)return false;
+        for(int row=0;row<frame.rows();row++){
+            StringBuilder line=new StringBuilder();
+            for(int col=0;col<frame.columns();col++)if(frame.width(row,col)!=0)line.appendCodePoint(frame.codepoint(row,col));
+            if(line.toString().contains(text))return true;
+        }
+        return false;
+    }
+    private static void motion(TerminalView v,long down,long time,int action,float x,float y){
+        MotionEvent e=MotionEvent.obtain(down,time,action,x,y,0);
+        try{v.onTouchEvent(e);}finally{e.recycle();}
+    }
+    private static void pinch(TerminalView v,long down,long time,int action,int count,float span){
+        MotionEvent.PointerProperties[] pp=new MotionEvent.PointerProperties[count];
+        MotionEvent.PointerCoords[] pc=new MotionEvent.PointerCoords[count];
+        for(int i=0;i<count;i++){
+            pp[i]=new MotionEvent.PointerProperties();pp[i].id=i;pp[i].toolType=MotionEvent.TOOL_TYPE_FINGER;
+            pc[i]=new MotionEvent.PointerCoords();pc[i].x=v.getWidth()/2f+(i==0?-1:1)*span/2;pc[i].y=v.getHeight()/2f;pc[i].pressure=1;pc[i].size=.1f;
+        }
+        MotionEvent e=MotionEvent.obtain(down,time,action,count,pp,pc,0,0,1,1,0,0,android.view.InputDevice.SOURCE_TOUCHSCREEN,0);
+        try{v.onTouchEvent(e);}finally{e.recycle();}
+    }
+    // Inspect only exact known fixture/toolbar labels in the IME window.
+    // Never dump, copy or log any other keyboard history.
+    private boolean clickKeyboardLabel(String label)throws InterruptedException{
+        android.app.UiAutomation automation=getUiAutomation();
+        android.accessibilityservice.AccessibilityServiceInfo info=automation.getServiceInfo();
+        info.flags|=android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+        automation.setServiceInfo(info);
+        long deadline=SystemClock.elapsedRealtime()+5000;
+        while(SystemClock.elapsedRealtime()<deadline){
+            for(android.view.accessibility.AccessibilityWindowInfo w:automation.getWindows()){
+                if(w.getType()!=android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD)continue;
+                android.view.accessibility.AccessibilityNodeInfo root=w.getRoot();
+                if(root==null)continue;
+                android.view.accessibility.AccessibilityNodeInfo match=findExact(root,label);
+                if(match!=null&&match.isVisibleToUser()){
+                    if(match.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))return true;
+                    android.graphics.Rect r=new android.graphics.Rect();match.getBoundsInScreen(r);
+                    if(r.width()>0&&r.height()>0){
+                        long t=SystemClock.uptimeMillis();
+                        MotionEvent down=MotionEvent.obtain(t,t,MotionEvent.ACTION_DOWN,r.centerX(),r.centerY(),0);
+                        MotionEvent up=MotionEvent.obtain(t,t+40,MotionEvent.ACTION_UP,r.centerX(),r.centerY(),0);
+                        try{return automation.injectInputEvent(down,true)&&automation.injectInputEvent(up,true);}
+                        finally{down.recycle();up.recycle();}
+                    }
+                }
+            }
+            Thread.sleep(200);
+        }
+        return false;
+    }
+    private static android.view.accessibility.AccessibilityNodeInfo findExact(android.view.accessibility.AccessibilityNodeInfo node,String label){
+        if(node==null)return null;
+        if("com.google.android.inputmethod.latin".contentEquals(node.getPackageName()==null?"":node.getPackageName())
+            &&(label.contentEquals(node.getText()==null?"":node.getText())||label.contentEquals(node.getContentDescription()==null?"":node.getContentDescription())))return node;
+        for(int i=0;i<node.getChildCount();i++){
+            android.view.accessibility.AccessibilityNodeInfo child=findExact(node.getChild(i),label);
+            if(child!=null)return child;
+        }
+        return null;
+    }
+    private String verifyGboard(DebianTestActivity a,DebianTestApplication owner,TerminalView v,SessionController s)throws Exception{
+        String method=android.provider.Settings.Secure.getString(a.getContentResolver(),android.provider.Settings.Secure.DEFAULT_INPUT_METHOD);
+        if(method==null||!method.startsWith("com.google.android.inputmethod.latin/"))return "GBOARD_NOT_ACTIVE";
+        String fixture="ELITE_GBOARD_TEST_7462",label="Terminal Elite disposable Gboard test";
+        android.content.ClipboardManager cb=a.getSystemService(android.content.ClipboardManager.class);
+        AtomicBoolean prepared=new AtomicBoolean();
+        runOnMainSync(()->{
+            v.requestFocus();
+            if(cb!=null&&!cb.hasPrimaryClip()){
+                cb.setPrimaryClip(android.content.ClipData.newPlainText(label,fixture));
+                prepared.set(true);v.performClick();
+            }
+        });
+        if(!prepared.get())return "PERSONAL_CLIPBOARD_PRESERVED";
+        try{
+            Path proof=owner.prepare().root().toPath().resolve("root/gboard-proof.txt");
+            send(s,"IFS= read -r line; printf '%s' \"$line\" > /root/gboard-proof.txt\r");
+            Thread.sleep(900);
+            boolean opened=clickKeyboardLabel("Área de transferência")||clickKeyboardLabel("Clipboard");
+            if(!opened)return "GBOARD_PANEL_NOT_ACCESSIBLE";
+            if(!clickKeyboardLabel(fixture))return "GBOARD_FIXTURE_NOT_ACCESSIBLE";
+            // Only accept the known fixture from the actual IME, without
+            // injecting it via InputConnection ourselves.
+            await(()->contains(s.frame(),fixture),8000,"Gboard did not insert test text");
+            runOnMainSync(()->{if(!v.sendKey(TerminalInput.Key.ENTER))throw new AssertionError("Enter rejected");});
+            long end=SystemClock.elapsedRealtime()+10000;
+            while(!Files.exists(proof)&&SystemClock.elapsedRealtime()<end)Thread.sleep(50);
+            check(Files.exists(proof)&&fixture.equals(new String(Files.readAllBytes(proof),StandardCharsets.US_ASCII)),"Gboard PTY data mismatch");
+            return "ELITE_GBOARD_CLIPBOARD_UI_OK";
+        }finally{
+            runOnMainSync(()->{
+                android.content.ClipDescription desc=cb.getPrimaryClipDescription();
+                if(desc!=null&&label.contentEquals(desc.getLabel()))cb.clearPrimaryClip();
+            });
+        }
+    }
+    @Override public void onStart(){
+        Bundle out=new Bundle();int code=Activity.RESULT_CANCELED;String phase="launch";
+        DebianTestApplication owner=(DebianTestApplication)getTargetContext().getApplicationContext();
+        DebianTestActivity activity=null;
+        try{
+            check("com.terminal.elite.debian.audit".equals(owner.getPackageName()),"Isolated package required");
+            owner.setInstrumentationMode();
+            activity=(DebianTestActivity)startActivitySync(new Intent(owner,DebianTestActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            DebianTestActivity a=activity;
+            await(()->a.screen()!=null&&owner.sessions().selected()!=null,45000,"Terminal not attached");
+            TerminalView v=a.screen().terminal();
+            SessionController s=owner.sessions().selected().controller();
+            await(()->v.getWidth()>0&&v.getHeight()>0&&s.state()==SessionController.State.RUNNING&&s.frame()!=null,10000,"Session not running");
+            if(gboard){
+                String status=verifyGboard(a,owner,v,s);
+                out.putString("stream",status+"\n");code=Activity.RESULT_OK;
+            }else if(reopen){
+                check(v.textSizeSp()>14f,"Font did not survive process restart");
+                check(!a.preparationShown(),"Provision repeated");
+                out.putString("stream","ELITE_FONT_PROCESS_RESTART_OK\n");code=Activity.RESULT_OK;
+            }else{
+            phase="IME commit";
+            String value="ação  e\u0301 中";
+            Path proof=owner.prepare().root().toPath().resolve("root/ime-fixture.txt");
+            runOnMainSync(()->{
+                v.requestFocus();
+                InputConnection ic=v.onCreateInputConnection(new EditorInfo());
+                if(!ic.commitText("printf '%s' '"+value+"' > /root/ime-fixture.txt",1))throw new AssertionError("IME text rejected");
+                if(!ic.commitText("\n",1))throw new AssertionError("IME Enter rejected");
+            });
+            long end=SystemClock.elapsedRealtime()+10000;
+            while(!Files.exists(proof)&&SystemClock.elapsedRealtime()<end)Thread.sleep(50);
+            check(Files.exists(proof)&&value.equals(new String(Files.readAllBytes(proof),StandardCharsets.UTF_8)),"IME UTF-8 mismatch");
+            phase="guard";
+            // Explicitly wait for Bash readline bracketed mode.
+            await(()->s.frame()!=null&&s.frame().bracketedPaste(),8000,"Readline paste mode absent");
+            runOnMainSync(()->{
+                InputConnection ic=v.onCreateInputConnection(new EditorInfo());
+                if(!ic.commitText("printf BAD > /root/forbidden-fixture\nprintf BAD2 > /root/forbidden-fixture2",1))
+                    throw new AssertionError("Expected a confirmation");
+                android.app.AlertDialog d=(android.app.AlertDialog)field(v,"pendingPaste");
+                if(d==null||!d.isShowing())throw new AssertionError("Multiline IME guard absent");
+            });
+            capture(a,"paste-confirmation.png");
+            runOnMainSync(()->((android.app.AlertDialog)field(v,"pendingPaste")).getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick());
+            await(()->field(v,"pendingPaste")==null,5000,"Paste confirmation did not close");
+            check(!Files.exists(owner.prepare().root().toPath().resolve("root/forbidden-fixture")),"Unconfirmed multiline command executed");
+            phase="confirmed multiline";
+            runOnMainSync(()->{
+                v.requestFocus();
+                InputConnection ic=v.onCreateInputConnection(new EditorInfo());
+                if(!ic.setComposingText("printf OK > /root/confirmed-fixture.txt\n# segunda linha",1)||!ic.finishComposingText())throw new AssertionError("Composing paste rejected");
+                android.app.AlertDialog d=(android.app.AlertDialog)field(v,"pendingPaste");
+                if(d==null||!d.isShowing())throw new AssertionError("Composing guard absent");
+                d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+            });
+            await(()->field(v,"pendingPaste")==null,5000,"Confirmed paste did not close");
+            Thread.sleep(350);
+            Path confirmed=owner.prepare().root().toPath().resolve("root/confirmed-fixture.txt");
+            check(!Files.exists(confirmed),"Paste executed without Enter");
+            runOnMainSync(()->{v.requestFocus();if(!v.sendKey(TerminalInput.Key.ENTER))throw new AssertionError("Enter rejected");});
+            end=SystemClock.elapsedRealtime()+10000;
+            while(!Files.exists(confirmed)&&SystemClock.elapsedRealtime()<end)Thread.sleep(50);
+            check(Files.exists(confirmed),"Confirmed content did not reach shell");
+            out.putString("ime","ELITE_IME_UTF8_AND_MULTILINE_GUARD_OK");
+            phase="selection";
+            send(s,"printf '\\033[2J\\033[H%s\\n%s\\n' 'SELECT_ONE' 'SELECT_TWO'\r");
+            await(()->contains(s.frame(),"SELECT_ONE")&&contains(s.frame(),"SELECT_TWO"),10000,"Selection fixture not visible");
+            Thread.sleep(250);
+            runOnMainSync(()->{
+                float w=(Float)field(v,"cellWidth"),h=(Float)field(v,"cellHeight");
+                long now=SystemClock.uptimeMillis();motion(v,now,now,MotionEvent.ACTION_DOWN,w*.5f,h*.5f);
+            });
+            Thread.sleep(android.view.ViewConfiguration.getLongPressTimeout()+200L);
+            runOnMainSync(()->{
+                float w=(Float)field(v,"cellWidth"),h=(Float)field(v,"cellHeight");
+                long now=SystemClock.uptimeMillis();motion(v,now-600,now,MotionEvent.ACTION_MOVE,w*8.5f,h*1.5f);
+                motion(v,now-600,now+10,MotionEvent.ACTION_UP,w*8.5f,h*1.5f);
+                android.widget.PopupWindow popup=(android.widget.PopupWindow)field(v,"selectionMenu");
+                if(popup==null||!popup.isShowing())throw new AssertionError("Selection menu missing");
+                android.widget.LinearLayout bar=(android.widget.LinearLayout)popup.getContentView();
+                String[] labels={"Copiar","Colar","Selecionar tudo"};
+                for(int i=0;i<3;i++)if(!labels[i].contentEquals(((android.widget.Button)bar.getChildAt(i)).getText()))throw new AssertionError("Unexpected contextual action");
+                Object selection=field(v,"selection");
+                try{
+                    java.lang.reflect.Method text=selection.getClass().getDeclaredMethod("text");text.setAccessible(true);
+                    String selected=(String)text.invoke(selection);
+                    if(!selected.contains("SELECT_ONE")||!selected.contains("SELECT_TW"))throw new AssertionError("Multiline selection mismatch");
+                }catch(ReflectiveOperationException ex){throw new AssertionError(ex);}
+            });
+            capture(a,"selection-menu.png");
+            phase="selection handles";
+            runOnMainSync(()->{
+                float w=(Float)field(v,"cellWidth"),h=(Float)field(v,"cellHeight");
+                long now=SystemClock.uptimeMillis();
+                motion(v,now,now,MotionEvent.ACTION_DOWN,0,h);
+                motion(v,now,now+150,MotionEvent.ACTION_MOVE,w*3.5f,h);
+                motion(v,now,now+170,MotionEvent.ACTION_UP,w*3.5f,h);
+                Object selection=field(v,"selection");
+                try{
+                    java.lang.reflect.Method first=selection.getClass().getDeclaredMethod("first");first.setAccessible(true);
+                    if(((Integer)first.invoke(selection))<2)throw new AssertionError("Start handle did not move");
+                }catch(ReflectiveOperationException ex){throw new AssertionError(ex);}
+                android.widget.PopupWindow popup=(android.widget.PopupWindow)field(v,"selectionMenu");
+                ((android.widget.Button)((android.widget.LinearLayout)popup.getContentView()).getChildAt(2)).performClick();
+                selection=field(v,"selection");
+                try{
+                    java.lang.reflect.Method first=selection.getClass().getDeclaredMethod("first");first.setAccessible(true);
+                    java.lang.reflect.Method last=selection.getClass().getDeclaredMethod("last");last.setAccessible(true);
+                    if(((Integer)first.invoke(selection))!=0||((Integer)last.invoke(selection))!=s.frame().rows()*s.frame().columns()-1)throw new AssertionError("Select all mismatch");
+                }catch(ReflectiveOperationException ex){throw new AssertionError(ex);}
+            });
+            out.putString("selection","ELITE_SELECTION_CONTEXT_MULTILINE_OK");
+            out.putString("handles","ELITE_SELECTION_HANDLE_ALL_OK");
+            phase="clipboard";
+            AtomicBoolean clipboardTest=new AtomicBoolean();
+            runOnMainSync(()->{
+                android.content.ClipboardManager cb=a.getSystemService(android.content.ClipboardManager.class);
+                v.requestFocus();
+                if(cb!=null&&!cb.hasPrimaryClip()){
+                    if(!v.copySelection())throw new AssertionError("Copy selection failed");
+                    android.content.ClipData clip=cb.getPrimaryClip();
+                    if(clip==null||clip.getItemCount()!=1||!clip.getItemAt(0).getText().toString().contains("SELECT_ONE"))throw new AssertionError("Copied text mismatch");
+                    cb.setPrimaryClip(android.content.ClipData.newPlainText("Elite test fixture","printf CLIP_OK > /root/clipboard-proof.txt"));
+                    InputConnection ic=v.onCreateInputConnection(new EditorInfo());
+                    if(!ic.performContextMenuAction(android.R.id.paste))throw new AssertionError("IME paste action failed");
+                    if(!v.sendKey(TerminalInput.Key.ENTER))throw new AssertionError("Clipboard Enter failed");
+                    android.content.ClipData current=cb.getPrimaryClip();
+                    if(current!=null&&"Elite test fixture".contentEquals(current.getDescription().getLabel()))cb.clearPrimaryClip();
+                    clipboardTest.set(true);
+                }
+            });
+            if(clipboardTest.get()){
+                Path clipProof=owner.prepare().root().toPath().resolve("root/clipboard-proof.txt");
+                long clipEnd=SystemClock.elapsedRealtime()+10000;
+                while(!Files.exists(clipProof)&&SystemClock.elapsedRealtime()<clipEnd)Thread.sleep(50);
+                check(Files.exists(clipProof)&&"CLIP_OK".equals(new String(Files.readAllBytes(clipProof),StandardCharsets.US_ASCII)),"Clipboard data did not reach PTY");
+                out.putString("clipboard","ELITE_SYSTEM_CLIPBOARD_COPY_PASTE_OK");
+            }else out.putString("clipboard","PERSONAL_CLIPBOARD_PRESERVED");
+            phase="pinch";
+            final float before=v.textSizeSp();final int columns=s.frame().columns();
+            runOnMainSync(()->{
+                long t=SystemClock.uptimeMillis();float start=v.getWidth()*.25f;
+                pinch(v,t,t,MotionEvent.ACTION_DOWN,1,start);
+                pinch(v,t,t+10,MotionEvent.ACTION_POINTER_DOWN|(1<<MotionEvent.ACTION_POINTER_INDEX_SHIFT),2,start);
+                for(int i=1;i<=8;i++)pinch(v,t,t+10+i*25,MotionEvent.ACTION_MOVE,2,start*(1+i*.16f));
+                pinch(v,t,t+250,MotionEvent.ACTION_POINTER_UP|(1<<MotionEvent.ACTION_POINTER_INDEX_SHIFT),2,start*2.28f);
+                pinch(v,t,t+275,MotionEvent.ACTION_UP,1,start*2.28f);
+            });
+            await(()->v.textSizeSp()>before&&s.frame()!=null&&s.frame().columns()<columns,10000,"Pinch resize did not reach PTY");
+            final float enlarged=v.textSizeSp();
+            runOnMainSync(()->{
+                TerminalView fresh=new TerminalView(a);
+                if(Math.abs(fresh.textSizeSp()-enlarged)>.01f)throw new AssertionError("Font not persisted");
+            });
+            final int enlargedColumns=s.frame().columns();
+            runOnMainSync(()->{
+                long t=SystemClock.uptimeMillis();float start=v.getWidth()*.55f;
+                pinch(v,t,t,MotionEvent.ACTION_DOWN,1,start);
+                pinch(v,t,t+10,MotionEvent.ACTION_POINTER_DOWN|(1<<MotionEvent.ACTION_POINTER_INDEX_SHIFT),2,start);
+                for(int i=1;i<=7;i++)pinch(v,t,t+10+i*25,MotionEvent.ACTION_MOVE,2,start*(1-i*.055f));
+                pinch(v,t,t+220,MotionEvent.ACTION_POINTER_UP|(1<<MotionEvent.ACTION_POINTER_INDEX_SHIFT),2,start*.615f);
+                pinch(v,t,t+240,MotionEvent.ACTION_UP,1,start*.615f);
+            });
+            await(()->v.textSizeSp()<enlarged&&v.textSizeSp()>14f&&s.frame()!=null&&s.frame().columns()>enlargedColumns,10000,"Pinch reduction failed");
+            out.putString("zoom","ELITE_PINCH_RESIZE_FONT_PERSIST_OK");
+            phase="after resize";
+            send(s,"printf OK > /root/zoom-proof.txt\r");
+            Path resized=owner.prepare().root().toPath().resolve("root/zoom-proof.txt");
+            end=SystemClock.elapsedRealtime()+10000;
+            while(!Files.exists(resized)&&SystemClock.elapsedRealtime()<end)Thread.sleep(50);
+            check(Files.exists(resized),"Terminal stopped accepting input after resize");
+            out.putString("stream","ELITE_UX_ANDROID_OK\n");code=Activity.RESULT_OK;
+            }
+        }catch(Exception|AssertionError e){out.putString("stream","ELITE_UX_FAILED "+phase+": "+e.getMessage()+"\n");}
+        finally{if(activity!=null){DebianTestActivity closing=activity;runOnMainSync(closing::finish);}owner.sessions().close();}
+        finish(code,out);
+    }
+}

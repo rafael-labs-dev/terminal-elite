@@ -1,0 +1,275 @@
+package com.terminal.elite.debian.test;
+import android.app.Application;
+import android.content.Intent;
+import android.os.Build;
+import com.terminal.elite.debian.DebianEnvironment;
+import com.terminal.elite.debian.DebianAccount;
+import com.terminal.elite.debian.DebianRemote;
+import com.terminal.elite.debian.DebianPackages;
+import com.terminal.elite.debian.DebianConnections;
+import com.terminal.elite.debian.DebianCommands;
+import com.terminal.elite.engine.SessionRegistry;
+import java.io.*;
+import java.util.HashMap;
+import java.util.Map;
+
+public final class DebianTestApplication extends Application implements androidx.work.Configuration.Provider {
+    @Override public androidx.work.Configuration getWorkManagerConfiguration(){
+        return new androidx.work.Configuration.Builder().setMinimumLoggingLevel(android.util.Log.WARN).build();
+    }
+    @Override public void onCreate(){
+        super.onCreate();
+        if(com.terminal.elite.debian.update.ReleaseManifest.PACKAGE.equals(getPackageName()))
+            com.terminal.elite.debian.update.UpdateScheduler.sync(this,updates().automatic());
+    }
+    private final SessionRegistry registry=new SessionRegistry();
+    private com.terminal.elite.debian.update.ReleaseRepository releaseRepository;
+    private com.terminal.elite.debian.update.UpdateCoordinator updateCoordinator;
+    public synchronized com.terminal.elite.debian.update.UpdateCoordinator updates(){
+        if(updateCoordinator==null)updateCoordinator=new com.terminal.elite.debian.update.UpdateCoordinator(this,releases());
+        return updateCoordinator;
+    }
+    public synchronized com.terminal.elite.debian.update.ReleaseRepository releases(){
+        if(releaseRepository==null)releaseRepository=new com.terminal.elite.debian.update.ReleaseRepository(this);
+        return releaseRepository;
+    }
+
+    private final Map<Long,String> paths=new HashMap<>();
+    private SessionRegistry.Entry packageOperation;
+    public synchronized DebianPackages packages()throws IOException{return new DebianPackages(this,prepare(),account());}
+    public synchronized String packageStatus(){
+        if(packageOperation==null)return null;
+        com.terminal.elite.engine.SessionController c=packageOperation.controller();
+        return c.isTerminated()?"Última operação: "+(c.exitCode()==null?"interrompida":c.exitCode()==0?"concluída (código 0)":"falha (código "+c.exitCode()+")"):"Operação APT em execução. Consulte a sessão.";
+    }
+    private volatile boolean updateFrozen;
+    public boolean updateFrozen(){return updateFrozen;}
+    private void requireUnfrozen()throws IOException{if(updateFrozen)throw new IOException("Atualização em preparação; aguarde ou cancele.");}
+    public void quiesceForUpdate()throws IOException{
+        synchronized(this){
+            requireUnfrozen();
+            if(packagePreparing||(packageOperation!=null&&!packageOperation.controller().isTerminated())
+                ||(accountWork!=null&&!accountWork.success&&!accountWork.failed)||(setupState!=null&&setupState.running()))
+                throw new IOException("Conclua as operações críticas antes de atualizar.");
+            // An arbitrary shell command may be running dpkg. Never kill a
+            // live terminal to prepare an upgrade; require explicit exit.
+            if(registry.activeWorkers()!=0)throw new IOException("Encerre as sessões pelo comando exit após concluir seus trabalhos.");
+            updateFrozen=true;
+        }
+        try{
+            for(SessionRegistry.Entry entry:registry.entries())registry.remove(entry.id());
+            synchronized(this){paths.clear();sessionKinds.clear();initialized=false;}
+            long until=android.os.SystemClock.elapsedRealtime()+15000;
+            while(registry.activeWorkers()!=0&&android.os.SystemClock.elapsedRealtime()<until)Thread.sleep(100);
+            if(registry.activeWorkers()!=0)throw new IOException("Sessões ainda em encerramento");
+            remoteWorker.submit(()->{DebianRemote r=remote;if(r!=null)r.stop();}).get(20,java.util.concurrent.TimeUnit.SECONDS);
+            DebianRemote r=remote;if(r!=null&&r.running())throw new IOException("Servidor SSH ainda ativo");
+            prepare().verifyUpdateHealth(this);
+        }catch(InterruptedException e){Thread.currentThread().interrupt();updateFrozen=false;throw new IOException("Preparação interrompida",e);}
+        catch(java.util.concurrent.ExecutionException|java.util.concurrent.TimeoutException|IOException|RuntimeException e){
+            updateFrozen=false;throw new IOException("Não foi possível preparar o ambiente para atualização",e);
+        }
+    }
+    public synchronized void releaseUpdateFreeze(){updateFrozen=false;autoAttempted=false;}
+    private boolean packagePreparing;
+    public void startPackageOperation(String action,String name)throws IOException{
+        synchronized(this){
+            requireUnfrozen();
+            if(packagePreparing||(packageOperation!=null&&!packageOperation.controller().isTerminated()))throw new IOException("Já existe uma operação APT nesta central");
+            packagePreparing=true;
+        }
+        try{
+            DebianEnvironment r=prepare();DebianAccount.Profile profile=account().current();
+            String[] args=packages().operation(action,name,profile);
+            String cwd=r.interactive(this,null,profile).cwd;
+            synchronized(this){
+                if(Thread.currentThread().isInterrupted())throw new IOException("Preparação interrompida");
+                packageOperation=registry.create("APT — "+(name.isEmpty()?action:name),r.executable(),args,r.environment(),r.work().getPath(),24,80);
+                paths.put(packageOperation.id(),cwd);
+            }
+        }finally{synchronized(this){packagePreparing=false;}}
+    }
+    private DebianConnections connections;
+    private DebianCommands commands;
+    public synchronized DebianCommands commands(){if(commands==null)commands=new DebianCommands(this);return commands;}
+    private final Map<Long,String> sessionKinds=new HashMap<>();
+    public synchronized DebianConnections connections()throws IOException{
+        if(connections==null)connections=new DebianConnections(this,prepare(),account());return connections;
+    }
+    public SessionRegistry.Entry connect(DebianConnections.Favorite favorite)throws IOException{
+        DebianEnvironment r=prepare();DebianConnections.ClientLaunch launch=connections().launch(favorite);
+        synchronized(this){
+            requireUnfrozen();
+            SessionRegistry.Entry e=registry.create(launch.protocol+" — "+favorite.label,r.executable(),launch.argv,r.environment(),r.work().getPath(),24,80);
+            paths.put(e.id(),launch.cwd);sessionKinds.put(e.id(),launch.protocol+" • "+launch.endpoint);
+            sessionKinds.keySet().removeIf(id->registry.get(id)==null);
+            return e;
+        }
+    }
+    public SessionRegistry.Entry executeLocal(String command,DebianAccount.Profile confirmed)throws IOException{
+        return localCommand(command,confirmed,false);
+    }
+    public SessionRegistry.Entry prepareLocal(String command,DebianAccount.Profile confirmed)throws IOException{
+        return localCommand(command,confirmed,true);
+    }
+    private SessionRegistry.Entry localCommand(String command,DebianAccount.Profile confirmed,boolean prepareOnly)throws IOException{
+        DebianCommands.validateCommand(command);
+        if(prepareOnly&&command.codePoints().anyMatch(Character::isISOControl))throw new IOException("A preparação editável aceita apenas uma linha sem caracteres de controle");
+        DebianEnvironment r=prepare();DebianAccount.Profile current=account().current();
+        if((confirmed==null)!=(current==null)||(confirmed!=null&&(!confirmed.name.equals(current.name)||confirmed.uid!=current.uid||confirmed.defaultUser!=current.defaultUser||confirmed.admin!=current.admin)))throw new IOException("O contexto mudou; confirme novamente");
+        DebianEnvironment.Launch shell=r.interactive(this,r.sessionHome(current),current);
+        java.util.ArrayList<String> args=new java.util.ArrayList<>(java.util.Arrays.asList(shell.argv).subList(0,shell.argv.length-4));
+        if(prepareOnly){
+            // Readline displays the supplied text for editing; no implicit
+            // execution on launch or paste into an existing terminal.
+            String review="IFS= read -er -i \"$1\" -p 'Comando preparado (Enter para revisar): ' cmd || exit 0; printf '\\nComando: %s\\n' \"$cmd\"; IFS= read -r -p 'Executar? [s/N] ' answer || exit 0; case \"$answer\" in s|S) exec /bin/bash --noprofile --norc -c \"$cmd\";; *) exit 0;; esac";
+            java.util.Collections.addAll(args,"/bin/bash","--noprofile","--norc","-c",review,"elite-command",command);
+        }else java.util.Collections.addAll(args,"/bin/bash","--noprofile","--norc","-c",command);
+        synchronized(this){
+            requireUnfrozen();
+            SessionRegistry.Entry e=registry.create(prepareOnly?"Comando preparado":"Comando local",r.executable(),args.toArray(new String[0]),r.environment(),r.work().getPath(),24,80);
+            paths.put(e.id(),shell.cwd);sessionKinds.put(e.id(),"bash • comando local");sessionKinds.keySet().removeIf(id->registry.get(id)==null);return e;
+        }
+    }
+    public synchronized String sessionKind(SessionRegistry.Entry e){return sessionKinds.getOrDefault(e.id(),"bash");}
+    private DebianEnvironment runtime;
+    private DebianAccount account;
+    private DebianRemote remote;
+    private boolean exerciseWizard;
+    private boolean autoAttempted;
+    private final java.util.concurrent.ExecutorService remoteWorker=java.util.concurrent.Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"elite-ssh-operations");t.setDaemon(true);return t;});
+    synchronized void remoteOperation(Runnable task){if(!updateFrozen)remoteWorker.execute(task);}
+    private volatile AccountWork accountWork;
+    public static final class AccountWork {
+        public final int done;public final String text;public final boolean success,failed;
+        AccountWork(int n,String t,boolean ok,boolean err){done=n;text=t;success=ok;failed=err;}
+    }
+    AccountWork accountWork(){return accountWork;}
+    void exerciseWizard(){exerciseWizard=true;}
+    boolean needsAccountWizard()throws IOException{
+        return (!instrumentationMode||exerciseWizard)&&
+            (account().current()==null||!getSharedPreferences("elite-wizard",MODE_PRIVATE).getBoolean("complete",false));
+    }
+    public synchronized DebianAccount account()throws IOException{
+        if(account==null)account=new DebianAccount(this,prepare());return account;
+    }
+    public synchronized DebianRemote remote()throws IOException{
+        if(remote==null)remote=new DebianRemote(this,prepare(),account());return remote;
+    }
+    public synchronized void clearAccountWork(){if(accountWork!=null&&(accountWork.success||accountWork.failed))accountWork=null;}
+    public synchronized void applyAccount(String name,char[] secret,boolean admin,boolean passwordless,boolean standard,boolean home,DebianRemote.Options options){
+        if(updateFrozen||(accountWork!=null&&!accountWork.success&&!accountWork.failed)){java.util.Arrays.fill(secret,'\0');return;}
+        accountWork=new AccountWork(0,"Preparando configuração",false,false);
+        new Thread(()->{
+            try{
+                // Editing a completed profile must not invalidate its startup
+                // marker if an optional remote configuration later fails.
+                boolean completed=getSharedPreferences("elite-wizard",MODE_PRIVATE).getBoolean("complete",false)&&account().current()!=null;
+                if(!completed&&!getSharedPreferences("elite-wizard",MODE_PRIVATE).edit().putBoolean("complete",false).commit())throw new IOException("Não foi possível registrar a configuração");
+                DebianAccount.Profile profile=account().apply(name,secret,admin,passwordless,standard,home,(n,t)->accountWork=new AccountWork(n,t,false,false));
+                accountWork=new AccountWork(5,"Configurando acesso remoto",false,false);
+                remote().configure(profile,options);
+                accountWork=new AccountWork(6,"Validando preferências",false,false);
+                if(account().current()==null)throw new IOException("Conta não validada");
+                if(!getSharedPreferences("elite-wizard",MODE_PRIVATE).edit().putBoolean("complete",true).commit())throw new IOException("Não foi possível concluir configuração");
+                accountWork=new AccountWork(7,"Usuário: "+profile.name+"\nUsuário padrão: "+(profile.defaultUser?profile.name:"root")+"\nDiretório inicial: "+(profile.home?(profile.defaultUser?profile.guestHome():"/root"):"/")+"\nSSH/SFTP: "+(options.enabled?"Configurado":"Desativado"),true,false);
+            }catch(IOException|RuntimeException e){accountWork=new AccountWork(0,e.getMessage()==null?"Falha na configuração":e.getMessage(),false,true);}
+            finally{java.util.Arrays.fill(secret,'\0');}
+        },"elite-account-setup").start();
+    }
+    public File sessionHome()throws IOException{return prepare().sessionHome(account().current());}
+    public void startRemoteIfSelected(){
+        if(autoAttempted||(instrumentationMode&&!exerciseWizard))return;autoAttempted=true;
+        remoteOperation(()->{try{DebianAccount.Profile p=account().current();DebianRemote.Options o=remote().options();if(p!=null&&o.enabled&&o.autostart)remote().start(p);}
+        catch(IOException|RuntimeException e){android.util.Log.w("EliteDebian","SSH não iniciou");}});
+    }
+    public void stopRemote(){
+        autoAttempted=false;DebianRemote r=remote;if(r!=null)remoteOperation(()->{try{r.stop();}catch(IllegalStateException e){android.util.Log.w("EliteDebian","Encerramento SSH não confirmado");}});
+    }
+    private long next=1;
+    private boolean initialized;
+    private boolean instrumentationMode;
+    void setInstrumentationMode(){instrumentationMode=true;}
+    boolean instrumentationMode(){return instrumentationMode;}
+    public DebianEnvironment prepare()throws IOException{return prepare((done,detail)->{});}
+    public static final class SetupState {
+        final int done;final String detail;final boolean success,failed;
+        SetupState(int done,String detail,boolean success,boolean failed){
+            this.done=done;this.detail=detail;this.success=success;this.failed=failed;
+        }
+        boolean running(){return !success&&!failed;}
+    }
+    private final Object setupLock=new Object();
+    private volatile SetupState setupState;
+    SetupState setupState(){return setupState;}
+    void startPreparation(boolean consent,boolean retry){
+        synchronized(setupLock){
+            SetupState previous=setupState;
+            if(previous!=null&&(previous.running()||!retry))return;
+            boolean interrupted=DebianEnvironment.interruptedPreparation(this);
+            setupState=new SetupState(0,interrupted?"Preparação anterior interrompida; verificando uma nova tentativa":
+                "Verificando espaço e infraestrutura Android",false,false);
+            new Thread(()->{
+                try{
+                    if(consent&&DebianEnvironment.needsLegacyConsent(this)){
+                        setupState=new SetupState(0,"Verificando backup privado do ambiente anterior",false,false);
+                        DebianEnvironment.backupLegacy(this);
+                    }
+                    org.json.JSONObject updated=com.terminal.elite.debian.update.UpdateInstaller.recover(this);
+                    prepare((done,detail)->setupState=new SetupState(done,detail,false,false));
+                    account().recoverAdministrativePolicy();
+                    if(updated!=null){
+                        prepare().verifyUpdateHealth(this);
+                        com.terminal.elite.debian.update.UpdateInstaller.complete(this,updated);
+                    }
+                    setupState=new SetupState(5,"Ambiente Debian pronto para uso",true,false);
+                }catch(IOException|RuntimeException failure){
+                    String detail=failure.getMessage();
+                    setupState=new SetupState(setupState.done,detail==null?"Falha na preparação do ambiente":detail,false,true);
+                }
+            },"elite-debian-provision").start();
+        }
+    }
+    private final java.util.List<Integer> milestones=new java.util.ArrayList<>();
+    public synchronized DebianEnvironment prepare(DebianEnvironment.Progress progress)throws IOException {
+        if(runtime==null)runtime=DebianEnvironment.prepare(this,(done,detail)->{
+            if(milestones.isEmpty()||milestones.get(milestones.size()-1)!=done)milestones.add(done);
+            progress.update(done,detail);
+        });
+        return runtime;
+    }
+    public synchronized java.util.List<Integer> milestones(){return new java.util.ArrayList<>(milestones);}
+    public SessionRegistry sessions(){return registry;}
+    public void initialize()throws IOException {
+        if(updateFrozen)return;
+        if(!initialized||registry.entries().isEmpty()){create(null,null);initialized=true;}
+    }
+    public synchronized SessionRegistry.Entry create(String name,File directory)throws IOException {
+        requireUnfrozen();
+        DebianEnvironment r=prepare();
+        DebianEnvironment.Launch launch=r.interactive(this,directory,account().current());
+        SessionRegistry.Entry e=registry.create(name==null?"Sessão "+next++:name,r.executable(),
+            launch.argv,r.environment(),r.work().getPath(),24,80);
+        paths.keySet().removeIf(id->registry.get(id)==null);
+        paths.put(e.id(),launch.cwd);
+        return e;
+    }
+    public synchronized String path(SessionRegistry.Entry e){return paths.getOrDefault(e.id(),"/root");}
+    public void recheckSharedAccess(){
+        if(com.terminal.elite.product.StorageLocations.sharedGranted(this))return;
+        for(SessionRegistry.Entry entry:registry.entries()){
+            if("/mnt/elite-shared".equals(path(entry)))registry.remove(entry.id());
+        }
+    }
+    public synchronized void endSessions(){
+        for(SessionRegistry.Entry entry:registry.entries())registry.remove(entry.id());
+        paths.clear();sessionKinds.clear();initialized=false;stopRemote();
+    }
+    public void foreground(){
+        if(registry.activeWorkers()==0)return;
+        try{
+            Intent i=new Intent(this,DebianTestService.class);
+            if(Build.VERSION.SDK_INT>=26)startForegroundService(i);else startService(i);
+        }catch(IllegalStateException|SecurityException e){android.util.Log.w("EliteDebian","Foreground unavailable",e);}
+    }
+}

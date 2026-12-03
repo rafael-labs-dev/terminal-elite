@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.terminal.elite.engine.testapp"
+    android:versionCode="1" android:versionName="0.1-test">
+    <instrumentation android:name="com.terminal.elite.testapp.EliteViewInstrumentation"
+        android:targetPackage="com.terminal.elite.engine.testapp"/>
+    <instrumentation android:name="com.terminal.elite.testapp.EliteSessionInstrumentation"
+        android:targetPackage="com.terminal.elite.engine.testapp"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+    <instrumentation android:name="com.terminal.elite.testapp.EliteBlackNeonInstrumentation"
+        android:targetPackage="com.terminal.elite.engine.testapp"/>
+    <instrumentation android:name="com.terminal.elite.testapp.EliteSharedStorageInstrumentation" android:targetPackage="com.terminal.elite.engine.testapp"/>
+    <instrumentation android:name="com.terminal.elite.testapp.EliteCatalogInstrumentation" android:targetPackage="com.terminal.elite.engine.testapp"/>
+    <instrumentation android:name="com.terminal.elite.testapp.ElitePackageCliInstrumentation" android:targetPackage="com.terminal.elite.engine.testapp"/>
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35"/>
+    <application android:name="com.terminal.elite.testapp.EliteTestApplication"
+        android:label="Terminal Elite Engine Test"
+        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:allowBackup="false" android:extractNativeLibs="true"
+        android:supportsRtl="true">
+        <service android:name="com.terminal.elite.testapp.EliteTestSessionService"
+            android:exported="false" android:stopWithTask="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-started interactive terminal sessions while the terminal Activity is not visible"/>
+        </service>
+        <activity android:name="com.terminal.elite.testapp.EliteToolTestActivity" android:exported="false"/>
+        <activity android:name="com.terminal.elite.testapp.EliteBlackNeonActivity"
+            android:exported="false" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name="com.terminal.elite.testapp.EliteTestActivity"
+            android:exported="true" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

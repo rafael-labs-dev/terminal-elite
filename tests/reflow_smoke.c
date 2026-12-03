@@ -1,0 +1,136 @@
+#include "../native/elite_screen.h"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+static void feed(struct elite_screen *s,const char *v) {
+    elite_screen_feed(s,(const uint8_t *)v,strlen(v));
+}
+static void row(struct elite_screen *s,unsigned r,const char *v) {
+    unsigned cols;elite_screen_dimensions(s,NULL,&cols);assert(strlen(v)==cols);
+    const struct elite_cell *p=elite_screen_cells(s)+(size_t)r*cols;
+    for(unsigned c=0;c<cols;c++) assert(p[c].codepoint==(unsigned char)v[c]);
+}
+static void pos(struct elite_screen *s,unsigned r,unsigned c) {
+    unsigned ar,ac;elite_screen_cursor(s,&ar,&ac);assert(ar==r&&ac==c);
+}
+static struct elite_screen *resize(struct elite_screen *s,unsigned r,unsigned c) {
+    struct elite_screen *n=elite_screen_resize_copy(s,r,c);assert(n);elite_screen_destroy(s);return n;
+}
+int main(void) {
+    struct elite_screen *s=elite_screen_create(3,5);assert(s);
+    feed(s,"abcdefghijK");
+    s=resize(s,4,8);row(s,0,"abcdefgh");row(s,1,"ijK     ");pos(s,1,3);
+    s=resize(s,3,4);row(s,0,"abcd");row(s,1,"efgh");row(s,2,"ijK ");pos(s,2,3);
+    feed(s,"L");pos(s,2,3);feed(s,"M");
+    assert(elite_screen_history_count(s)==1);row(s,2,"M   ");
+    s=resize(s,3,8);assert(elite_screen_history_count(s)==0);
+    row(s,0,"abcdefgh");row(s,1,"ijKLM   ");pos(s,1,5);
+    elite_screen_destroy(s);
+    s=elite_screen_create(3,4);assert(s);feed(s,"A  \r\nB\r\nC");
+    s=resize(s,4,6);row(s,0,"A     ");row(s,1,"B     ");row(s,2,"C     ");pos(s,2,1);
+    s=resize(s,5,2);row(s,0,"A ");row(s,1,"  ");row(s,2,"B ");row(s,3,"C ");pos(s,3,1);
+    elite_screen_destroy(s);
+    s=elite_screen_create(3,4);assert(s);feed(s,"abc\xe4\xb8\xad" "e\xcc\x81");
+    s=resize(s,3,6);const struct elite_cell *p=elite_screen_cells(s);
+    assert(p[3].codepoint==0x4e2d && p[3].width==2 && p[4].width==0);
+    assert(p[5].codepoint=='e' && p[5].marks[0]==0x301);pos(s,0,5);
+    feed(s,"X");row(s,1,"X     ");
+    s=resize(s,3,4);p=elite_screen_cells(s);row(s,0,"abc ");
+    assert(p[4].codepoint==0x4e2d && p[5].width==0 && p[6].marks[0]==0x301 && p[7].codepoint=='X');
+    elite_screen_destroy(s);
+    s=elite_screen_create(2,4);assert(s);feed(s,"ABCD\033[1;2HZ");
+    s=resize(s,2,2);row(s,0,"AZ");pos(s,0,1);elite_screen_destroy(s);
+    s=elite_screen_create(2,4);assert(s);feed(s,"ABCD\033[?1049hXY");
+    s=resize(s,3,6);row(s,0,"XY    ");feed(s,"\033[?1049l");row(s,0,"ABCD  ");elite_screen_destroy(s);
+    /* The last written glyph remains the combining target across reflow. */
+    s=elite_screen_create(2,4);assert(s);feed(s,"ABCDE");
+    s=resize(s,2,6);feed(s,"\xcc\x81");
+    p=elite_screen_cells(s);assert(p[4].codepoint=='E' && p[4].marks[0]==0x301);
+    elite_screen_destroy(s);
+    /* Preserve explicit empty logical lines and a split UTF-8 sequence. */
+    s=elite_screen_create(4,4);assert(s);feed(s,"A\r\n\r\nB\xc3");
+    s=resize(s,4,6);feed(s,"\xa9");
+    row(s,0,"A     ");row(s,1,"      ");p=elite_screen_cells(s);
+    assert(p[12].codepoint=='B' && p[13].codepoint==0xe9);pos(s,2,2);
+    elite_screen_destroy(s);
+    /* Eviction is bounded even when resizing to very narrow columns. */
+    s=elite_screen_create(2,80);assert(s);
+    for(unsigned i=0;i<1000;++i) feed(s,"0123456789\r\n");
+    s=resize(s,2,2);
+    assert(elite_screen_history_count(s)<=1000);
+    row(s,0,"89");row(s,1,"  ");pos(s,1,0);
+    s=resize(s,2,80);row(s,0,"0123456789                                                                      ");
+    pos(s,1,0);
+    elite_screen_destroy(s);
+    /* A clear at home after addressed editing recovers sequential reflow
+       only when no older history needs preserving. */
+    s=elite_screen_create(3,4);assert(s);
+    feed(s,"ABCD\033[1;2HZ\033[H\033[2Jabcdefgh");
+    s=resize(s,3,8);row(s,0,"abcdefgh");pos(s,0,7);
+    feed(s,"i");row(s,1,"i       ");elite_screen_destroy(s);
+    s=elite_screen_create(2,4);assert(s);
+    feed(s,"AAAA\r\nBBBB\r\nCCCC");
+    assert(elite_screen_history_count(s)==1);
+    feed(s,"\033[H\033[2Jabcdefgh");
+    s=resize(s,2,8);row(s,0,"abcd    ");row(s,1,"efgh    ");
+    assert(elite_screen_history_count(s)==1);
+    elite_screen_destroy(s);
+    /* Height-only primary shrink preserves the cursor's actual content
+       after addressed writes; displaced upper rows enter physical history. */
+    s=elite_screen_create(5,8);assert(s);
+    feed(s,"\033[1;1HAAAA\033[2;1HBBBB\033[3;1HCCCC\033[4;1HDDDD\033[5;1Hprompt");
+    s=resize(s,3,8);
+    row(s,0,"CCCC    ");row(s,1,"DDDD    ");row(s,2,"prompt  ");pos(s,2,6);
+    assert(elite_screen_history_count(s)==2);
+    assert(elite_screen_history_row(s,0)[0].codepoint=='A');
+    assert(elite_screen_history_row(s,1)[0].codepoint=='B');
+    assert(elite_screen_history_row_info(s,0)==8);
+    feed(s,"X");row(s,2,"promptX ");
+    s=resize(s,5,8);row(s,2,"promptX ");pos(s,2,7);
+    assert(elite_screen_history_count(s)==2);
+    elite_screen_destroy(s);
+    /* Preserve the complete final wide glyph and its combining target. */
+    s=elite_screen_create(4,4);assert(s);
+    feed(s,"\033[4;1Hab\xe4\xb8\xad");
+    s=resize(s,2,4);p=elite_screen_cells(s);
+    assert(p[6].codepoint==0x4e2d && p[6].width==2 && p[7].width==0);
+    feed(s,"\xcc\x81");assert(p[6].marks[0]==0x301);
+    feed(s,"Z");row(s,1,"Z   ");assert(elite_screen_history_count(s)==3);
+    elite_screen_destroy(s);
+    /* No displacement from an alternate screen or partial margins. */
+    s=elite_screen_create(4,4);assert(s);
+    feed(s,"\033[?1049hTOP\033[4;1HBOT");
+    s=resize(s,2,4);row(s,0,"TOP ");assert(elite_screen_history_count(s)==0);
+    feed(s,"\033[?1049l");assert(elite_screen_history_count(s)==0);
+    elite_screen_destroy(s);
+    s=elite_screen_create(4,4);assert(s);
+    feed(s,"TOP\033[2;4r\033[4;1HBOT");
+    s=resize(s,2,4);row(s,0,"TOP ");assert(elite_screen_history_count(s)==0);
+    elite_screen_destroy(s);
+    /* Simultaneous height and width change preserves the addressed
+       active row and clips/pads displaced physical rows safely. */
+    s=elite_screen_create(5,8);assert(s);
+    feed(s,"\033[1;1HAAAA\033[2;1HBBBB\033[3;1HCCCC\033[4;1HDDDD\033[5;1Hprompt");
+    s=resize(s,3,6);
+    row(s,0,"CCCC  ");row(s,1,"DDDD  ");row(s,2,"prompt");pos(s,2,5);
+    assert(elite_screen_history_count(s)==2);
+    assert(elite_screen_history_row(s,0)[0].codepoint=='A');
+    assert(elite_screen_history_row(s,1)[0].codepoint=='B');
+    elite_screen_destroy(s);
+    s=elite_screen_create(4,4);assert(s);
+    feed(s,"\033[1;1HABC\033[4;1He\xcc\x81");
+    s=resize(s,2,9);row(s,1,"e        ");pos(s,1,1);
+    p=elite_screen_cells(s);assert(p[9].marks[0]==0x301);
+    feed(s,"\xcc\xa7");assert(p[9].marks[1]==0x327);
+    assert(elite_screen_history_count(s)==2);
+    assert(elite_screen_history_row(s,0)[8].codepoint==' ');
+    elite_screen_destroy(s);
+    s=elite_screen_create(3,4);assert(s);
+    feed(s,"\033[1;1Hab\xe4\xb8\xad\033[3;1HX");
+    s=resize(s,1,3);row(s,0,"X  ");pos(s,0,1);
+    assert(elite_screen_history_count(s)==2);
+    assert(elite_screen_history_row(s,0)[2].width==1 &&
+        elite_screen_history_row(s,0)[2].codepoint==' ');
+    elite_screen_destroy(s);
+    puts("Reflow: shrink/grow, history restoration, cursor, hard breaks, printed spaces, wide and combining glyphs, addressed/alternate fallback passed.");
+}

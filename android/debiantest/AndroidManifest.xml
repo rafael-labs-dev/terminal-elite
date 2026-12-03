@@ -1,0 +1,49 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.terminal.elite.debian.test" android:versionCode="1" android:versionName="0.1-test">
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <application android:name=".DebianTestApplication" android:label="Terminal Elite" android:icon="@mipmap/ic_launcher" android:theme="@style/EliteActivityTheme" android:allowBackup="false" android:extractNativeLibs="true" android:supportsRtl="true">
+        <service android:name=".DebianTestService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started terminal sessions"/>
+        </service>
+        <receiver android:name="com.terminal.elite.debian.update.UpdateInstallReceiver" android:exported="false"/>
+        <activity android:name=".DebianTestActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
+    </application>
+    <instrumentation android:name=".DebianDialogInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name=".DebianUxInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name=".DebianNotificationInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name=".DebianSharedStorageInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name=".DebianAccountRecoveryInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name=".DebianAccountInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name="com.terminal.elite.debian.RemoteLifecycleInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name=".DebianIdentityInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name=".DebianProvisionInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name="com.terminal.elite.debian.DebianAptInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name="com.terminal.elite.debian.DebianPromptInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name="com.terminal.elite.debian.DebianPackageIntegrationInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name="com.terminal.elite.debian.test.DebianPackageUiInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name="com.terminal.elite.debian.RemoteTrustInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name="com.terminal.elite.debian.RemoteClientInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name="com.terminal.elite.debian.RemotePtyCapabilityInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name="com.terminal.elite.debian.test.RemoteCentersUiInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name="com.terminal.elite.debian.RemoteExternalPeerInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name="com.terminal.elite.debian.test.DebianSettingsInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name="com.terminal.elite.debian.test.DebianSettingsPersistenceInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name="com.terminal.elite.debian.test.DebianGenerationRecoveryInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name="com.terminal.elite.debian.DebianIpcInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name="com.terminal.elite.debian.DebianCompatibilityInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name="com.terminal.elite.debian.DebianProvisionClosureInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name="com.terminal.elite.debian.update.ReleaseRepositoryInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name="com.terminal.elite.debian.update.UpdateArtifactInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name="com.terminal.elite.debian.update.UpdateSchedulerInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name="com.terminal.elite.debian.update.UpdateMigrationInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+    <instrumentation android:name="com.terminal.elite.debian.update.ReleaseProtocolInstrumentation" android:targetPackage="com.terminal.elite.debian.test"/>
+</manifest>

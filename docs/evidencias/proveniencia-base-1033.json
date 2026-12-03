@@ -1,0 +1,4142 @@
+{
+  "baseline": "1973e8f8bbbe720efab1c06930708dd1a7b01301",
+  "historical_android_dependencies": [
+    {
+      "coordinate": "androidx.annotation:annotation:1.3.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "049517c5256a4bbc8529fcdc90c4eaaf358180ac205c91660767df26465efbb0"
+    },
+    {
+      "coordinate": "androidx.core:core:1.6.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "3209475e3dde2cd0dcc60840430f51c19ccf2c08c656e123d6cc50c646fa66e8"
+    },
+    {
+      "coordinate": "androidx.annotation:annotation-experimental:1.1.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "550a6601e1af47cf99501cc6cc15d1ebe9cef17b51e5dd58b6ab6c23568ef7a9"
+    },
+    {
+      "coordinate": "androidx.lifecycle:lifecycle-runtime:2.3.1",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "b4442a84fc397edb2e908a1fdf713c6ae7d3a87641a09ee13d10ec8ee10b331f"
+    },
+    {
+      "coordinate": "androidx.versionedparcelable:versionedparcelable:1.1.1",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "5f51e65873ca612de3838fa90d2ee95b8d040efd31b9c390a19bf94d615cdb2f"
+    },
+    {
+      "coordinate": "androidx.collection:collection:1.1.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "67e9066ca4acfdc6e3cc508293c31ba0398057ff118e4f70b1e1813c9a3456d1"
+    },
+    {
+      "coordinate": "androidx.arch.core:core-runtime:2.1.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "c0c4ed0160cd2ca18390015de8b392b697c173327c6b2c0947d4e62f6958c05d"
+    },
+    {
+      "coordinate": "androidx.lifecycle:lifecycle-common:2.3.1",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "8cd23d889a14095c6ce16840d29b1a6388fa5e115144c1309d4d6d469c1bc351"
+    },
+    {
+      "coordinate": "androidx.arch.core:core-common:2.1.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "83bbb3960eaabc600ac366c94cb59414e441532a1d6aa9388b0b8bfface5cf01"
+    },
+    {
+      "coordinate": "androidx.drawerlayout:drawerlayout:1.1.1",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "c12fa903ba53005962a72405f37896608718f41673fc4a62312e4536132f6f45"
+    },
+    {
+      "coordinate": "androidx.customview:customview:1.1.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "c814d435f73e9e6d169886d0eb96b5c5361feb48449fbbb315c908c03c588c94"
+    },
+    {
+      "coordinate": "androidx.preference:preference:1.1.1",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "9789dcb6645da154854a140efb87deb853d18f4e837d5f30164acc470902a323"
+    },
+    {
+      "coordinate": "androidx.appcompat:appcompat:1.3.1",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "28bdca3715efa81d60fb88c405336db779d5e27815ec969562aad0789f147a0f"
+    },
+    {
+      "coordinate": "androidx.fragment:fragment:1.3.6",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "a470f6744cbf8ab09b477193030a0d27fd4938cf717b5b982f7e6a0ab6e85c55"
+    },
+    {
+      "coordinate": "androidx.recyclerview:recyclerview:1.1.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "fe321062a6e4e168b9c2b39a1137564c8784a2e5849402729768d5d7c4d972ef"
+    },
+    {
+      "coordinate": "androidx.cursoradapter:cursoradapter:1.0.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "62d95c89850af21030b19f14d5f7ecd6d8bcc9a3014c59002ec99624caac8100"
+    },
+    {
+      "coordinate": "androidx.activity:activity:1.2.4",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "9024dd9873d9e6e29af38c4e2aa096087709db7af3ebcd32a8d17d7bfc53f466"
+    },
+    {
+      "coordinate": "androidx.appcompat:appcompat-resources:1.3.1",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "58fb1c99ade062c914ee4105b3c099a0c1c8f484232e9e99d9bab56cd53c1f3d"
+    },
+    {
+      "coordinate": "androidx.savedstate:savedstate:1.1.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "49784b75cb499bb9f8137d823a872f0c6da5ca6dba7c9acf2de3a683cb7db6dc"
+    },
+    {
+      "coordinate": "androidx.lifecycle:lifecycle-viewmodel:2.3.1",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "23f45ead0b9a038382d9c3aaf9cb51f50bebccb638ab83df9d842a3bf08c411a"
+    },
+    {
+      "coordinate": "androidx.lifecycle:lifecycle-viewmodel-savedstate:2.3.1",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "215e40ee84fdafb29ef258977b196bae8fa5a6c7a3a3411427c787b271e4f45c"
+    },
+    {
+      "coordinate": "androidx.tracing:tracing:1.0.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "cd0299a90d4720d78f1cfb5ff7505f4dbc1a70d05fe23fd9f4d4b77ea59ca05e"
+    },
+    {
+      "coordinate": "androidx.lifecycle:lifecycle-livedata-core:2.3.1",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "fb996222e3de47f1bdeb8b36590b8c11898a4f72f9138da187365d3103a143fb"
+    },
+    {
+      "coordinate": "androidx.viewpager:viewpager:1.0.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "1f72f836339d03c6eb013f65075e76ca87075a577578eb4f95f74a3a5d253128"
+    },
+    {
+      "coordinate": "androidx.loader:loader:1.0.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "c978d550808b47434aa49a63164110a50b55b0bcc6160a93a2e37d5110df8c5e"
+    },
+    {
+      "coordinate": "androidx.lifecycle:lifecycle-livedata:2.0.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "a84842ffc0f14e518db75c05cc112680a8a4a164fa78395be32d88304a439423"
+    },
+    {
+      "coordinate": "androidx.vectordrawable:vectordrawable:1.1.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "5b0e2d5b2179e54804785cbc21ce5f473b5e1ddd55a57da482e94dcd39492bb2"
+    },
+    {
+      "coordinate": "androidx.vectordrawable:vectordrawable-animated:1.1.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "276a20116b705fb75b9003ee9496c56f6fd3b32375fb232472811eba60a040bd"
+    },
+    {
+      "coordinate": "androidx.interpolator:interpolator:1.0.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "0ddc07cc39699f48ecd9ec894b5830c0f09e22e82959294edf37217224c88b7b"
+    },
+    {
+      "coordinate": "com.google.android.material:material:1.4.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "cf5c277c3a9805c83b79399b31b0d22006f1f01181a1a6bf8544a9c9aa4fbb6f"
+    },
+    {
+      "coordinate": "androidx.cardview:cardview:1.0.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "e64ef4e08b58358fe27b599e6fe80a1b153db014c644beee630ab271061c3e6c"
+    },
+    {
+      "coordinate": "androidx.coordinatorlayout:coordinatorlayout:1.1.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "a67c52c9ddfaff2ffb2fd4b97cd94fa382e837ea8a5874d029e0a04fa63e5caf"
+    },
+    {
+      "coordinate": "androidx.constraintlayout:constraintlayout:2.0.1",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "e25665eff711bb3f6511e86a143f9f3bd2b46a7fe571bf9e114cfc299c1df307"
+    },
+    {
+      "coordinate": "androidx.dynamicanimation:dynamicanimation:1.0.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "44ce22ee620d28f17301bcc60ad49b69b7d0596c2a87b054ad1e3feac7b4a898"
+    },
+    {
+      "coordinate": "androidx.transition:transition:1.2.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "247f12757acabd706b069445fd31c83c016cc7fe67b0468c582d043ea7d20de1"
+    },
+    {
+      "coordinate": "androidx.viewpager2:viewpager2:1.0.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "4063bca7fe94fe65c98f4168f97ae10e02da0248598ad3ac21c432c7f608a17a"
+    },
+    {
+      "coordinate": "androidx.constraintlayout:constraintlayout-solver:2.0.1",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "81beab01fd168168c6f8428a13359ab3fc2f406740a96f6d9121e807a3baeddb"
+    },
+    {
+      "coordinate": "androidx.legacy:legacy-support-core-utils:1.0.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "8fd093008b3ee7c06e52c78da2af980a7b47b69b967fa91dad7af466f7a00a38"
+    },
+    {
+      "coordinate": "androidx.documentfile:documentfile:1.0.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "013288a9317a552706ce625fb24493e8223288529223ec578cf855a5ae9c16e5"
+    },
+    {
+      "coordinate": "androidx.localbroadcastmanager:localbroadcastmanager:1.0.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "a000041f5a1f79283c5175e1bb60cf3683780f401c6a9d34fbe9751253fa6ff9"
+    },
+    {
+      "coordinate": "androidx.print:print:1.0.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "62482c0594841bee24bb996abb6cb7b320a6a3b77dca9f0a0ba4fe3be5530aa7"
+    },
+    {
+      "coordinate": "com.google.guava:guava:24.1-jre",
+      "license_evidence": "parent-pom",
+      "parent_pom_sha256": "671274737aeb52133069ae3c94fdb0717dc1f33c940252a0efc73ce8f57c7a55",
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": "com.google.guava:guava-parent:24.1-jre",
+      "pom_sha256": "c37abec22f7e524d7e4f31766a2ff2511b1ff4fc2dd6dc3a8e2d773fcfdb7f45"
+    },
+    {
+      "coordinate": "com.google.code.findbugs:jsr305:1.3.9",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "feab9191311c3d7aeef2b66d6064afc80d3d1d52d980fb07ae43c78c987ba93a"
+    },
+    {
+      "coordinate": "org.checkerframework:checker-compat-qual:2.0.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "GNU General Public License, version 2 (GPL2), with the classpath exception",
+          "url": "http://www.gnu.org/software/classpath/license.html"
+        },
+        {
+          "name": "The MIT License",
+          "url": "http://opensource.org/licenses/MIT"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "38a154d751dabff3f02c038b6850b197ca861f9a553b9064a30a327fd8928c6d"
+    },
+    {
+      "coordinate": "com.google.errorprone:error_prone_annotations:2.1.3",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "Apache 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": "com.google.errorprone:error_prone_parent:2.1.3",
+      "pom_sha256": "958cb81c393cb2996c3c6a9e867a4a4be8ddc43391672a9e4e4eba51ac7237f5"
+    },
+    {
+      "coordinate": "com.google.j2objc:j2objc-annotations:1.1",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": "org.sonatype.oss:oss-parent:7",
+      "pom_sha256": "f0c98c571e93a7cb4dd18df0fa308f0963e7a0620ac2d4244e61e709d03ad6be"
+    },
+    {
+      "coordinate": "org.codehaus.mojo:animal-sniffer-annotations:1.14",
+      "license_evidence": "parent-pom",
+      "parent_pom_sha256": "f51550a06b1410bd4962cb0e71df0b921a60a7ef47bfa9c4825a14be72316eea",
+      "pom_licenses": [
+        {
+          "name": "MIT license",
+          "url": "http://www.opensource.org/licenses/mit-license.php"
+        }
+      ],
+      "pom_parent": "org.codehaus.mojo:animal-sniffer-parent:1.14",
+      "pom_sha256": "1879f19a05991e3ed95910b96689333396b0c467a215dc4d1f90018404b72a26"
+    },
+    {
+      "coordinate": "io.noties.markwon:core:4.6.2",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "e7d0679effaf986249da447fa8fcb2717f5f21b066cbec50b33868fd27a37a39"
+    },
+    {
+      "coordinate": "com.atlassian.commonmark:commonmark:0.13.0",
+      "license_evidence": "parent-pom",
+      "parent_pom_sha256": "98860a270320a895afa46d7fe4cc7d70e5be5124c190431caa90223cda3a8e28",
+      "pom_licenses": [
+        {
+          "name": "BSD 2-Clause License",
+          "url": "http://opensource.org/licenses/BSD-2-Clause"
+        }
+      ],
+      "pom_parent": "com.atlassian.commonmark:commonmark-parent:0.13.0",
+      "pom_sha256": "80896dee93d2f238face877b9b2b70119254ae41e17c9ff092253897c1f8ad61"
+    },
+    {
+      "coordinate": "io.noties.markwon:ext-strikethrough:4.6.2",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "6b46aec4625272d0a15beb34901b81b34ddc0df888838c685ea5bec6cf407628"
+    },
+    {
+      "coordinate": "com.atlassian.commonmark:commonmark-ext-gfm-strikethrough:0.13.0",
+      "license_evidence": "parent-pom",
+      "parent_pom_sha256": "98860a270320a895afa46d7fe4cc7d70e5be5124c190431caa90223cda3a8e28",
+      "pom_licenses": [
+        {
+          "name": "BSD 2-Clause License",
+          "url": "http://opensource.org/licenses/BSD-2-Clause"
+        }
+      ],
+      "pom_parent": "com.atlassian.commonmark:commonmark-parent:0.13.0",
+      "pom_sha256": "0c4e82776955e201f71e0b2bde48899b7866ab1b344970498b8ca68000e76d85"
+    },
+    {
+      "coordinate": "io.noties.markwon:linkify:4.6.2",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "126d94fc20a4a563ae2ec25e854f31a727d2ed7ba7c7c44bd5ecd1f78af8922a"
+    },
+    {
+      "coordinate": "io.noties.markwon:recycler:4.6.2",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "c9da96011b7ff1eaf8f2fc7d72c79ed92b282d6ff164bb39ae91c4c08eb87b99"
+    },
+    {
+      "coordinate": "org.lsposed.hiddenapibypass:hiddenapibypass:6.1",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "55109914ea9c6ef31c903198e9af0b671be208412a1539bfab025ff47d9f9597"
+    },
+    {
+      "coordinate": "androidx.window:window:1.0.0-alpha09",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "be9026b24d834197f41dcee877c827191b2ac90861fdbc166e30bcf9361363cc"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib:1.5.10",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "305ad32461e1929a1cc32ba89861d9c41936a11189e6f486016eaf8b31c5bbcb"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.5.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "45f6dc5b4c7cf462725578c297d7a35c9b7aa08a46284857ccafe98eabbc06f1"
+    },
+    {
+      "coordinate": "org.jetbrains:annotations:13.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "965aeb2bedff369819bdde1bf7a0b3b89b8247dd69c88b86375d76163bb8c397"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib-common:1.5.10",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "3bd55a1b94168bcf7cee3e506d52a688aaae36be0d0177973f6b266ed8e8be1c"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.5.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "ffc9363f7c9bc38d261c938cdb7fa45cee56894d71abb29dfbfdb70b3558d452"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.5.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "d0bb3e9d3c63e1ed9b07794f856b722042705717df30510e4cce113ee2ca594d"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.5.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "53622e03778df8440fc012201a35bb4bdfe40164efec612bbefcdeecb2ffc2ab"
+    },
+    {
+      "coordinate": "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.5.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "The Apache License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "ed3e6cd34c3d3a773da0e007bb12e164548725464e5adb61644a98fb29254ad1"
+    },
+    {
+      "coordinate": "commons-io:commons-io:2.5",
+      "license_evidence": "jar-license:a10418348d234968600ccb1d988efcbbd08716e1d96936ccc1880e7d22513474",
+      "parent_pom_sha256": "87cd27e1a02a5c3eb6d85059ce98696bb1b44c2b8b650f0567c86df60fa61da7",
+      "pom_licenses": [
+        {
+          "name": "Apache License 2.0",
+          "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        }
+      ],
+      "pom_parent": "org.apache.commons:commons-parent:39",
+      "pom_sha256": "28ebb2998bc7d7acb25078526971640892000f3413586ff42d611f1043bfec30"
+    },
+    {
+      "coordinate": "com.termux:termux-am-library:v2.0.0",
+      "license_evidence": "direct-pom",
+      "parent_pom_sha256": null,
+      "pom_licenses": [
+        {
+          "name": "Apache License 2.0",
+          "url": "https://api.github.com/licenses/apache-2.0"
+        }
+      ],
+      "pom_parent": null,
+      "pom_sha256": "46ee912d535def93fda908692120907b34f1a9ab3ebdca775737339ad6868d34"
+    }
+  ],
+  "historical_inventory_sha256": "ee9ca4c37be04c91c1dee45a51459055d08d88f5e17c6cfaed05325990f167ff",
+  "historical_recipe_commit": "5a6d1c1eb868795dce83a6c269387b9f82d21805",
+  "limitations": "Version/architecture match is historical metadata, not proof of identical installed bytes. Visual comparison at same path does not establish authorship or license. Android dependency list is historical, not a fresh resolved graph. Every candidate needs official source, license, reproducible build and device tests; no clearance for distribution.",
+  "packages": [
+    {
+      "architecture": "aarch64",
+      "depends": "coreutils, dpkg, findutils, gpgv, grep, libandroid-glob, libbz2, libc++, libiconv, libgcrypt, libgnutls, liblz4, liblzma, sed, termux-keyring, termux-licenses, xxhash, zlib, zstd",
+      "historical_provenance": {
+        "declared_license": "GPL-2.0",
+        "mapping": "direct",
+        "recipe": "packages/apt/build.sh",
+        "recipe_sha256": "3d382392d52dea97461270a71793f51ab4a5ad858e1065bc5e09c3f5b6a48201",
+        "sha256": "15c9286079aac9d423b918ca9f02a2ab4572f2abe60aec86bc8eefd33a972c89",
+        "source_expression": "https://salsa.debian.org/apt-team/apt/-/archive/${TERMUX_PKG_VERSION}/apt-${TERMUX_PKG_VERSION}.tar.bz2",
+        "source_hash_expression": "87ca18392c10822a133b738118505f7d04e0b31ba1122bf5d32911311cb2dc7e",
+        "subrecipe": null
+      },
+      "name": "apt",
+      "policy": "evaluate_independent_android_port",
+      "status": "install ok installed",
+      "version": "2.8.1-1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libdb, apt (= 2.8.1-1)",
+      "historical_provenance": {
+        "declared_license": "GPL-2.0",
+        "mapping": "subpackage",
+        "recipe": "packages/apt/build.sh",
+        "recipe_sha256": "3d382392d52dea97461270a71793f51ab4a5ad858e1065bc5e09c3f5b6a48201",
+        "sha256": "ba97ebb281ed0cbba07119f2bcb018a2f118ed6a8cac64f686ef1910f015ab7d",
+        "source_expression": "https://salsa.debian.org/apt-team/apt/-/archive/${TERMUX_PKG_VERSION}/apt-${TERMUX_PKG_VERSION}.tar.bz2",
+        "source_hash_expression": "87ca18392c10822a133b738118505f7d04e0b31ba1122bf5d32911311cb2dc7e",
+        "subrecipe": "packages/apt/apt-ftparchive.subpackage.sh"
+      },
+      "name": "apt-ftparchive",
+      "policy": "evaluate_independent_android_port",
+      "status": "install ok installed",
+      "version": "2.8.1-1"
+    },
+    {
+      "architecture": "all",
+      "depends": "tor, apt (= 2.8.1-1)",
+      "historical_provenance": {
+        "declared_license": "GPL-2.0",
+        "mapping": "subpackage",
+        "recipe": "packages/apt/build.sh",
+        "recipe_sha256": "3d382392d52dea97461270a71793f51ab4a5ad858e1065bc5e09c3f5b6a48201",
+        "sha256": "b3926ad2c8a80cf64829ad55507f23d9abc8552e3842c931c7e84b8f3d99b2a3",
+        "source_expression": "https://salsa.debian.org/apt-team/apt/-/archive/${TERMUX_PKG_VERSION}/apt-${TERMUX_PKG_VERSION}.tar.bz2",
+        "source_hash_expression": "87ca18392c10822a133b738118505f7d04e0b31ba1122bf5d32911311cb2dc7e",
+        "subrecipe": "packages/apt/apt-transport-tor.subpackage.sh"
+      },
+      "name": "apt-transport-tor",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.8.1-1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libandroid-support, libiconv, readline (>= 8.0), termux-tools",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/bash/build.sh",
+        "recipe_sha256": "7bdb93986baf1e66711db9ce9917dd6ac2650b6a7b071b334daafca57f74a6d3",
+        "sha256": "c1b995e66b66e90f727c3252d3f7b6b8ce4496c4ba91053a26f1afc0d059fd94",
+        "source_expression": "https://mirrors.kernel.org/gnu/bash/bash-${_MAIN_VERSION}.tar.gz",
+        "source_hash_expression": "a139c166df7ff4471c5e0733051642ee5556c1cc8a4a78f145583c5c81ab32fb",
+        "subrecipe": null
+      },
+      "name": "bash",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "5.2.37-2"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libblkid, libmount, libsmartcols, libuuid",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0-or-later, GPL-2.0-or-later, LGPL-2.1-or-later, BSD 3-Clause, BSD, ISC",
+        "mapping": "subpackage",
+        "recipe": "packages/util-linux/build.sh",
+        "recipe_sha256": "4ffed0c6763584974a375a6ec9b2a71f151fd33abb3272cb15c73c3837bcc3ff",
+        "sha256": "4361702a435f4a42bbb37900dd8b00b92fcb1547d683d9d44b6b2f2edd854007",
+        "source_expression": "https://www.kernel.org/pub/linux/utils/util-linux/v${TERMUX_PKG_VERSION:0:4}/util-linux-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "d78b37a66f5922d70edf3bdfb01a6b33d34ed3c3cafd6628203b2a2b67c8e8b3",
+        "subrecipe": "packages/util-linux/blk-utils.subpackage.sh"
+      },
+      "name": "blk-utils",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.40.2-3"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "direct",
+        "recipe": "packages/brotli/build.sh",
+        "recipe_sha256": "2b7d510ca98aa49d72c377a1c5e92a4ca2c5263add6362fcd7b8a6ee2e35c2c4",
+        "sha256": "44a2b33c6b618c66e43823b6b254f74a4982e2b3b3a533a55d85e0750bd9cb85",
+        "source_expression": "https://github.com/google/brotli/archive/v$TERMUX_PKG_VERSION.tar.gz",
+        "source_hash_expression": "e720a6ca29428b803f4ad165371771f5398faba397edf6778837a18599ea13ff",
+        "subrecipe": null
+      },
+      "name": "brotli",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.1.0"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libbz2 (= 1.0.8-6)",
+      "historical_provenance": {
+        "declared_license": "BSD",
+        "mapping": "subpackage",
+        "recipe": "packages/libbz2/build.sh",
+        "recipe_sha256": "9e330c9341f8c9c00dfd339c82197d6085dbb77e8b2c2b2f83a02329858c9628",
+        "sha256": "47133a08e99647d3c5c75a4e8d68bde5519f560b175ca3f4b95bb08390c7795d",
+        "source_expression": "https://fossies.org/linux/misc/bzip2-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "47fd74b2ff83effad0ddf62074e6fad1f6b4a77a96e121ab421c20a216371a1f",
+        "subrecipe": "packages/libbz2/bzip2.subpackage.sh"
+      },
+      "name": "bzip2",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.0.8-6"
+    },
+    {
+      "architecture": "all",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "MPL-2.0",
+        "mapping": "direct",
+        "recipe": "packages/ca-certificates/build.sh",
+        "recipe_sha256": "ed29bfd2461b67d65f6353c34bc36d3423be7c086fde2557f2a368ddcb6644a7",
+        "sha256": "1974107519f636b16ef36886c9506efc007ee08e45323dc522bba38d2dbc9d8d",
+        "source_expression": "https://curl.se/ca/cacert-$(sed 's/\\./-/g' <<< ${TERMUX_PKG_VERSION:2}).pem",
+        "source_hash_expression": "50a6277ec69113f00c5fd45f09e8b97a4b3e32daa35d3a95ab30137a55386cef",
+        "subrecipe": null
+      },
+      "name": "ca-certificates",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1:2025.02.25"
+    },
+    {
+      "architecture": "all",
+      "depends": "ca-certificates (= 1:2025.02.25)",
+      "historical_provenance": {
+        "declared_license": "MPL-2.0",
+        "mapping": "subpackage",
+        "recipe": "packages/ca-certificates/build.sh",
+        "recipe_sha256": "ed29bfd2461b67d65f6353c34bc36d3423be7c086fde2557f2a368ddcb6644a7",
+        "sha256": "3b11c136eaab86921fc5fe4f37ef1c81b70482b7536a9f34a7220a83f6f2bd90",
+        "source_expression": "https://curl.se/ca/cacert-$(sed 's/\\./-/g' <<< ${TERMUX_PKG_VERSION:2}).pem",
+        "source_hash_expression": "50a6277ec69113f00c5fd45f09e8b97a4b3e32daa35d3a95ab30137a55386cef",
+        "subrecipe": "packages/ca-certificates/ca-certificates-java.subpackage.sh"
+      },
+      "name": "ca-certificates-java",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1:2025.02.25"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libc++",
+      "historical_provenance": {
+        "declared_license": "Apache-2.0",
+        "mapping": "direct",
+        "recipe": "packages/command-not-found/build.sh",
+        "recipe_sha256": "5043b818f722e67303d91a4b284487f3f7cd4925fd46dabccc18328d411e9db3",
+        "sha256": "8214fe61b278f16e5c67c583e94f27d18c1d086b853201f97573942381e9e0de",
+        "source_expression": "https://github.com/termux/command-not-found/archive/${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "4b7d3684437a33c343a31db00116a3170d24f0cfeebe1f75951b785cf5736aac",
+        "subrecipe": null
+      },
+      "name": "command-not-found",
+      "policy": "replace_legacy_or_reimplement",
+      "status": "install ok installed",
+      "version": "2.4.0-68"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libandroid-selinux, libandroid-support, libgmp, libiconv",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/coreutils/build.sh",
+        "recipe_sha256": "08d5dd53ef33a8a987cbf9d5f618f94f21700e2def0b6d778eb131a5b43a683a",
+        "sha256": "d70abc08565b446f21a55d52ae8c38d5b6f4c53cee14f2a826226f441332b69d",
+        "source_expression": "https://mirrors.kernel.org/gnu/coreutils/coreutils-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "7a0124327b398fd9eb1a6abde583389821422c744ffa10734b24f557610d3283",
+        "subrecipe": null
+      },
+      "name": "coreutils",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "9.6-1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libcurl (= 8.12.1)",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "subpackage",
+        "recipe": "packages/libcurl/build.sh",
+        "recipe_sha256": "6563084c9028edbc327fe5fd3fd1b446693e2bd60c8f2f21c771249922662c90",
+        "sha256": "16de2d634b1a13ddca8bc5c9c459dcec9fcf85232116641c899e172dc879adf6",
+        "source_expression": "https://github.com/curl/curl/releases/download/curl-${TERMUX_PKG_VERSION//./_}/curl-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "0341f1ed97a26c811abaebd37d62b833956792b7607ea3f15d001613c76de202",
+        "subrecipe": "packages/libcurl/curl.subpackage.sh"
+      },
+      "name": "curl",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "8.12.1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "BSD 3-Clause",
+        "mapping": "direct",
+        "recipe": "packages/dash/build.sh",
+        "recipe_sha256": "740b7bddfc1d8be20952d18be91a2b9653bade4b6f825549fb778de7c8a19010",
+        "sha256": "97e374c1f5c3a2fbde814f88484a36ee3f806757cf9d964ade9609c95bb71b1e",
+        "source_expression": "http://gondor.apana.org.au/~herbert/dash/files/dash-${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "6a474ac46e8b0b32916c4c60df694c82058d3297d8b385b74508030ca4a8f28a",
+        "subrecipe": null
+      },
+      "name": "dash",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "0.5.12"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libdb (= 18.1.40-4)",
+      "historical_provenance": {
+        "declared_license": "AGPL-V3",
+        "mapping": "subpackage",
+        "recipe": "packages/libdb/build.sh",
+        "recipe_sha256": "5b2f9f0c3a624647df3c009d23ad4a8192da6048158ef848265ec4a903429f25",
+        "sha256": "dd7da0b3010ef66372c56d4f255faabd4068d0a3aad0a17d5329e6c127bccf43",
+        "source_expression": "https://fossies.org/linux/misc/db-${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "0cecb2ef0c67b166de93732769abdeba0555086d51de1090df325e18ee8da9c8",
+        "subrecipe": "packages/libdb/db.subpackage.sh"
+      },
+      "name": "db",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "18.1.40-4"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "GPL-2.0",
+        "mapping": "direct",
+        "recipe": "packages/debianutils/build.sh",
+        "recipe_sha256": "c54dd880ef476f88ec1d4e1c892583d1c65b997c0615161a4ed582b32fc3f2f3",
+        "sha256": "61a2562992c95a14367edee2d2f8e93c16d7de023e7069e29711a4b7152ea520",
+        "source_expression": "https://snapshot.debian.org/archive/debian/20241115T204403Z/pool/main/d/debianutils/debianutils_5.21.tar.xz",
+        "source_hash_expression": "0053dcfd89e5c7dbfb2632450c00af6b8a646eeaaf185bbc8f2915488f994fe5",
+        "subrecipe": null
+      },
+      "name": "debianutils",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "5.21"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libandroid-support, ncurses",
+      "historical_provenance": {
+        "declared_license": "LGPL-2.1",
+        "mapping": "direct",
+        "recipe": "packages/dialog/build.sh",
+        "recipe_sha256": "245c27af73eb0406814631f723727dc7b6bfe3d9a1809f9a849c15b97dfd26af",
+        "sha256": "bab9fc413f21bb3ea5c9da6119ac43c1e49de1b758c853873f975523c46a216f",
+        "source_expression": "https://invisible-island.net/archives/dialog/dialog-${TERMUX_PKG_VERSION}.tgz",
+        "source_hash_expression": "339d311c6abb240213426b99ad63565cbcb3e8641ef1989c033e945b754d34ef",
+        "subrecipe": null
+      },
+      "name": "dialog",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.3-20240307-0"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libiconv",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/diffutils/build.sh",
+        "recipe_sha256": "8f044172ecb380d1683eda90c8ef4a39592fa415ea82de39fe8d34c15afebfa7",
+        "sha256": "2d92ced512794e46b345180a3c80ddc44175ef7d75f6ebf0ff63443cdc6a3709",
+        "source_expression": "https://mirrors.kernel.org/gnu/diffutils/diffutils-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "a73ef05fe37dd585f7d87068e4a0639760419f810138bd75c61ddaa1f9e2131e",
+        "subrecipe": null
+      },
+      "name": "diffutils",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "3.11"
+    },
+    {
+      "architecture": "all",
+      "depends": "libxml2-utils",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "direct",
+        "recipe": "packages/docbook-xml/build.sh",
+        "recipe_sha256": "027f39d940643ecc1c1c7a7935965950377dbf80d00065e0d55e8d047e8a814f",
+        "sha256": "96ee5097375a04880da6f9c1ec17c49f0b07564dc8c86ba8f483a348392d4bd0",
+        "source_expression": null,
+        "source_hash_expression": null,
+        "subrecipe": null
+      },
+      "name": "docbook-xml",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "5.1"
+    },
+    {
+      "architecture": "all",
+      "depends": "docbook-xml (= 5.1), libxml2-utils, xsltproc",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "direct",
+        "recipe": "packages/docbook-xsl/build.sh",
+        "recipe_sha256": "f0b63adb920587c62557d352a65f9fa624b53a4adb9e26ae683e08a687c6d495",
+        "sha256": "ecfaeb543917d9905867ee5e7d666c526394e2ae2b4eb4cb88651eba41989e30",
+        "source_expression": null,
+        "source_hash_expression": null,
+        "subrecipe": null
+      },
+      "name": "docbook-xsl",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.79.2-2"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libandroid-support",
+      "historical_provenance": {
+        "declared_license": "BSD 2-Clause",
+        "mapping": "direct",
+        "recipe": "packages/dos2unix/build.sh",
+        "recipe_sha256": "0b198d60779dc7c6622b5c6133265290870cc97650cdd866e522a58f96d83201",
+        "sha256": "94b8216e61bda6aca10d3368aae40c4683e677c450a27492925b65880654adc2",
+        "source_expression": "https://deb.debian.org/debian/pool/main/d/dos2unix/dos2unix_7.5.2.orig.tar.gz",
+        "source_hash_expression": "264742446608442eb48f96c20af6da303cb3a92b364e72cb7e24f88239c4bf3a",
+        "subrecipe": null
+      },
+      "name": "dos2unix",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "7.5.2"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "bzip2, coreutils, diffutils, gzip, less, libbz2, liblzma, libmd, tar, xz-utils, zlib, zstd",
+      "historical_provenance": {
+        "declared_license": "GPL-2.0",
+        "mapping": "direct",
+        "recipe": "packages/dpkg/build.sh",
+        "recipe_sha256": "beffc8abad7fee1a96e4b6f425feff2e4e828b2cdb965e1d5ad947c17e81334f",
+        "sha256": "a513775face2ba52ead5b5494029a42ae82a71004cb78f6cedb4ca9f7e280327",
+        "source_expression": "git+https://salsa.debian.org/dpkg-team/dpkg.git",
+        "source_hash_expression": null,
+        "subrecipe": null
+      },
+      "name": "dpkg",
+      "policy": "evaluate_independent_android_port",
+      "status": "install ok installed",
+      "version": "1.22.6-1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "GPL-2.0",
+        "mapping": "direct",
+        "recipe": "packages/ed/build.sh",
+        "recipe_sha256": "0275dbdad369a5134f0428332e6160ec0556120100269179158fb186009bff26",
+        "sha256": "25c721f9e57f690a7adadc5da54075094966c9bbd4422272cb10fcb05262ce0e",
+        "source_expression": "https://mirrors.kernel.org/gnu/ed/ed-${TERMUX_PKG_VERSION}.tar.lz",
+        "source_hash_expression": "d6d0c7192b02b0519c902a93719053e865ade5a784a3b327d93d888457b23c4b",
+        "subrecipe": null
+      },
+      "name": "ed",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.21.1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libfdisk, libmount, ncurses, readline, libsmartcols",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0-or-later, GPL-2.0-or-later, LGPL-2.1-or-later, BSD 3-Clause, BSD, ISC",
+        "mapping": "subpackage",
+        "recipe": "packages/util-linux/build.sh",
+        "recipe_sha256": "4ffed0c6763584974a375a6ec9b2a71f151fd33abb3272cb15c73c3837bcc3ff",
+        "sha256": "046c2da3f0bf18dfd9f4ae28fdde9d74d3c9b7b603084d0288e8ededfe77d6d2",
+        "source_expression": "https://www.kernel.org/pub/linux/utils/util-linux/v${TERMUX_PKG_VERSION:0:4}/util-linux-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "d78b37a66f5922d70edf3bdfb01a6b33d34ed3c3cafd6628203b2a2b67c8e8b3",
+        "subrecipe": "packages/util-linux/fdisk.subpackage.sh"
+      },
+      "name": "fdisk",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.40.2-3"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libandroid-support",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/findutils/build.sh",
+        "recipe_sha256": "db7310f4185d75434277274c430a75e52049c2f7f31f1057f95ddf8cc506e1f7",
+        "sha256": "2a815c6be2bf783febd6a3ed25503f6f70c0dace1f63f336a06f64cb7de78e02",
+        "source_expression": "https://mirrors.kernel.org/gnu/findutils/findutils-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "1387e0b67ff247d2abde998f90dfbf70c1491391a59ddfecb8ae698789f0a4f5",
+        "subrecipe": null
+      },
+      "name": "findutils",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "4.10.0"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "freetype, libexpat, ttf-dejavu",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "direct",
+        "recipe": "packages/fontconfig/build.sh",
+        "recipe_sha256": "f4a3149a9c148c96b440d86b61da37cf3e453f3ed370ae0bec3652c8fe8eb0b1",
+        "sha256": "ec81d06c847e7baf3f52322fce4d10e9e03f0f10cb6b40b7ae988ddbe423931f",
+        "source_expression": "https://gitlab.freedesktop.org/fontconfig/fontconfig/-/archive/$TERMUX_PKG_VERSION/fontconfig-$TERMUX_PKG_VERSION.tar.gz",
+        "source_hash_expression": "570e70cc481b871683dec38040d6a40a08068c685277cae9ad7ec5a717040203",
+        "subrecipe": null
+      },
+      "name": "fontconfig",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.16.1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "fontconfig (= 2.16.1)",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "subpackage",
+        "recipe": "packages/fontconfig/build.sh",
+        "recipe_sha256": "f4a3149a9c148c96b440d86b61da37cf3e453f3ed370ae0bec3652c8fe8eb0b1",
+        "sha256": "ce7c9eab72c44628cc3baf2f75655aeb389dcd1704f351ac4f6af796381b3957",
+        "source_expression": "https://gitlab.freedesktop.org/fontconfig/fontconfig/-/archive/$TERMUX_PKG_VERSION/fontconfig-$TERMUX_PKG_VERSION.tar.gz",
+        "source_hash_expression": "570e70cc481b871683dec38040d6a40a08068c685277cae9ad7ec5a717040203",
+        "subrecipe": "packages/fontconfig/fontconfig-utils.subpackage.sh"
+      },
+      "name": "fontconfig-utils",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.16.1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "brotli, libbz2, libpng, zlib",
+      "historical_provenance": {
+        "declared_license": "GPL-2.0",
+        "mapping": "direct",
+        "recipe": "packages/freetype/build.sh",
+        "recipe_sha256": "756bac9ddd3d266d258d5cccdf777fa9e07e271b09daa616ee38602eee46a754",
+        "sha256": "b4f85b6233b37d5ed293d688ee8282ca0f9ef3f5af9a475e748f18970bb3101a",
+        "source_expression": "https://downloads.sourceforge.net/freetype/freetype-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "0550350666d427c74daeb85d5ac7bb353acba5f76956395995311a9c6f063289",
+        "subrecipe": null
+      },
+      "name": "freetype",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.13.3"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libandroid-support, libgmp, libmpfr, readline",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/gawk/build.sh",
+        "recipe_sha256": "b66935e5be96c62c1a7368fc077467f3f6051d9a17ce0b612e706482b26fe934",
+        "sha256": "be4be59705c19a0cf6b749c6f56521a3d00a2957db483faf13749e32f86a698d",
+        "source_expression": "https://mirrors.kernel.org/gnu/gawk/gawk-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "ca9c16d3d11d0ff8c69d79dc0b47267e1329a69b39b799895604ed447d3ca90b",
+        "subrecipe": null
+      },
+      "name": "gawk",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "5.3.0"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "readline",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/gdbm/build.sh",
+        "recipe_sha256": "8bbf43720b8f69d7c744af99fbf5a1de3696a1daad7de0b2336dc0c71124b527",
+        "sha256": "7a38161ec0caffea7b21e4a5c13d42b87312c2d6ce61bc862a99b049a040cf40",
+        "source_expression": "https://mirrors.kernel.org/gnu/gdbm/gdbm-${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "695e9827fdf763513f133910bc7e6cfdb9187943a4fec943e57449723d2b8dbf",
+        "subrecipe": null
+      },
+      "name": "gdbm",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.24"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libassuan, libbz2, libgcrypt, libgnutls, libgpg-error, libksba, libnpth, libsqlite, readline, pinentry, resolv-conf, zlib",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/gnupg/build.sh",
+        "recipe_sha256": "1c23629349bad28422d8c50082286cf5c13ae1d542586c6d3c88b3d50c8347be",
+        "sha256": "a9ef2ca4301d172b9c6c91e3651498ceb7394e347ab358cad0cf08b0c5d643f5",
+        "source_expression": "https://www.gnupg.org/ftp/gcrypt/gnupg/gnupg-${TERMUX_PKG_VERSION}.tar.bz2",
+        "source_hash_expression": "f68f7d75d06cb1635c336d34d844af97436c3f64ea14bcb7c869782f96f44277",
+        "subrecipe": null
+      },
+      "name": "gnupg",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.4.5-3"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libgnutls (= 3.8.9)",
+      "historical_provenance": {
+        "declared_license": "LGPL-2.1, GPL-3.0",
+        "mapping": "subpackage",
+        "recipe": "packages/libgnutls/build.sh",
+        "recipe_sha256": "efa01c4f90544d3a8bf6f20e05fbb6a8315dff6c5e11b747645cac3459a5a50f",
+        "sha256": "cf36274a1e4521e90d2e17ddcffc5aca7ed508b9ac8350fc32f407bde1723c9d",
+        "source_expression": "https://www.gnupg.org/ftp/gcrypt/gnutls/v${TERMUX_PKG_VERSION%.*}/gnutls-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "69e113d802d1670c4d5ac1b99040b1f2d5c7c05daec5003813c049b5184820ed",
+        "subrecipe": "packages/libgnutls/gnutls.subpackage.sh"
+      },
+      "name": "gnutls",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "3.8.9"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libassuan, libbz2, libgcrypt, libgpg-error, libnpth, zlib",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0",
+        "mapping": "subpackage",
+        "recipe": "packages/gnupg/build.sh",
+        "recipe_sha256": "1c23629349bad28422d8c50082286cf5c13ae1d542586c6d3c88b3d50c8347be",
+        "sha256": "0a263ca0419cd069095a8acf15cc84704d6041c260f6364793c6691c18496802",
+        "source_expression": "https://www.gnupg.org/ftp/gcrypt/gnupg/gnupg-${TERMUX_PKG_VERSION}.tar.bz2",
+        "source_hash_expression": "f68f7d75d06cb1635c336d34d844af97436c3f64ea14bcb7c869782f96f44277",
+        "subrecipe": "packages/gnupg/gpgv.subpackage.sh"
+      },
+      "name": "gpgv",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.4.5-3"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libandroid-support, pcre2",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/grep/build.sh",
+        "recipe_sha256": "64be3e5f7e1046b3db3cf342ceadf57ec6ad1d2e54bb3e3646c91cc4e9f8c776",
+        "sha256": "6b0832be150418861a832ea0754e9490cf7a1be3058f6c869313e2e647b9777e",
+        "source_expression": "https://mirrors.kernel.org/gnu/grep/grep-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "1db2aedde89d0dea42b16d9528f894c8d15dae4e190b59aecc78f5a951276eab",
+        "subrecipe": null
+      },
+      "name": "grep",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "3.11"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/gzip/build.sh",
+        "recipe_sha256": "8d6f65ba51a3508d9e393423c89c5b836ad90e3b46b049989786ea81d50a5ced",
+        "sha256": "ccc5f0099d967b8ace9390a0e83144fabeb33801ae7788ab7fa94ed5660814d6",
+        "source_expression": "https://mirrors.kernel.org/gnu/gzip/gzip-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "7454eb6935db17c6655576c2e1b0fabefd38b4d0936e0f87f48cd062ce91a057",
+        "subrecipe": null
+      },
+      "name": "gzip",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.13"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libiconv (= 1.18)",
+      "historical_provenance": {
+        "declared_license": "LGPL-2.1, GPL-3.0",
+        "mapping": "subpackage",
+        "recipe": "packages/libiconv/build.sh",
+        "recipe_sha256": "72af81fe45a41c82aed1d441d449360c5f4e0a6c7673163d6af52a8f65b66afe",
+        "sha256": "56723c047074e7fd65f6678355c44a0dc737ea713a7ac705fbfc282dd8f8df52",
+        "source_expression": "https://ftp.gnu.org/pub/gnu/libiconv/libiconv-$TERMUX_PKG_VERSION.tar.gz",
+        "source_hash_expression": "3b08f5f4f9b4eb82f151a7040bfd6fe6c6fb922efe4b1659c66ea933276965e8",
+        "subrecipe": "packages/libiconv/iconv.subpackage.sh"
+      },
+      "name": "iconv",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.18"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "readline",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/inetutils/build.sh",
+        "recipe_sha256": "df794337f5774c099fb67b32cada95fe6dc1db8b69aadb1588d846e5ef94ce20",
+        "sha256": "2d293596fc61a3ccec1c4f378d601af4b599b09ede85ba1a38b769470d6ee798",
+        "source_expression": "https://mirrors.kernel.org/gnu/inetutils/inetutils-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "68bedbfeaf73f7d86be2a7d99bcfbd4093d829f52770893919ae174c0b2357ca",
+        "subrecipe": null
+      },
+      "name": "inetutils",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.6"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "ncurses, pcre2",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0, custom",
+        "mapping": "direct",
+        "recipe": "packages/less/build.sh",
+        "recipe_sha256": "a57644c7a884adff4466f5b90364d3d81d69ce156e553a5428e0a7bbbe7cd3a5",
+        "sha256": "d6114e5277a95a390b7d456226d692ca927bfd2ede606d9d0cb7684e6e02cad0",
+        "source_expression": "https://www.greenwoodsoftware.com/less/less-${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "2819f55564d86d542abbecafd82ff61e819a3eec967faa36cd3e68f1596a44b8",
+        "subrecipe": null
+      },
+      "name": "less",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "668"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "BSD 3-Clause",
+        "mapping": "direct",
+        "recipe": "packages/libandroid-glob/build.sh",
+        "recipe_sha256": "b2d7df293721fe2843a668a610cdde93a9ba7e98f626282dd9b20a145ba5f934",
+        "sha256": "4fd9a4802f34de8403ecb6d4c928993ac73616089aef2e26eb1f4c8f0da4fac7",
+        "source_expression": null,
+        "source_hash_expression": null,
+        "subrecipe": null
+      },
+      "name": "libandroid-glob",
+      "policy": "evaluate_independent_android_port",
+      "status": "install ok installed",
+      "version": "0.6-2"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "direct",
+        "recipe": "packages/libandroid-posix-semaphore/build.sh",
+        "recipe_sha256": "063f2e0d0eae189b12fe98b0356eaffe9256ac2e90b03a7425b28027459f2c47",
+        "sha256": "a9e06089c587035c8c5d26e37f99551ab71ab25c8f5050ac7afe9add9f44dfd9",
+        "source_expression": null,
+        "source_hash_expression": null,
+        "subrecipe": null
+      },
+      "name": "libandroid-posix-semaphore",
+      "policy": "evaluate_independent_android_port",
+      "status": "install ok installed",
+      "version": "0.1-3"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "pcre2",
+      "historical_provenance": {
+        "declared_license": "Public Domain",
+        "mapping": "direct",
+        "recipe": "packages/libandroid-selinux/build.sh",
+        "recipe_sha256": "8a905c6f02e893404088d3271ed8cef50ede8882b0b6f53a971f5f2eac114483",
+        "sha256": "bd06095e19711b06b92e2758d3b111787c3ff9e2da2e6f66a0db34495882d08b",
+        "source_expression": "https://android.googlesource.com/platform/external/selinux",
+        "source_hash_expression": "SKIP_CHECKSUM",
+        "subrecipe": null
+      },
+      "name": "libandroid-selinux",
+      "policy": "evaluate_independent_android_port",
+      "status": "install ok installed",
+      "version": "14.0.0.11"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "Apache-2.0, MIT",
+        "mapping": "direct",
+        "recipe": "packages/libandroid-support/build.sh",
+        "recipe_sha256": "1f88db1f66fd8bf4fac3e610f51904c11915d56d53853802102bfc7d3ecf22dc",
+        "sha256": "e6c5e2fa84d4e7bcea6f224e0209974d6224980c8b67801619608acb562fa054",
+        "source_expression": "(https://github.com/termux/libandroid-support/archive/v${TERMUX_PKG_VERSION[0]}.tar.gz",
+        "source_hash_expression": "(8f74ce0f9cf70ec29f548696c248cac0ba560a2d8916a0fe1cf9316d5f167a80",
+        "subrecipe": null
+      },
+      "name": "libandroid-support",
+      "policy": "evaluate_independent_android_port",
+      "status": "install ok installed",
+      "version": "29"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "BSD 2-Clause",
+        "mapping": "direct",
+        "recipe": "packages/libandroid-utimes/build.sh",
+        "recipe_sha256": "13b98aae89ccce386c278da9df83960449f809f99de31459cc6e80ec86f0bdbf",
+        "sha256": "04d469ce0a77467796ec649a8c823175602357069dd77ad69e9b27b0170fcb4f",
+        "source_expression": "https://github.com/termux/libandroid-utimes/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "579dd000d084e2647d7b907d3c4ef2c46c8cda703e371ed1df32f4dd0366e25d",
+        "subrecipe": null
+      },
+      "name": "libandroid-utimes",
+      "policy": "evaluate_independent_android_port",
+      "status": "install ok installed",
+      "version": "0.4"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libgpg-error",
+      "historical_provenance": {
+        "declared_license": "GPL-2.0",
+        "mapping": "direct",
+        "recipe": "packages/libassuan/build.sh",
+        "recipe_sha256": "dff2a28379aaa3d7196ded48fc5b1d7adf3b0fc5a2786d89a7c9c9ab913fd4f7",
+        "sha256": "6885429b4e0e27c482b0d8265577a85059b2b054b9b5cdaf299cd2f618e66cc0",
+        "source_expression": "https://www.gnupg.org/ftp/gcrypt/libassuan/libassuan-${TERMUX_PKG_VERSION}.tar.bz2",
+        "source_hash_expression": "c8f0f42e6103dea4b1a6a483cb556654e97302c7465308f58363778f95f194b1",
+        "subrecipe": null
+      },
+      "name": "libassuan",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "3.0.1-2"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0-or-later, GPL-2.0-or-later, LGPL-2.1-or-later, BSD 3-Clause, BSD, ISC",
+        "mapping": "subpackage",
+        "recipe": "packages/util-linux/build.sh",
+        "recipe_sha256": "4ffed0c6763584974a375a6ec9b2a71f151fd33abb3272cb15c73c3837bcc3ff",
+        "sha256": "d6a6d6f7c3174e80426937e9c0d8d0d5e0a42f85709b96791fd49b0f92b50406",
+        "source_expression": "https://www.kernel.org/pub/linux/utils/util-linux/v${TERMUX_PKG_VERSION:0:4}/util-linux-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "d78b37a66f5922d70edf3bdfb01a6b33d34ed3c3cafd6628203b2a2b67c8e8b3",
+        "subrecipe": "packages/util-linux/libblkid.subpackage.sh"
+      },
+      "name": "libblkid",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.40.2-3"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "BSD",
+        "mapping": "direct",
+        "recipe": "packages/libbz2/build.sh",
+        "recipe_sha256": "9e330c9341f8c9c00dfd339c82197d6085dbb77e8b2c2b2f83a02329858c9628",
+        "sha256": "dd45eb9b47a2c37c90cce532d7149ff7198e527922c672796eca8fd302ebfc67",
+        "source_expression": "https://fossies.org/linux/misc/bzip2-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "47fd74b2ff83effad0ddf62074e6fad1f6b4a77a96e121ab421c20a216371a1f",
+        "subrecipe": null
+      },
+      "name": "libbz2",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.0.8-6"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "NCSA",
+        "mapping": "direct",
+        "recipe": "packages/libc++/build.sh",
+        "recipe_sha256": "0b3c43d769235c216dbcbe925f4b7735dc0758ab2a2005229db843a494980eaa",
+        "sha256": "f625edbcb169fa72eb95b148e657a1a0d999806964906cdf02f5fc3d73c1e1ad",
+        "source_expression": "https://dl.google.com/android/repository/android-ndk-r${TERMUX_PKG_VERSION}-linux.zip",
+        "source_hash_expression": "59c2f6dc96743b5daf5d1626684640b20a6bd2b1d85b13156b90333741bad5cc",
+        "subrecipe": null
+      },
+      "name": "libc++",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "27c"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "LGPL-2.1",
+        "mapping": "direct",
+        "recipe": "packages/libcap-ng/build.sh",
+        "recipe_sha256": "1d68e20ddc35ba791f1579b604c0405d83885841524c493a298b1d9742c19e82",
+        "sha256": "68b428ee0374c2b18371ba48356e2bfb43a01874c1f56b8357b5ddf94ad7882a",
+        "source_expression": "https://github.com/stevegrubb/libcap-ng/archive/v${TERMUX_PKG_VERSION:2}.tar.gz",
+        "source_hash_expression": "e4be07fdd234f10b866433f224d183626003c65634ed0552b02e654a380244c2",
+        "subrecipe": null
+      },
+      "name": "libcap-ng",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2:0.8.5"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "openssl",
+      "historical_provenance": {
+        "declared_license": "BSD 2-Clause",
+        "mapping": "direct",
+        "recipe": "packages/libcrypt/build.sh",
+        "recipe_sha256": "bedf98276e9d84f8c00860b74519d371b3a9d46368b1bb81b2103049c1647891",
+        "sha256": "994c36aa4905288e1b7f287dfdc555998959fb9786395064ec38b419241fd98a",
+        "source_expression": null,
+        "source_hash_expression": null,
+        "subrecipe": null
+      },
+      "name": "libcrypt",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "0.2-5"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libnghttp2, libnghttp3, libssh2, openssl (>= 1:3.2.1-1), zlib",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "direct",
+        "recipe": "packages/libcurl/build.sh",
+        "recipe_sha256": "6563084c9028edbc327fe5fd3fd1b446693e2bd60c8f2f21c771249922662c90",
+        "sha256": "cb4a7bef5eef99563583cc78e622ceb52c5a17e01fb5d96c88a0909e9ac547b9",
+        "source_expression": "https://github.com/curl/curl/releases/download/curl-${TERMUX_PKG_VERSION//./_}/curl-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "0341f1ed97a26c811abaebd37d62b833956792b7607ea3f15d001613c76de202",
+        "subrecipe": null
+      },
+      "name": "libcurl",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "8.12.1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libc++",
+      "historical_provenance": {
+        "declared_license": "AGPL-V3",
+        "mapping": "direct",
+        "recipe": "packages/libdb/build.sh",
+        "recipe_sha256": "5b2f9f0c3a624647df3c009d23ad4a8192da6048158ef848265ec4a903429f25",
+        "sha256": "7a333fd18a526fff1c4d80250ffe4607f9e15899af88b538c51414ab8231b561",
+        "source_expression": "https://fossies.org/linux/misc/db-${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "0cecb2ef0c67b166de93732769abdeba0555086d51de1090df325e18ee8da9c8",
+        "subrecipe": null
+      },
+      "name": "libdb",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "18.1.40-4"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "BSD 3-Clause",
+        "mapping": "direct",
+        "recipe": "packages/libevent/build.sh",
+        "recipe_sha256": "0b9640ab739740d13a520cec33e40a7ccae8328f3486fb2c7e89f82fa88d2d89",
+        "sha256": "c1f7b2aac960f49630671173c1e36e95350bafc0f14e140a3afbcbe19dd54391",
+        "source_expression": "https://github.com/libevent/libevent/archive/release-${TERMUX_PKG_VERSION}-stable.tar.gz",
+        "source_hash_expression": "7180a979aaa7000e1264da484f712d403fcf7679b1e9212c4e3d09f5c93efc24",
+        "subrecipe": null
+      },
+      "name": "libevent",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.1.12-2"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "direct",
+        "recipe": "packages/libexpat/build.sh",
+        "recipe_sha256": "72f1de5fb4ae0106233ed0548ab1e69b4cce3692093d8f73953a016afa64a795",
+        "sha256": "e30cc93470f03c552506ae25334d5ce7cad25d2e56baeece9cd5d08974c71870",
+        "source_expression": "https://github.com/libexpat/libexpat/releases/download/R_${TERMUX_PKG_VERSION//./_}/expat-$TERMUX_PKG_VERSION.tar.bz2",
+        "source_hash_expression": "45c98ae1e9b5127325d25186cf8c511fa814078e9efeae7987a574b482b79b3d",
+        "subrecipe": null
+      },
+      "name": "libexpat",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.7.1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libblkid, libuuid",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0-or-later, GPL-2.0-or-later, LGPL-2.1-or-later, BSD 3-Clause, BSD, ISC",
+        "mapping": "subpackage",
+        "recipe": "packages/util-linux/build.sh",
+        "recipe_sha256": "4ffed0c6763584974a375a6ec9b2a71f151fd33abb3272cb15c73c3837bcc3ff",
+        "sha256": "30b222b10c9b29cad889b90ee1de82a84ed53e6e4fa6adf68cf839d5bff8656f",
+        "source_expression": "https://www.kernel.org/pub/linux/utils/util-linux/v${TERMUX_PKG_VERSION:0:4}/util-linux-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "d78b37a66f5922d70edf3bdfb01a6b33d34ed3c3cafd6628203b2a2b67c8e8b3",
+        "subrecipe": "packages/util-linux/libfdisk.subpackage.sh"
+      },
+      "name": "libfdisk",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.40.2-3"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "direct",
+        "recipe": "packages/libffi/build.sh",
+        "recipe_sha256": "91e9df3eb99ba771d443a9d416b3ce427800f8260616b70e0aac07cf1067aa6d",
+        "sha256": "a348d94973f650ef6f8e75626abef10272e9e76affa56c3fa9facd82446cf4e4",
+        "source_expression": "https://github.com/libffi/libffi/releases/download/v${TERMUX_PKG_VERSION}/libffi-${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "138607dee268bdecf374adf9144c00e839e38541f75f24a1fcf18b78fda48b2d",
+        "subrecipe": null
+      },
+      "name": "libffi",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "3.4.7"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libgpg-error",
+      "historical_provenance": {
+        "declared_license": "GPL-2.0, LGPL-2.1, BSD 3-Clause, MIT, Public Domain",
+        "mapping": "direct",
+        "recipe": "packages/libgcrypt/build.sh",
+        "recipe_sha256": "d14a0db44e0856a4a63f756f85af2a6150408b351826e74e59689866a690496e",
+        "sha256": "c7625a195b51c8821adce41c380e041121b0e19f29d8c080420164e6cde8d29e",
+        "source_expression": "https://www.gnupg.org/ftp/gcrypt/libgcrypt/libgcrypt-${TERMUX_PKG_VERSION}.tar.bz2",
+        "source_hash_expression": "09120c9867ce7f2081d6aaa1775386b98c2f2f246135761aae47d81f58685b9c",
+        "subrecipe": null
+      },
+      "name": "libgcrypt",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.11.0"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libc++",
+      "historical_provenance": {
+        "declared_license": "LGPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/libgmp/build.sh",
+        "recipe_sha256": "907ef4745eff5741c19a4e2cdddcfb3d46dd602a158f91098735c19676ab2b5b",
+        "sha256": "dc661c2f0dcd31f40fa637873f9c607a183e48f57b01e03cc1fd4d1571b912fa",
+        "source_expression": "https://mirrors.kernel.org/gnu/gmp/gmp-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898",
+        "subrecipe": null
+      },
+      "name": "libgmp",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "6.3.0-1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libc++, libgmp, libnettle, ca-certificates, libidn2, libunbound, libunistring, zlib",
+      "historical_provenance": {
+        "declared_license": "LGPL-2.1, GPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/libgnutls/build.sh",
+        "recipe_sha256": "efa01c4f90544d3a8bf6f20e05fbb6a8315dff6c5e11b747645cac3459a5a50f",
+        "sha256": "1a0214563e3cc1da01407c19fa299a34492e4b67243caead774de1a1df186dc4",
+        "source_expression": "https://www.gnupg.org/ftp/gcrypt/gnutls/v${TERMUX_PKG_VERSION%.*}/gnutls-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "69e113d802d1670c4d5ac1b99040b1f2d5c7c05daec5003813c049b5184820ed",
+        "subrecipe": null
+      },
+      "name": "libgnutls",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "3.8.9"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "LGPL-2.1",
+        "mapping": "direct",
+        "recipe": "packages/libgpg-error/build.sh",
+        "recipe_sha256": "b9c73d287b97e63dcd5136a85ccbc5d45af7b5400e3e6d33e581843992f76d74",
+        "sha256": "4390ee9ca2949fb9479bad1c5d7f8a4d9518e3727be2ff421257c4d437bb70ad",
+        "source_expression": "https://www.gnupg.org/ftp/gcrypt/libgpg-error/libgpg-error-${TERMUX_PKG_VERSION}.tar.bz2",
+        "source_hash_expression": "69405349e0a633e444a28c5b35ce8f14484684518a508dc48a089992fe93e20a",
+        "subrecipe": null
+      },
+      "name": "libgpg-error",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.50"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "LGPL-2.1, GPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/libiconv/build.sh",
+        "recipe_sha256": "72af81fe45a41c82aed1d441d449360c5f4e0a6c7673163d6af52a8f65b66afe",
+        "sha256": "1b99f6660ed2b88a5843245db42697d6a1fcb0d2de9757f0a2384b64d92b01e8",
+        "source_expression": "https://ftp.gnu.org/pub/gnu/libiconv/libiconv-$TERMUX_PKG_VERSION.tar.gz",
+        "source_hash_expression": "3b08f5f4f9b4eb82f151a7040bfd6fe6c6fb922efe4b1659c66ea933276965e8",
+        "subrecipe": null
+      },
+      "name": "libiconv",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.18"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libandroid-support, libiconv, libunistring",
+      "historical_provenance": {
+        "declared_license": "LGPL-3.0, GPL-2.0, GPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/libidn2/build.sh",
+        "recipe_sha256": "6231ed0e172c1cc8a7f34abb9d4b5585108e0325460c7f1ab6c089c1409f38a1",
+        "sha256": "d9b6fa86616f6a0aadc10d367c5c836db0b182d6c95f0fb5fc864dab50c4283f",
+        "source_expression": "https://mirrors.kernel.org/gnu/libidn/libidn2-$TERMUX_PKG_VERSION.tar.gz",
+        "source_hash_expression": "4c21a791b610b9519b9d0e12b8097bf2f359b12f8dd92647611a929e6bfd7d64",
+        "subrecipe": null
+      },
+      "name": "libidn2",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.3.7"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libgpg-error",
+      "historical_provenance": {
+        "declared_license": "LGPL-3.0, GPL-3.0, GPL-2.0",
+        "mapping": "direct",
+        "recipe": "packages/libksba/build.sh",
+        "recipe_sha256": "8fb80ccff9231521da7ec5d6c1cc03a192d7528ae348d39a7ea503247694cb0a",
+        "sha256": "a133ee29019b0bd33fce07fc3b51bb0ee30278abb832f8a316a4d45e5d6fa86c",
+        "source_expression": "https://www.gnupg.org/ftp/gcrypt/libksba/libksba-${TERMUX_PKG_VERSION}.tar.bz2",
+        "source_hash_expression": "cf72510b8ebb4eb6693eef765749d83677a03c79291a311040a5bfd79baab763",
+        "subrecipe": null
+      },
+      "name": "libksba",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.6.7-1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "GPL-2.0",
+        "mapping": "direct",
+        "recipe": "packages/liblz4/build.sh",
+        "recipe_sha256": "24629573558fd138ff6dbeeb8310166fcbbe51734c131e087f69f98e6a88c863",
+        "sha256": "53ed51e8926d4a935e77a4fe691a654c02faf06bb90e4fedbb8170b502af1736",
+        "source_expression": "https://github.com/lz4/lz4/archive/v${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b",
+        "subrecipe": null
+      },
+      "name": "liblz4",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.10.0"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "LGPL-2.1, GPL-2.0, GPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/liblzma/build.sh",
+        "recipe_sha256": "786dcbda04e66fd9419e40442efd45ac40d06797594677aac0c65a48ea5f0578",
+        "sha256": "78fdeae88817baafb5a9ab94a1b9ecd957b7578a3755e182c5ca6cae5f798c66",
+        "source_expression": "https://github.com/tukaani-project/xz/releases/download/v$TERMUX_PKG_VERSION/xz-$TERMUX_PKG_VERSION.tar.xz",
+        "source_hash_expression": "05ecad9e71919f4fca9f19fbbc979ea28e230188ed123dc6f06b98031ea14542",
+        "subrecipe": null
+      },
+      "name": "liblzma",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "5.8.0"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "custom",
+        "mapping": "direct",
+        "recipe": "packages/libmd/build.sh",
+        "recipe_sha256": "d66fa75177d3b1356da5bc1869e9c02b7b28833f49d46ba505490c9eec03e024",
+        "sha256": "e43f08a94bb0b3f41a1b7ad4a0057aef1c1d6343459d76ad1abf74d17ec3dcde",
+        "source_expression": "https://archive.hadrons.org/software/libmd/libmd-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "1bd6aa42275313af3141c7cf2e5b964e8b1fd488025caf2f971f43b00776b332",
+        "subrecipe": null
+      },
+      "name": "libmd",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.1.0"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libblkid, libsmartcols",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0-or-later, GPL-2.0-or-later, LGPL-2.1-or-later, BSD 3-Clause, BSD, ISC",
+        "mapping": "subpackage",
+        "recipe": "packages/util-linux/build.sh",
+        "recipe_sha256": "4ffed0c6763584974a375a6ec9b2a71f151fd33abb3272cb15c73c3837bcc3ff",
+        "sha256": "6e6d64da5469ffefa4c6ade1a7f06ace024c1a2f80dfdfc15455c1ad3d2b1be9",
+        "source_expression": "https://www.kernel.org/pub/linux/utils/util-linux/v${TERMUX_PKG_VERSION:0:4}/util-linux-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "d78b37a66f5922d70edf3bdfb01a6b33d34ed3c3cafd6628203b2a2b67c8e8b3",
+        "subrecipe": "packages/util-linux/libmount.subpackage.sh"
+      },
+      "name": "libmount",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.40.2-3"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libgmp",
+      "historical_provenance": {
+        "declared_license": "LGPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/libmpfr/build.sh",
+        "recipe_sha256": "a6d850c0283ee32f69b332f42150d0483aac1c6dcec3fed2ae7aefc0d30c673b",
+        "sha256": "38a6a915cb08187617b61f9c244a9217c46fe7d14c1ff64f535b5bc591dd9767",
+        "source_expression": "https://mirrors.kernel.org/gnu/mpfr/mpfr-${_MAIN_VERSION}.tar.xz",
+        "source_hash_expression": "277807353a6726978996945af13e52829e3abd7a9a5b7fb2793894e18f1fcbb2",
+        "subrecipe": null
+      },
+      "name": "libmpfr",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "4.2.1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libgmp",
+      "historical_provenance": {
+        "declared_license": "GPL-2.0, LGPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/libnettle/build.sh",
+        "recipe_sha256": "126f2ff4386cad220b92e972f269e1dac5faf3e712118c2f595572cc658235d5",
+        "sha256": "4d601fd88094e9e16ab325228745ea4b798a499751dc9aab45cef14dad6802a2",
+        "source_expression": "https://mirrors.kernel.org/gnu/nettle/nettle-${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "b0fcdd7fc0cdea6e80dcf1dd85ba794af0d5b4a57e26397eee3bc193272d9132",
+        "subrecipe": null
+      },
+      "name": "libnettle",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "3.10.1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "direct",
+        "recipe": "packages/libnghttp2/build.sh",
+        "recipe_sha256": "1e34d129dc0adc58cb60dbbb7fff4b3d33d86a40757ff1cc679708f0ae5ec9f5",
+        "sha256": "a9dd5d72469a7ee0ca1c8fddab6527eae9f2905dfa1651f9e205083cbf215790",
+        "source_expression": "https://github.com/nghttp2/nghttp2/releases/download/v${TERMUX_PKG_VERSION}/nghttp2-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "f1b9df5f02e9942b31247e3d415483553bc4ac501c87aa39340b6d19c92a9331",
+        "subrecipe": null
+      },
+      "name": "libnghttp2",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.65.0"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "direct",
+        "recipe": "packages/libnghttp3/build.sh",
+        "recipe_sha256": "b4195333ebfac02d030fd9bfd46a9c1d02884aef31b69cbce7397861506b58c7",
+        "sha256": "4848db08fe636dc6549636bbec48dd8f80b21d14d6893801248fd2f3fae24d37",
+        "source_expression": "https://github.com/ngtcp2/nghttp3/releases/download/v${TERMUX_PKG_VERSION}/nghttp3-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "a9dd28970977e6802a3eaf2cfaeae6d0fae60c8d2c0f2c4ce600036a7998ee9a",
+        "subrecipe": null
+      },
+      "name": "libnghttp3",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.8.0"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "LGPL-2.0",
+        "mapping": "direct",
+        "recipe": "packages/libnpth/build.sh",
+        "recipe_sha256": "afecb9b2cc73b30aee5a3e9bece252defeee7b7717fd671b76b9a0679a0f725e",
+        "sha256": "3fd0617a312c7c7372589d30ef206e474e1a0ae916c7e7e513672236d965a3fa",
+        "source_expression": "https://www.gnupg.org/ftp/gcrypt/npth/npth-${TERMUX_PKG_VERSION}.tar.bz2",
+        "source_hash_expression": "1393abd9adcf0762d34798dc34fdcf4d0d22a8410721e76f1e3afcd1daa4e2d1",
+        "subrecipe": null
+      },
+      "name": "libnpth",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.6-2"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "zlib",
+      "historical_provenance": {
+        "declared_license": "Libpng",
+        "mapping": "direct",
+        "recipe": "packages/libpng/build.sh",
+        "recipe_sha256": "2d95d62c06210ec5c42e0a98e30c361b7b5965aa204df228dc3ed41b3beb476b",
+        "sha256": "425b3ed8ed69030b4a0cd17af4fcde0f81d588850b2ae2fe922a32563dfad0be",
+        "source_expression": "https://download.sourceforge.net/libpng/libpng-$TERMUX_PKG_VERSION.tar.xz",
+        "source_hash_expression": "b213cb381fbb1175327bd708a77aab708a05adde7b471bc267bd15ac99893631",
+        "subrecipe": null
+      },
+      "name": "libpng",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.6.47"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0-or-later, GPL-2.0-or-later, LGPL-2.1-or-later, BSD 3-Clause, BSD, ISC",
+        "mapping": "subpackage",
+        "recipe": "packages/util-linux/build.sh",
+        "recipe_sha256": "4ffed0c6763584974a375a6ec9b2a71f151fd33abb3272cb15c73c3837bcc3ff",
+        "sha256": "717e2725c0af887b93b81d88ea46fc07bf5df9bee303b1565d2aaa2368a89515",
+        "source_expression": "https://www.kernel.org/pub/linux/utils/util-linux/v${TERMUX_PKG_VERSION:0:4}/util-linux-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "d78b37a66f5922d70edf3bdfb01a6b33d34ed3c3cafd6628203b2a2b67c8e8b3",
+        "subrecipe": "packages/util-linux/libsmartcols.subpackage.sh"
+      },
+      "name": "libsmartcols",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.40.2-3"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "zlib",
+      "historical_provenance": {
+        "declared_license": "Public Domain",
+        "mapping": "direct",
+        "recipe": "packages/libsqlite/build.sh",
+        "recipe_sha256": "38ef1d030d53ee0f9c6d8d9e5e6d7f36f265fb1079bd5c03bc043e54bf6630b8",
+        "sha256": "17a07ede325aa062835fd00a886d8a3af0ea41ade95a9f03f2e990085765216d",
+        "source_expression": "https://www.sqlite.org/${_SQLITE_YEAR}/sqlite-autoconf-$(sed 's/\\./''/; s/\\./0/' <<< \"$TERMUX_PKG_VERSION\")00.tar.gz",
+        "source_hash_expression": "106642d8ccb36c5f7323b64e4152e9b719f7c0215acf5bfeac3d5e7f97b59254",
+        "subrecipe": null
+      },
+      "name": "libsqlite",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "3.49.1-1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "tcl, libsqlite (= 3.49.1-1)",
+      "historical_provenance": {
+        "declared_license": "Public Domain",
+        "mapping": "subpackage",
+        "recipe": "packages/libsqlite/build.sh",
+        "recipe_sha256": "38ef1d030d53ee0f9c6d8d9e5e6d7f36f265fb1079bd5c03bc043e54bf6630b8",
+        "sha256": "2e7b94a53d6822fdd22ebeec34d645177f0b15dcc1df9b48157dbc0c01c84432",
+        "source_expression": "https://www.sqlite.org/${_SQLITE_YEAR}/sqlite-autoconf-$(sed 's/\\./''/; s/\\./0/' <<< \"$TERMUX_PKG_VERSION\")00.tar.gz",
+        "source_hash_expression": "106642d8ccb36c5f7323b64e4152e9b719f7c0215acf5bfeac3d5e7f97b59254",
+        "subrecipe": "packages/libsqlite/libsqlite-tcl.subpackage.sh"
+      },
+      "name": "libsqlite-tcl",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "3.49.1-1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "openssl, zlib",
+      "historical_provenance": {
+        "declared_license": "BSD 3-Clause",
+        "mapping": "direct",
+        "recipe": "packages/libssh2/build.sh",
+        "recipe_sha256": "6390ca3e151eff1eeb4521ff8055ec1afa08b2093f89e65a541ea0d9df15dc08",
+        "sha256": "499e08149d4b6c4863dc5946840e913aab58350c1706b4ad0c038fe3a5f4519f",
+        "source_expression": "https://www.libssh2.org/download/libssh2-$TERMUX_PKG_VERSION.tar.gz",
+        "source_hash_expression": "d9ec76cbe34db98eec3539fe2c899d26b0c837cb3eb466a56b0f109cabf658f7",
+        "subrecipe": null
+      },
+      "name": "libssh2",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.11.1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "BSD",
+        "mapping": "direct",
+        "recipe": "packages/libtirpc/build.sh",
+        "recipe_sha256": "377bc1b53509aa76da069bdb84f42643bd0b7d0f69a1fbe3748c0fd49a2de87d",
+        "sha256": "ee1337df2559b1c498393e5e081376b60017096b3d5acdf0fe6c96fe1f7141d8",
+        "source_expression": "https://downloads.sourceforge.net/sourceforge/libtirpc/libtirpc-${TERMUX_PKG_VERSION}.tar.bz2",
+        "source_hash_expression": "bbd26a8f0df5690a62a47f6aa30f797f3ef8d02560d1bc449a83066b5a1d3508",
+        "subrecipe": null
+      },
+      "name": "libtirpc",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.3.6"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libevent, libnghttp2, openssl, resolv-conf",
+      "historical_provenance": {
+        "declared_license": "BSD 3-Clause",
+        "mapping": "direct",
+        "recipe": "packages/libunbound/build.sh",
+        "recipe_sha256": "a7c4b74469393dc20efecc5d3a3bfe0f69739a918b2cfd816e4a557fdf424a6c",
+        "sha256": "cbf0b30f11b345676ad6705c010191e35f57c95267fc04054982ea35985ef68c",
+        "source_expression": "https://nlnetlabs.nl/downloads/unbound/unbound-${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "c5dd1bdef5d5685b2cedb749158dd152c52d44f65529a34ac15cd88d4b1b3d43",
+        "subrecipe": null
+      },
+      "name": "libunbound",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.22.0"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libandroid-support, libiconv",
+      "historical_provenance": {
+        "declared_license": "LGPL-3.0, GPL-2.0",
+        "mapping": "direct",
+        "recipe": "packages/libunistring/build.sh",
+        "recipe_sha256": "d542aeac85f76ac2d019c34274bc25d0057f4d123cc722d453f138dcb38c615e",
+        "sha256": "7d188be59683c72ff19d7733ff51a5a877290b4161a16dd479e3a401d185eb49",
+        "source_expression": "https://mirrors.kernel.org/gnu/libunistring/libunistring-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "f245786c831d25150f3dfb4317cda1acc5e3f79a5da4ad073ddca58886569527",
+        "subrecipe": null
+      },
+      "name": "libunistring",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.3"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "LGPL-2.1",
+        "mapping": "direct",
+        "recipe": "packages/libusb/build.sh",
+        "recipe_sha256": "2859cb07c710f45ea66a3c18063fc71c626798eb32d57f380ca0650250d41a61",
+        "sha256": "dacf2d3a852257f5fdee2a0875e7c24dbebf97c532e571e463f9f0ba36e31a25",
+        "source_expression": "https://github.com/libusb/libusb/releases/download/v${TERMUX_PKG_VERSION}/libusb-${TERMUX_PKG_VERSION}.tar.bz2",
+        "source_hash_expression": "966bb0d231f94a474eaae2e67da5ec844d3527a1f386456394ff432580634b29",
+        "subrecipe": null
+      },
+      "name": "libusb",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.0.28"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0-or-later, GPL-2.0-or-later, LGPL-2.1-or-later, BSD 3-Clause, BSD, ISC",
+        "mapping": "subpackage",
+        "recipe": "packages/util-linux/build.sh",
+        "recipe_sha256": "4ffed0c6763584974a375a6ec9b2a71f151fd33abb3272cb15c73c3837bcc3ff",
+        "sha256": "d7898850813d30291d3c80d4f25f97e36a1520955b1891b19e77471140e66d0e",
+        "source_expression": "https://www.kernel.org/pub/linux/utils/util-linux/v${TERMUX_PKG_VERSION:0:4}/util-linux-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "d78b37a66f5922d70edf3bdfb01a6b33d34ed3c3cafd6628203b2a2b67c8e8b3",
+        "subrecipe": "packages/util-linux/libuuid.subpackage.sh"
+      },
+      "name": "libuuid",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.40.2-3"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libandroid-support, libxcb",
+      "historical_provenance": {
+        "declared_license": "MIT, X11",
+        "mapping": "direct",
+        "recipe": "packages/libx11/build.sh",
+        "recipe_sha256": "6f90eb08e3cfc487b919805c31581a83ff6540fe0e4c9b906f8d83dc137036a9",
+        "sha256": "887e1e3f403de1246497636f358ced2868a96630f568d5b746e5b7c574e6bb3b",
+        "source_expression": "https://xorg.freedesktop.org/releases/individual/lib/libX11-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "fa026f9bb0124f4d6c808f9aef4057aad65e7b35d8ff43951cef0abe06bb9a9a",
+        "subrecipe": null
+      },
+      "name": "libx11",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.8.12"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "direct",
+        "recipe": "packages/libxau/build.sh",
+        "recipe_sha256": "c1ed3a808dc6668b68049579c97dc55f7276077262693c702feab09901512e95",
+        "sha256": "8f858afc489735af6b2721f29c0c9b6bd81731f7dda4720e93bcf1b7f823f081",
+        "source_expression": "https://xorg.freedesktop.org/releases/individual/lib/libXau-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "74d0e4dfa3d39ad8939e99bda37f5967aba528211076828464d2777d477fc0fb",
+        "subrecipe": null
+      },
+      "name": "libxau",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.0.12"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libxau, libxdmcp",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "direct",
+        "recipe": "packages/libxcb/build.sh",
+        "recipe_sha256": "e81f78b7f75341c685654728c494385da972d957709ca5259988bcfcdea355ee",
+        "sha256": "fcd16d1207a12624f0e1ff15d15ad82521698b325304df50ef56725bf402e73e",
+        "source_expression": "https://xorg.freedesktop.org/archive/individual/lib/libxcb-$TERMUX_PKG_VERSION.tar.xz",
+        "source_hash_expression": "599ebf9996710fea71622e6e184f3a8ad5b43d0e5fa8c4e407123c88a59a6d55",
+        "subrecipe": null
+      },
+      "name": "libxcb",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.17.0"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "direct",
+        "recipe": "packages/libxdmcp/build.sh",
+        "recipe_sha256": "b18c373e86ffebbbb403892b40b1cf46c35f984ec7e97a56c7f24d0f50e26f39",
+        "sha256": "89795bb605fea78306bef2ce0680cd755f7f33ddcc54947a7b52b0b67f7a30e8",
+        "source_expression": "https://xorg.freedesktop.org/archive/individual/lib/libXdmcp-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "d8a5222828c3adab70adf69a5583f1d32eb5ece04304f7f8392b6a353aa2228c",
+        "subrecipe": null
+      },
+      "name": "libxdmcp",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.1.5"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libx11",
+      "historical_provenance": {
+        "declared_license": "MIT, HPND, ISC",
+        "mapping": "direct",
+        "recipe": "packages/libxext/build.sh",
+        "recipe_sha256": "3f9383f63f8d924546282ce4ecf5e068dd544bc0c4f1b431242f82433ad8bde0",
+        "sha256": "effc115c299fe078f8a2f156acfee96471301094ad117ab321f856ea204c3e4e",
+        "source_expression": "https://xorg.freedesktop.org/releases/individual/lib/libXext-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "edb59fa23994e405fdc5b400afdf5820ae6160b94f35e3dc3da4457a16e89753",
+        "subrecipe": null
+      },
+      "name": "libxext",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.3.6"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "fontconfig, freetype, libx11, libxrender",
+      "historical_provenance": {
+        "declared_license": "HPND",
+        "mapping": "direct",
+        "recipe": "packages/libxft/build.sh",
+        "recipe_sha256": "93d0819502ea3006630609ff993b486e8ba79dbeecfeaec11b6b05e4559c2974",
+        "sha256": "25493badf64b1fb1063877bbcd5a8be5ee193d7569b1450b2a21f571e6ca96c1",
+        "source_expression": "https://xorg.freedesktop.org/releases/individual/lib/libXft-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "5e8c3c4bc2d4c0a40aef6b4b38ed2fb74301640da29f6528154b5009b1c6dd49",
+        "subrecipe": null
+      },
+      "name": "libxft",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.3.8"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libiconv, liblzma, zlib",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "direct",
+        "recipe": "packages/libxml2/build.sh",
+        "recipe_sha256": "a89925febd1dba38ba85fa2ccd38cc9034f6cf062201143aa3b495cc63613297",
+        "sha256": "a8d4f7e42e014e487cb2d9a67fdceada47905abf9f3d9c9b1b763e1eae0f43f2",
+        "source_expression": "https://download.gnome.org/sources/libxml2/${TERMUX_PKG_VERSION%.*}/libxml2-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "14796d24402108e99d8de4e974d539bed62e23af8c4233317274ce073ceff93b",
+        "subrecipe": null
+      },
+      "name": "libxml2",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.13.7"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "python, libxml2 (= 2.13.7)",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "subpackage",
+        "recipe": "packages/libxml2/build.sh",
+        "recipe_sha256": "a89925febd1dba38ba85fa2ccd38cc9034f6cf062201143aa3b495cc63613297",
+        "sha256": "2621418922d51a2df08fa3078bd6d3dcc755db2a547d3e9ac68c4feec19feb80",
+        "source_expression": "https://download.gnome.org/sources/libxml2/${TERMUX_PKG_VERSION%.*}/libxml2-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "14796d24402108e99d8de4e974d539bed62e23af8c4233317274ce073ceff93b",
+        "subrecipe": "packages/libxml2/libxml2-python.subpackage.sh"
+      },
+      "name": "libxml2-python",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.13.7"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libxml2 (= 2.13.7)",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "subpackage",
+        "recipe": "packages/libxml2/build.sh",
+        "recipe_sha256": "a89925febd1dba38ba85fa2ccd38cc9034f6cf062201143aa3b495cc63613297",
+        "sha256": "ad0e43f469f677d00d07898b28a46dbfb6c43df5d2e0a8a34373cbc771d2d269",
+        "source_expression": "https://download.gnome.org/sources/libxml2/${TERMUX_PKG_VERSION%.*}/libxml2-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "14796d24402108e99d8de4e974d539bed62e23af8c4233317274ce073ceff93b",
+        "subrecipe": "packages/libxml2/libxml2-utils.subpackage.sh"
+      },
+      "name": "libxml2-utils",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.13.7"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libx11",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "direct",
+        "recipe": "packages/libxrender/build.sh",
+        "recipe_sha256": "3311e187832769abecb013f4f9f20f1a80d1fd3f36519ccb4bd08a0cd7ce62f4",
+        "sha256": "ca47de7505f5a260503577eff7a3708f79eae84c1d5a9d394bf97b71ca12ab68",
+        "source_expression": "https://xorg.freedesktop.org/releases/individual/lib/libXrender-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "b832128da48b39c8d608224481743403ad1691bf4e554e4be9c174df171d1b97",
+        "subrecipe": null
+      },
+      "name": "libxrender",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "0.9.12"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libgcrypt, libgpg-error, libxml2, libandroid-glob",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "direct",
+        "recipe": "packages/libxslt/build.sh",
+        "recipe_sha256": "afbe91aa03398a3ac74e8e91487e9fd14ac1da28988939f24db639dad0f83910",
+        "sha256": "ea419ac1091b2bbe6f48df9c3ae8f19d50e60caac26a067c13600f98cd5d3f67",
+        "source_expression": "https://gitlab.gnome.org/GNOME/libxslt/-/archive/v${TERMUX_PKG_VERSION}/libxslt-v${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "47747c86ce5acd2b5cdc276e37a755c8fe93bcfcd0302f76303d93b7cca66867",
+        "subrecipe": null
+      },
+      "name": "libxslt",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.1.43"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libx11, libxau, libxcb, libxdmcp, libxext",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "direct",
+        "recipe": "packages/libxss/build.sh",
+        "recipe_sha256": "a1f088938c8c2118538f600f23d409921106ba3b2ffd138ab3b426f4f818d8a1",
+        "sha256": "e0db2d94e225182d94717c3f484ec869246ed98c683639e9ac51916874698d35",
+        "source_expression": "https://xorg.freedesktop.org/releases/individual/lib/libXScrnSaver-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "75cd2859f38e207a090cac980d76bc71e9da99d48d09703584e00585abc920fe",
+        "subrecipe": null
+      },
+      "name": "libxss",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.2.4"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libandroid-support, libtirpc",
+      "historical_provenance": {
+        "declared_license": "custom",
+        "mapping": "direct",
+        "recipe": "packages/lsof/build.sh",
+        "recipe_sha256": "10d3d5b1a95e81a6dd09a66d92623b71a6284675a8c696e7e15338fcef7f8613",
+        "sha256": "58231d45ffdb68509b61b719c6ff448dbb877b5395666b7171a42fb551795069",
+        "source_expression": "https://github.com/lsof-org/lsof/archive/${TERMUX_PKG_VERSION}/lsof-${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "90d02ae35cd14341bfb04ce80e0030767476b0fc414a0acb115d49e79b13d56c",
+        "subrecipe": null
+      },
+      "name": "lsof",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "4.99.4"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "liblz4 (= 1.10.0)",
+      "historical_provenance": {
+        "declared_license": "GPL-2.0",
+        "mapping": "subpackage",
+        "recipe": "packages/liblz4/build.sh",
+        "recipe_sha256": "24629573558fd138ff6dbeeb8310166fcbbe51734c131e087f69f98e6a88c863",
+        "sha256": "171ed24b7e3137ddaa84544a05c1d8257a189a16e0586d967a2f5baa754f0310",
+        "source_expression": "https://github.com/lz4/lz4/archive/v${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b",
+        "subrecipe": "packages/liblz4/lz4.subpackage.sh"
+      },
+      "name": "lz4",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.10.0"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/make/build.sh",
+        "recipe_sha256": "57df297e9b4a15765d370b0a50546b94cc7dac6f3ed6263bc6a31752713d9748",
+        "sha256": "141639a0003da27b64dd505f247541e4f5b317ddde19baa0ae4bf69e5ffadfec",
+        "source_expression": "https://mirrors.kernel.org/gnu/make/make-${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3",
+        "subrecipe": null
+      },
+      "name": "make",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "4.4.1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libblkid, libsmartcols, libmount",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0-or-later, GPL-2.0-or-later, LGPL-2.1-or-later, BSD 3-Clause, BSD, ISC",
+        "mapping": "subpackage",
+        "recipe": "packages/util-linux/build.sh",
+        "recipe_sha256": "4ffed0c6763584974a375a6ec9b2a71f151fd33abb3272cb15c73c3837bcc3ff",
+        "sha256": "7c6c5b8383d0439842466bfa60daf08d11cd310581274bbb153ffa2ed5c25cb5",
+        "source_expression": "https://www.kernel.org/pub/linux/utils/util-linux/v${TERMUX_PKG_VERSION:0:4}/util-linux-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "d78b37a66f5922d70edf3bdfb01a6b33d34ed3c3cafd6628203b2a2b67c8e8b3",
+        "subrecipe": "packages/util-linux/mount-utils.subpackage.sh"
+      },
+      "name": "mount-utils",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.40.2-3"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libandroid-support, ncurses",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/nano/build.sh",
+        "recipe_sha256": "b24b31a8405373cb1292528b82007ec12243afa842447ce43202e558a5a1c6fb",
+        "sha256": "6db937ed6da67ebfeec0b696de37ced668c815696c004ad2209ef0702b796d00",
+        "source_expression": "https://nano-editor.org/dist/v8/nano-8.3.tar.xz",
+        "source_hash_expression": "551b717b2e28f7e90f749323686a1b5bbbd84cfa1390604d854a3ca3778f111e",
+        "subrecipe": null
+      },
+      "name": "nano",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "8.3"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "direct",
+        "recipe": "packages/ncurses/build.sh",
+        "recipe_sha256": "2997d461976b6c728dc639d430930506b5acb6b602a866567db2ec6df21f73be",
+        "sha256": "0324c3f0d23f611ef7c9911e84ae78f022146e27205f357aff5714989ff0450a",
+        "source_expression": "(\"https://github.com/ThomasDickey/ncurses-snapshots/archive/${_SNAPSHOT_COMMIT}.tar.gz",
+        "source_hash_expression": "(ec6122c3b8ab930d1477a1dbfd90299e9f715555a98b6e6805d5ae1b0d72becd",
+        "subrecipe": null
+      },
+      "name": "ncurses",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "6.5.20240831-2"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "ncurses (= 6.5.20240831-2)",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "subpackage",
+        "recipe": "packages/ncurses/build.sh",
+        "recipe_sha256": "2997d461976b6c728dc639d430930506b5acb6b602a866567db2ec6df21f73be",
+        "sha256": "b37c15656137619e9fce0d246e52bca41b72d4ac3af2963211ac9c198c369bac",
+        "source_expression": "(\"https://github.com/ThomasDickey/ncurses-snapshots/archive/${_SNAPSHOT_COMMIT}.tar.gz",
+        "source_hash_expression": "(ec6122c3b8ab930d1477a1dbfd90299e9f715555a98b6e6805d5ae1b0d72becd",
+        "subrecipe": "packages/ncurses/ncurses-ui-libs.subpackage.sh"
+      },
+      "name": "ncurses-ui-libs",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "6.5.20240831-2"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "ncurses (= 6.5.20240831-2)",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "subpackage",
+        "recipe": "packages/ncurses/build.sh",
+        "recipe_sha256": "2997d461976b6c728dc639d430930506b5acb6b602a866567db2ec6df21f73be",
+        "sha256": "2a0765141e35439ebcc8bbadc07fbf0aa5ec5de0e325c7be375224451f815d09",
+        "source_expression": "(\"https://github.com/ThomasDickey/ncurses-snapshots/archive/${_SNAPSHOT_COMMIT}.tar.gz",
+        "source_hash_expression": "(ec6122c3b8ab930d1477a1dbfd90299e9f715555a98b6e6805d5ae1b0d72becd",
+        "subrecipe": "packages/ncurses/ncurses-utils.subpackage.sh"
+      },
+      "name": "ncurses-utils",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "6.5.20240831-2"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "GPL-2.0",
+        "mapping": "direct",
+        "recipe": "packages/net-tools/build.sh",
+        "recipe_sha256": "c98a335df4d0cf326e61e56c2c3579385e609ddd62a58082af47910d51af78e9",
+        "sha256": "048e417ba994899f9433d2532a3195c337abfd2a890f1406e4ff6d7debde178b",
+        "source_expression": "https://sourceforge.net/projects/net-tools/files/net-tools-2.10.tar.xz",
+        "source_hash_expression": "b262435a5241e89bfa51c3cabd5133753952f7a7b7b93f32e08cb9d96f580d69",
+        "subrecipe": null
+      },
+      "name": "net-tools",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.10.0"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libnettle (= 3.10.1)",
+      "historical_provenance": {
+        "declared_license": "GPL-2.0, LGPL-3.0",
+        "mapping": "subpackage",
+        "recipe": "packages/libnettle/build.sh",
+        "recipe_sha256": "126f2ff4386cad220b92e972f269e1dac5faf3e712118c2f595572cc658235d5",
+        "sha256": "25a9a26f9f9170477ddc6f521c32591a83d7c85db42ad957bcec1337a17e5076",
+        "source_expression": "https://mirrors.kernel.org/gnu/nettle/nettle-${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "b0fcdd7fc0cdea6e80dcf1dd85ba794af0d5b4a57e26397eee3bc193272d9132",
+        "subrecipe": "packages/libnettle/nettle.subpackage.sh"
+      },
+      "name": "nettle",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "3.10.1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "ca-certificates, zlib",
+      "historical_provenance": {
+        "declared_license": "Apache-2.0",
+        "mapping": "direct",
+        "recipe": "packages/openssl/build.sh",
+        "recipe_sha256": "048b5465a98ee4035977f59d7cf99428aa015264714a3cc291d006247b8e13bc",
+        "sha256": "35dcb3044f09c5a83d63d0ce06c109fe3735d742e71170941cf75ee1dfd3b36f",
+        "source_expression": "https://github.com/openssl/openssl/releases/download/openssl-${TERMUX_PKG_VERSION:2}/openssl-${TERMUX_PKG_VERSION:2}.tar.gz",
+        "source_hash_expression": "002a2d6b30b58bf4bea46c43bdd96365aaf8daa6c428782aa4feee06da197df3",
+        "subrecipe": null
+      },
+      "name": "openssl",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1:3.4.1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "openssl (= 1:3.4.1)",
+      "historical_provenance": {
+        "declared_license": "Apache-2.0",
+        "mapping": "subpackage",
+        "recipe": "packages/openssl/build.sh",
+        "recipe_sha256": "048b5465a98ee4035977f59d7cf99428aa015264714a3cc291d006247b8e13bc",
+        "sha256": "958fa6a41d2ba7291e3d1623a82579b75b715413ecb9470fa598e7ab40d7db0e",
+        "source_expression": "https://github.com/openssl/openssl/releases/download/openssl-${TERMUX_PKG_VERSION:2}/openssl-${TERMUX_PKG_VERSION:2}.tar.gz",
+        "source_hash_expression": "002a2d6b30b58bf4bea46c43bdd96365aaf8daa6c428782aa4feee06da197df3",
+        "subrecipe": "packages/openssl/openssl-tool.subpackage.sh"
+      },
+      "name": "openssl-tool",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1:3.4.1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "GPL-2.0",
+        "mapping": "direct",
+        "recipe": "packages/patch/build.sh",
+        "recipe_sha256": "f8f5b69e4d1d8d9db77ceda6a4c967e88211861021f367e8f2d8da64c7777c91",
+        "sha256": "46b308b30a40f704fcddfa51c9a731d2b468174a787552cdc3f84f53a07cd1e5",
+        "source_expression": "https://mirrors.kernel.org/gnu/patch/patch-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "ac610bda97abe0d9f6b7c963255a11dcb196c25e337c61f94e4778d632f1d8fd",
+        "subrecipe": null
+      },
+      "name": "patch",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.7.6-4"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "BSD 3-Clause",
+        "mapping": "direct",
+        "recipe": "packages/pcre2/build.sh",
+        "recipe_sha256": "0a04f2b4d8fbab3ea42690e52a0a3f24beadde48ba669a9d13a5ad83e22cd99f",
+        "sha256": "6593a6596328868c35261d117a516be6ef8737dc22c333eed00067deaf735d6d",
+        "source_expression": "https://github.com/PhilipHazel/pcre2/releases/download/pcre2-${TERMUX_PKG_VERSION}/pcre2-${TERMUX_PKG_VERSION}.tar.bz2",
+        "source_hash_expression": "21547f3516120c75597e5b30a992e27a592a31950b5140e7b8bfde3f192033c4",
+        "subrecipe": null
+      },
+      "name": "pcre2",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "10.45"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "pcre2 (= 10.45)",
+      "historical_provenance": {
+        "declared_license": "BSD 3-Clause",
+        "mapping": "subpackage",
+        "recipe": "packages/pcre2/build.sh",
+        "recipe_sha256": "0a04f2b4d8fbab3ea42690e52a0a3f24beadde48ba669a9d13a5ad83e22cd99f",
+        "sha256": "f7e443a9893924e3d1e3a060b27da2cebea286935f4c5c8a17404c1267ff569e",
+        "source_expression": "https://github.com/PhilipHazel/pcre2/releases/download/pcre2-${TERMUX_PKG_VERSION}/pcre2-${TERMUX_PKG_VERSION}.tar.bz2",
+        "source_hash_expression": "21547f3516120c75597e5b30a992e27a592a31950b5140e7b8bfde3f192033c4",
+        "subrecipe": "packages/pcre2/pcre2grep.subpackage.sh"
+      },
+      "name": "pcre2grep",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "10.45"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libandroid-utimes",
+      "historical_provenance": {
+        "declared_license": "Artistic-License-2.0",
+        "mapping": "direct",
+        "recipe": "packages/perl/build.sh",
+        "recipe_sha256": "d033ba1f0768569372049c3043a156bf34adec088c67b8ff3adf54a1b322abf6",
+        "sha256": "8fdfaee67d73d2814dbce90a6a850131477b3c133e065f10be2b9b72f5f915a6",
+        "source_expression": "(http://www.cpan.org/src/5.0/perl-${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "(a0a31534451eb7b83c7d6594a497543a54d488bc90ca00f5e34762577f40655e",
+        "subrecipe": null
+      },
+      "name": "perl",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "5.38.2-3"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libandroid-support, libassuan, libgpg-error, libiconv, ncurses",
+      "historical_provenance": {
+        "declared_license": "GPL-2.0",
+        "mapping": "direct",
+        "recipe": "packages/pinentry/build.sh",
+        "recipe_sha256": "edf4e7f2958fe44f66aaff59f9a8a9e941cd88545734609726808b296dc6c31a",
+        "sha256": "516a5790a6ad5cea6675e064c9a2be498f7a14905e596a015287d794d8809fc6",
+        "source_expression": "https://www.gnupg.org/ftp/gcrypt/pinentry/pinentry-${TERMUX_PKG_VERSION}.tar.bz2",
+        "source_hash_expression": "bc72ee27c7239007ab1896c3c2fae53b076e2c9bd2483dc2769a16902bce8c04",
+        "subrecipe": null
+      },
+      "name": "pinentry",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.3.1-1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "ncurses",
+      "historical_provenance": {
+        "declared_license": "LGPL-2.0",
+        "mapping": "direct",
+        "recipe": "packages/procps/build.sh",
+        "recipe_sha256": "b9325107ee1d5a42de7164adee3fe4f9f936f178f2e3b00a936eeb4b4e907149",
+        "sha256": "49d4a432d632c32c1d33a3548cbe7210bed0c18a1c5c1a677cc76c6d34ac99e2",
+        "source_expression": "https://sourceforge.net/projects/procps-ng/files/Production/procps-ng-$TERMUX_PKG_VERSION.tar.xz",
+        "source_hash_expression": "4518b3e7aafd34ec07d0063d250fd474999b20b200218c3ae56f5d2113f141b4",
+        "subrecipe": null
+      },
+      "name": "procps",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "3.3.17-5"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "ncurses",
+      "historical_provenance": {
+        "declared_license": "GPL-2.0",
+        "mapping": "direct",
+        "recipe": "packages/psmisc/build.sh",
+        "recipe_sha256": "6287c0052909d193e13b9738035c0ed12966162ac75683953f3af108cc8cc442",
+        "sha256": "2cd7d8db59f9c95ca671633584719f1c691c09281d977dedb23f8c7ef6a61e2d",
+        "source_expression": "https://fossies.org/linux/misc/psmisc-$TERMUX_PKG_VERSION.tar.xz",
+        "source_hash_expression": "58c55d9c1402474065adae669511c191de374b0871eec781239ab400b907c327",
+        "subrecipe": null
+      },
+      "name": "psmisc",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "23.7"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "gdbm, libandroid-posix-semaphore, libandroid-support, libbz2, libcrypt, libexpat, libffi, liblzma, libsqlite, ncurses, ncurses-ui-libs, openssl, readline, zlib",
+      "historical_provenance": {
+        "declared_license": "custom",
+        "mapping": "direct",
+        "recipe": "packages/python/build.sh",
+        "recipe_sha256": "3abaa99d18cfba7028a7cba0586ec4ead38f6e2a57df5a58a81e76ca6c93f100",
+        "sha256": "9cfeb3a3ea80eeba624d0eaad36b8df8a2d3cc92c50544b1e55ec763a17cb3c5",
+        "source_expression": "https://www.python.org/ftp/python/${TERMUX_PKG_VERSION}/Python-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "7220835d9f90b37c006e9842a8dff4580aaca4318674f947302b8d28f3f81112",
+        "subrecipe": null
+      },
+      "name": "python",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "3.12.9"
+    },
+    {
+      "architecture": "all",
+      "depends": "python (= 3.12.9)",
+      "historical_provenance": {
+        "declared_license": "custom",
+        "mapping": "subpackage",
+        "recipe": "packages/python/build.sh",
+        "recipe_sha256": "3abaa99d18cfba7028a7cba0586ec4ead38f6e2a57df5a58a81e76ca6c93f100",
+        "sha256": "0b78c1f30037da7263ce5750b6368d5dad40373a19a89f3b15734e098167a3a7",
+        "source_expression": "https://www.python.org/ftp/python/${TERMUX_PKG_VERSION}/Python-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "7220835d9f90b37c006e9842a8dff4580aaca4318674f947302b8d28f3f81112",
+        "subrecipe": "packages/python/python-ensurepip-wheels.subpackage.sh"
+      },
+      "name": "python-ensurepip-wheels",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "3.12.9"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "tcl, tk, python (= 3.12.9)",
+      "historical_provenance": {
+        "declared_license": "custom",
+        "mapping": "subpackage",
+        "recipe": "packages/python/build.sh",
+        "recipe_sha256": "3abaa99d18cfba7028a7cba0586ec4ead38f6e2a57df5a58a81e76ca6c93f100",
+        "sha256": "16ccf4f5115dcabc6195bc4e3ff3ebc186f805f12d1490eaea666467d5df44ec",
+        "source_expression": "https://www.python.org/ftp/python/${TERMUX_PKG_VERSION}/Python-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "7220835d9f90b37c006e9842a8dff4580aaca4318674f947302b8d28f3f81112",
+        "subrecipe": "packages/python/python-tkinter.subpackage.sh"
+      },
+      "name": "python-tkinter",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "3.12.9"
+    },
+    {
+      "architecture": "all",
+      "depends": "xcb-proto (= 1.17.0-1)",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "subpackage",
+        "recipe": "packages/xcb-proto/build.sh",
+        "recipe_sha256": "307e1058f051cf73d9aea058cfeb02f561678683e7c8577c6e202fac71821151",
+        "sha256": "27a48af645e8569619a26fc636d944be32875374c315f89ed1337f2456df6db5",
+        "source_expression": "https://xorg.freedesktop.org/archive/individual/proto/xcb-proto-$TERMUX_PKG_VERSION.tar.xz",
+        "source_hash_expression": "2c1bacd2110f4799f74de6ebb714b94cf6f80fb112316b1219480fd22562148c",
+        "subrecipe": "packages/xcb-proto/python-xcbgen.subpackage.sh"
+      },
+      "name": "python-xcbgen",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.17.0-1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "python, libunbound (= 1.22.0)",
+      "historical_provenance": {
+        "declared_license": "BSD 3-Clause",
+        "mapping": "subpackage",
+        "recipe": "packages/libunbound/build.sh",
+        "recipe_sha256": "a7c4b74469393dc20efecc5d3a3bfe0f69739a918b2cfd816e4a557fdf424a6c",
+        "sha256": "454be693fd3ca4317970b1cd5e08d55924fdf7557b88a7f6e509561f63aac271",
+        "source_expression": "https://nlnetlabs.nl/downloads/unbound/unbound-${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "c5dd1bdef5d5685b2cedb749158dd152c52d44f65529a34ac15cd88d4b1b3d43",
+        "subrecipe": "packages/libunbound/pyunbound.subpackage.sh"
+      },
+      "name": "pyunbound",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.22.0"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libc++, zstd (= 1.5.7)",
+      "historical_provenance": {
+        "declared_license": "GPL-2.0",
+        "mapping": "subpackage",
+        "recipe": "packages/zstd/build.sh",
+        "recipe_sha256": "2eeef8ffe76fa70b566a935eb38e971ac46f07fd49aaf05adf2ffe7b0faec3e8",
+        "sha256": "dacede0b335ee3e797a70cd7578580715c0c54d8ee6d1c9ee82b7006decd88b7",
+        "source_expression": "https://github.com/facebook/zstd/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "37d7284556b20954e56e1ca85b80226768902e2edabd3b649e9e72c0c9012ee3",
+        "subrecipe": "packages/zstd/pzstd.subpackage.sh"
+      },
+      "name": "pzstd",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.5.7"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libandroid-support, ncurses",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/readline/build.sh",
+        "recipe_sha256": "1d7be4b95ee16a0bb7145978d3d0fc84fef15edb019d8fb19d4eaade4ad12e07",
+        "sha256": "0181204db0688712587011f6ab0d1ed85f7623afdb897284b56272e65db11785",
+        "source_expression": "https://mirrors.kernel.org/gnu/readline/readline-${_MAIN_VERSION}.tar.gz",
+        "source_hash_expression": "3feb7171f16a84ee82ca18a36d7b9be109a52c04f492a053331d7d1095007c35",
+        "subrecipe": null
+      },
+      "name": "readline",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "8.2.13"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "Public Domain",
+        "mapping": "direct",
+        "recipe": "packages/resolv-conf/build.sh",
+        "recipe_sha256": "29d51b364bc436629089e347a40cd8517817a4a6d9b01e0c838574fdb274c69d",
+        "sha256": "9f8aaac04aea80239d5999b36f857aa7571f042a9612a9a582289fe895781492",
+        "source_expression": null,
+        "source_hash_expression": null,
+        "subrecipe": null
+      },
+      "name": "resolv-conf",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.3"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libgcrypt, libksba, libgpg-error, libassuan, libnpth, libusb, gnupg (= 2.4.5-3)",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0",
+        "mapping": "subpackage",
+        "recipe": "packages/gnupg/build.sh",
+        "recipe_sha256": "1c23629349bad28422d8c50082286cf5c13ae1d542586c6d3c88b3d50c8347be",
+        "sha256": "fa9bed8f90b6e46a33344859423882a3b8031ccb13c5b55abb682822eb82fcdd",
+        "source_expression": "https://www.gnupg.org/ftp/gcrypt/gnupg/gnupg-${TERMUX_PKG_VERSION}.tar.bz2",
+        "source_hash_expression": "f68f7d75d06cb1635c336d34d844af97436c3f64ea14bcb7c869782f96f44277",
+        "subrecipe": "packages/gnupg/scdaemon.subpackage.sh"
+      },
+      "name": "scdaemon",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.4.5-3"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/sed/build.sh",
+        "recipe_sha256": "b633f135e5d9ff812f7d10ca53bba23d8a87c5a64f6cee7af43625d785e1e1f9",
+        "sha256": "70f9d37712c86420174a0dd5c8ae879cf3138d0dbc1d2f539c1022c5140a7641",
+        "source_expression": "https://mirrors.kernel.org/gnu/sed/sed-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "6e226b732e1cd739464ad6862bd1a1aba42d7982922da7a53519631d24975181",
+        "subrecipe": null
+      },
+      "name": "sed",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "4.9-1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "readline, zlib",
+      "historical_provenance": {
+        "declared_license": "Public Domain",
+        "mapping": "subpackage",
+        "recipe": "packages/libsqlite/build.sh",
+        "recipe_sha256": "38ef1d030d53ee0f9c6d8d9e5e6d7f36f265fb1079bd5c03bc043e54bf6630b8",
+        "sha256": "aca2861d3f19077ad86948525ea65c137fd745d57a576f0e07262dce4282c9d2",
+        "source_expression": "https://www.sqlite.org/${_SQLITE_YEAR}/sqlite-autoconf-$(sed 's/\\./''/; s/\\./0/' <<< \"$TERMUX_PKG_VERSION\")00.tar.gz",
+        "source_hash_expression": "106642d8ccb36c5f7323b64e4152e9b719f7c0215acf5bfeac3d5e7f97b59254",
+        "subrecipe": "packages/libsqlite/sqlite.subpackage.sh"
+      },
+      "name": "sqlite",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "3.49.1-1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libc++, pcre2, zlib",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/swig/build.sh",
+        "recipe_sha256": "46e0c49153d6bf35159da9966d5629487f7c60159e33f1755ed51188e7a1f065",
+        "sha256": "caeef5869375bfbbe0729d13f7b2ea67ce1691bcd7091a3fcc27f27fd3fd5206",
+        "source_expression": "https://downloads.sourceforge.net/swig/swig-$TERMUX_PKG_VERSION.tar.gz",
+        "source_hash_expression": "f7203ef796f61af986c70c05816236cbd0d31b7aa9631e5ab53020ab7804aa9e",
+        "subrecipe": null
+      },
+      "name": "swig",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "4.3.0"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libandroid-glob, libiconv",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/tar/build.sh",
+        "recipe_sha256": "61fa43e047786acb89d8f5fb8615e9b60f7f0adaa047fd3e4c677ebd2dc28c59",
+        "sha256": "d40f74984d9591b8e0edaf81598497142d5b4bd5a06322eac394d2814e7f83f2",
+        "source_expression": "https://mirrors.kernel.org/gnu/tar/tar-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "4d62ff37342ec7aed748535323930c7cf94acf71c3591882b26a7ea50f3edc16",
+        "subrecipe": null
+      },
+      "name": "tar",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.35"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "zlib",
+      "historical_provenance": {
+        "declared_license": "custom",
+        "mapping": "direct",
+        "recipe": "packages/tcl/build.sh",
+        "recipe_sha256": "e5d4307fc8987299df2c2fb3e6a20b27b7635eaf7fe1d05520260ca9952042fe",
+        "sha256": "7118f5b00699ee321e8c21d94481d3db16193aa1004450561eca69ffb6c01686",
+        "source_expression": "https://downloads.sourceforge.net/project/tcl/Tcl/${TERMUX_PKG_VERSION}/tcl${TERMUX_PKG_VERSION}-src.tar.gz",
+        "source_hash_expression": "5880225babf7954c58d4fb0f5cf6279104ce1cd6aa9b71e9a6322540e1c4de66",
+        "subrecipe": null
+      },
+      "name": "tcl",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "8.6.14"
+    },
+    {
+      "architecture": "all",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "Apache-2.0",
+        "mapping": "direct",
+        "recipe": "packages/termux-am/build.sh",
+        "recipe_sha256": "f489428cc0ca2683c0b22fd1e3fc042b8d15bc8e1f1375d5e3a6cbfa12a679ec",
+        "sha256": "e9eadef1ed133709049198c6ed4eabb837010bdd63dc7f04403fbecf41ec379b",
+        "source_expression": "https://github.com/termux/TermuxAm/archive/v$TERMUX_PKG_VERSION.tar.gz",
+        "source_hash_expression": "7d4cfa2bfff93d5fc89fc89e537d2c072e08918276b140b7ed48ea45ebfbe8f3",
+        "subrecipe": null
+      },
+      "name": "termux-am",
+      "policy": "replace_legacy_or_reimplement",
+      "status": "install ok installed",
+      "version": "0.8.0-1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libc++",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/termux-am-socket/build.sh",
+        "recipe_sha256": "715751c226c5bd780f63bc83ba2fbe77a0ecf00961a18ae8232fe4062b8f36f8",
+        "sha256": "222ef2e9c2c80f390b5b4e9fc7ddac7affcbabc5d5f0c03e48027dc2973fa02e",
+        "source_expression": "https://github.com/termux/termux-am-socket/archive/refs/tags/${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "5175023c7fd675492451a72d06b75c772f257685b69fe117227bae5a5e6f5494",
+        "subrecipe": null
+      },
+      "name": "termux-am-socket",
+      "policy": "replace_legacy_or_reimplement",
+      "status": "install ok installed",
+      "version": "1.5.0"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "direct",
+        "recipe": "packages/termux-core/build.sh",
+        "recipe_sha256": "2aeccdeae28db169919784166ccd78b0d93e4d991abc78ff0023d1fbd3a1faed",
+        "sha256": "d45644554187fd5cb941e8bfdb48749e09b38214d7cb8a5450b7e3b2a58ae610",
+        "source_expression": "https://github.com/termux/termux-core-package/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "0e08b792465b089fadbe6ca503443877b1da305b45b44e4da49a8445a632055a",
+        "subrecipe": null
+      },
+      "name": "termux-core",
+      "policy": "replace_legacy_or_reimplement",
+      "status": "install ok installed",
+      "version": "0.3.0"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "Apache-2.0",
+        "mapping": "direct",
+        "recipe": "packages/termux-exec/build.sh",
+        "recipe_sha256": "a4f4cc640c4c4539872d74074620ab93ab1d77f2a7de92055f3209fee45897ff",
+        "sha256": "6b6dede98dfb4405fe1674bc08c3e779e2d30c9fcc2fbf20cb00cca6a865fdff",
+        "source_expression": "https://github.com/termux/termux-exec-package/archive/refs/tags/v${TERMUX_PKG_VERSION:2}.tar.gz",
+        "source_hash_expression": "c8292e2a5df0f231172f646471390bbec4db17b6b9e5f16c5c60729c099c94bd",
+        "subrecipe": null
+      },
+      "name": "termux-exec",
+      "policy": "replace_legacy_or_reimplement",
+      "status": "install ok installed",
+      "version": "1:2.3.0"
+    },
+    {
+      "architecture": "all",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "Apache-2.0",
+        "mapping": "direct",
+        "recipe": "packages/termux-keyring/build.sh",
+        "recipe_sha256": "829b9e30f9907edb1b8b2323e9cb744027dd5cfdafb8af252c34889468c1d33d",
+        "sha256": "0399c63f6131216e4176208a31b84e1bab81a36e0147e38ab04abd18eb9ead28",
+        "source_expression": null,
+        "source_hash_expression": null,
+        "subrecipe": null
+      },
+      "name": "termux-keyring",
+      "policy": "replace_legacy_or_reimplement",
+      "status": "install ok installed",
+      "version": "3.12-1"
+    },
+    {
+      "architecture": "all",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/termux-licenses/build.sh",
+        "recipe_sha256": "f7b0a9b2ceeec3febf009968edb26bfe706cd832189ce60419c5dcb45bdf9359",
+        "sha256": "0ee017bfa28016cf320381b81084ca4ad0f7f82361a3edbebcd9b296803f0d40",
+        "source_expression": null,
+        "source_hash_expression": null,
+        "subrecipe": null
+      },
+      "name": "termux-licenses",
+      "policy": "replace_legacy_or_reimplement",
+      "status": "install ok installed",
+      "version": "2.1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "bzip2, coreutils, curl, dash, diffutils, findutils, gawk, grep, gzip, less, procps, psmisc, sed, tar, termux-am (>= 0.8.0), termux-am-socket (>= 1.5.0), termux-core, termux-exec, util-linux, xz-utils, dialog",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0",
+        "mapping": "direct",
+        "recipe": "packages/termux-tools/build.sh",
+        "recipe_sha256": "c6b31fcf13b981c45c07ece6795166c32518daf0673192c8ffb7147368bf0614",
+        "sha256": "d48d95e33f86ed6b4c3cf7227f7a76399b6712ac8bc23399db7ca93ebf57b415",
+        "source_expression": "https://github.com/termux/termux-tools/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "1ae29b1b875d95cc626dae323b45a2ace759969862d96094b2fa6d13bffe20d2",
+        "subrecipe": null
+      },
+      "name": "termux-tools",
+      "policy": "replace_legacy_or_reimplement",
+      "status": "install ok installed",
+      "version": "1.45.0"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "fontconfig, libx11, libxft, libxss, tcl",
+      "historical_provenance": {
+        "declared_license": "custom",
+        "mapping": "direct",
+        "recipe": "packages/tk/build.sh",
+        "recipe_sha256": "ce44e40024901c6e21006d2bb6d6ee661b642de2a33e85d3095de834b830ede1",
+        "sha256": "39f50f07e7ef4476aec739895834151bd470fb292a465fc93bfd0f5b52a2e164",
+        "source_expression": "https://downloads.sourceforge.net/sourceforge/tcl/tk${TERMUX_PKG_VERSION}-src.tar.gz",
+        "source_hash_expression": "8ffdb720f47a6ca6107eac2dd877e30b0ef7fac14f3a84ebbd0b3612cee41a94",
+        "subrecipe": null
+      },
+      "name": "tk",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "8.6.14"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libevent, liblzma, openssl, resolv-conf, zlib",
+      "historical_provenance": {
+        "declared_license": "BSD 3-Clause",
+        "mapping": "direct",
+        "recipe": "packages/tor/build.sh",
+        "recipe_sha256": "dac326f956190b588dda4a49eb4030c7e591fcffdaffc60651ce510bb0a19430",
+        "sha256": "b0809ba790c4dbe3d4e76d3882e3c8c130b706279b6574d6c8df745007fd7e93",
+        "source_expression": "https://www.torproject.org/dist/tor-$TERMUX_PKG_VERSION.tar.gz",
+        "source_hash_expression": "6540dd377a120fb8e7d27530aa3b7ff72a0fa5b4f670fe1d64c987c1cfd390cb",
+        "subrecipe": null
+      },
+      "name": "tor",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "0.4.8.16"
+    },
+    {
+      "architecture": "all",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "direct",
+        "recipe": "packages/ttf-dejavu/build.sh",
+        "recipe_sha256": "a4e3b0769023e2a90532abff41a563d7adf8c4e99e4e76fd0f89d7989cbdb355",
+        "sha256": "8259fb4f541cfadc1142b957503fc38db0bd5f7aae3bb1d855f0fbdad478f4ad",
+        "source_expression": "https://downloads.sourceforge.net/project/dejavu/dejavu/${TERMUX_PKG_VERSION}/dejavu-fonts-ttf-${TERMUX_PKG_VERSION}.tar.bz2",
+        "source_hash_expression": "fa9ca4d13871dd122f61258a80d01751d603b4d3ee14095d65453b4e846e17d7",
+        "subrecipe": null
+      },
+      "name": "ttf-dejavu",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.37-8"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libexpat, libunbound (= 1.22.0)",
+      "historical_provenance": {
+        "declared_license": "BSD 3-Clause",
+        "mapping": "subpackage",
+        "recipe": "packages/libunbound/build.sh",
+        "recipe_sha256": "a7c4b74469393dc20efecc5d3a3bfe0f69739a918b2cfd816e4a557fdf424a6c",
+        "sha256": "34203c50cc7a9c014f383f489c2366dee65f85cc18ef471a4a54ae4cfe003324",
+        "source_expression": "https://nlnetlabs.nl/downloads/unbound/unbound-${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "c5dd1bdef5d5685b2cedb749158dd152c52d44f65529a34ac15cd88d4b1b3d43",
+        "subrecipe": "packages/libunbound/unbound.subpackage.sh"
+      },
+      "name": "unbound",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.22.0"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libbz2",
+      "historical_provenance": {
+        "declared_license": "BSD",
+        "mapping": "direct",
+        "recipe": "packages/unzip/build.sh",
+        "recipe_sha256": "10ff558e56e35dbcc4c766b0b8702f4b94db8c734baea5d2a3026b9af533c489",
+        "sha256": "e6c38174be5f4cea9ea01ba4dc9c167be09daa6b4a4d0a5880642c3e77385177",
+        "source_expression": "https://downloads.sourceforge.net/infozip/unzip60.tar.gz",
+        "source_hash_expression": "036d96991646d0449ed0aa952e4fbe21b476ce994abc276e49d30e686708bd37",
+        "subrecipe": null
+      },
+      "name": "unzip",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "6.0-9"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libcap-ng, libsmartcols, ncurses, zlib, libandroid-glob",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0-or-later, GPL-2.0-or-later, LGPL-2.1-or-later, BSD 3-Clause, BSD, ISC",
+        "mapping": "direct",
+        "recipe": "packages/util-linux/build.sh",
+        "recipe_sha256": "4ffed0c6763584974a375a6ec9b2a71f151fd33abb3272cb15c73c3837bcc3ff",
+        "sha256": "800373c6834fafbc2945e869d31c0d873c51bfed47c404c28001543153874860",
+        "source_expression": "https://www.kernel.org/pub/linux/utils/util-linux/v${TERMUX_PKG_VERSION:0:4}/util-linux-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "d78b37a66f5922d70edf3bdfb01a6b33d34ed3c3cafd6628203b2a2b67c8e8b3",
+        "subrecipe": null
+      },
+      "name": "util-linux",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.40.2-3"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libsmartcols, libuuid",
+      "historical_provenance": {
+        "declared_license": "GPL-3.0-or-later, GPL-2.0-or-later, LGPL-2.1-or-later, BSD 3-Clause, BSD, ISC",
+        "mapping": "subpackage",
+        "recipe": "packages/util-linux/build.sh",
+        "recipe_sha256": "4ffed0c6763584974a375a6ec9b2a71f151fd33abb3272cb15c73c3837bcc3ff",
+        "sha256": "47cb7c229cfd5ae17535164cbe4ee04751e548878bd194cd57f8dea7bf7de26c",
+        "source_expression": "https://www.kernel.org/pub/linux/utils/util-linux/v${TERMUX_PKG_VERSION:0:4}/util-linux-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "d78b37a66f5922d70edf3bdfb01a6b33d34ed3c3cafd6628203b2a2b67c8e8b3",
+        "subrecipe": "packages/util-linux/uuid-utils.subpackage.sh"
+      },
+      "name": "uuid-utils",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2.40.2-3"
+    },
+    {
+      "architecture": "all",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "direct",
+        "recipe": "packages/xcb-proto/build.sh",
+        "recipe_sha256": "307e1058f051cf73d9aea058cfeb02f561678683e7c8577c6e202fac71821151",
+        "sha256": "e813b16d94f4a22b0769a9949efa1ce86d9a44c74bbd287d9784b625c65dbddd",
+        "source_expression": "https://xorg.freedesktop.org/archive/individual/proto/xcb-proto-$TERMUX_PKG_VERSION.tar.xz",
+        "source_hash_expression": "2c1bacd2110f4799f74de6ebb714b94cf6f80fb112316b1219480fd22562148c",
+        "subrecipe": null
+      },
+      "name": "xcb-proto",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.17.0-1"
+    },
+    {
+      "architecture": "all",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "HPND, MIT",
+        "mapping": "direct",
+        "recipe": "packages/xorg-util-macros/build.sh",
+        "recipe_sha256": "90834b817c7086e2d7657564ba027d045493ff129e161f80eb99695d81aad57e",
+        "sha256": "49d90d72c398e39b74219f1a83f02e368b07fab9739907245528d67866e1c163",
+        "source_expression": "https://xorg.freedesktop.org/releases/individual/util/util-macros-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "9ac269eba24f672d7d7b3574e4be5f333d13f04a7712303b1821b2a51ac82e8e",
+        "subrecipe": null
+      },
+      "name": "xorg-util-macros",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.20.2"
+    },
+    {
+      "architecture": "all",
+      "depends": "xorg-util-macros",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "direct",
+        "recipe": "packages/xorgproto/build.sh",
+        "recipe_sha256": "353be9838b4dcea59d3e2690393078a281ff3eda33717d8bb44724f3620c6220",
+        "sha256": "cbfde31fd8d88841f0ca6c449a67e3ac9334a3e5bf4506fb7277849d9003504d",
+        "source_expression": "https://xorg.freedesktop.org/archive/individual/proto/xorgproto-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "372225fd40815b8423547f5d890c5debc72e88b91088fbfb13158c20495ccb59",
+        "subrecipe": null
+      },
+      "name": "xorgproto",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "2024.1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "libxslt (= 1.1.43)",
+      "historical_provenance": {
+        "declared_license": "MIT",
+        "mapping": "subpackage",
+        "recipe": "packages/libxslt/build.sh",
+        "recipe_sha256": "afbe91aa03398a3ac74e8e91487e9fd14ac1da28988939f24db639dad0f83910",
+        "sha256": "e555139497f9ef1908a78530eb94021985ddbcb17a60a68363313a86f71805f4",
+        "source_expression": "https://gitlab.gnome.org/GNOME/libxslt/-/archive/v${TERMUX_PKG_VERSION}/libxslt-v${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "47747c86ce5acd2b5cdc276e37a755c8fe93bcfcd0302f76303d93b7cca66867",
+        "subrecipe": "packages/libxslt/xsltproc.subpackage.sh"
+      },
+      "name": "xsltproc",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.1.43"
+    },
+    {
+      "architecture": "all",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "MIT, HPND",
+        "mapping": "direct",
+        "recipe": "packages/xtrans/build.sh",
+        "recipe_sha256": "119394f651006b501c6b30d09e05a4524c1a701c76fcef2175c5588e56cb8af3",
+        "sha256": "5e337b1ad991604ddc85180548a213716cd5a1a673ed802c467f23390b786dfb",
+        "source_expression": "https://xorg.freedesktop.org/releases/individual/lib/xtrans-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "faafea166bf2451a173d9d593352940ec6404145c5d1da5c213423ce4d359e92",
+        "subrecipe": null
+      },
+      "name": "xtrans",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.6.0"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "BSD, GPL-2.0",
+        "mapping": "direct",
+        "recipe": "packages/xxhash/build.sh",
+        "recipe_sha256": "4175c31258e9338a9950243c29daacd29cbe519fb74497e1babcae368845380d",
+        "sha256": "1db70c840511c79f27bf7e156134fe8a83263246c2c3d7e0ad2f7db88351699a",
+        "source_expression": "https://github.com/Cyan4973/xxHash/archive/v${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "aae608dfe8213dfd05d909a57718ef82f30722c392344583d3f39050c7f29a80",
+        "subrecipe": null
+      },
+      "name": "xxhash",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "0.8.3"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "liblzma (= 5.8.0)",
+      "historical_provenance": {
+        "declared_license": "LGPL-2.1, GPL-2.0, GPL-3.0",
+        "mapping": "subpackage",
+        "recipe": "packages/liblzma/build.sh",
+        "recipe_sha256": "786dcbda04e66fd9419e40442efd45ac40d06797594677aac0c65a48ea5f0578",
+        "sha256": "a2ac05d0441c870daf921d51e2fbdaf1a3806bcc3eaf5dcf1af93dbc94a6b379",
+        "source_expression": "https://github.com/tukaani-project/xz/releases/download/v$TERMUX_PKG_VERSION/xz-$TERMUX_PKG_VERSION.tar.xz",
+        "source_hash_expression": "05ecad9e71919f4fca9f19fbbc979ea28e230188ed123dc6f06b98031ea14542",
+        "subrecipe": "packages/liblzma/xz-utils.subpackage.sh"
+      },
+      "name": "xz-utils",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "5.8.0"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "",
+      "historical_provenance": {
+        "declared_license": "ZLIB",
+        "mapping": "direct",
+        "recipe": "packages/zlib/build.sh",
+        "recipe_sha256": "19bac6d9766c65cf58a78e06308aa72a87e234642aa3efb4689ab96b7c68768e",
+        "sha256": "c66c793749a3cf7360a4042586dd45919c1ae121c247d53a178a6444162543dc",
+        "source_expression": "https://github.com/madler/zlib/releases/download/v${TERMUX_PKG_VERSION}/zlib-${TERMUX_PKG_VERSION}.tar.xz",
+        "source_hash_expression": "38ef96b8dfe510d42707d9c781877914792541133e1870841463bfa73f883e32",
+        "subrecipe": null
+      },
+      "name": "zlib",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.3.1"
+    },
+    {
+      "architecture": "aarch64",
+      "depends": "liblzma, zlib",
+      "historical_provenance": {
+        "declared_license": "GPL-2.0",
+        "mapping": "direct",
+        "recipe": "packages/zstd/build.sh",
+        "recipe_sha256": "2eeef8ffe76fa70b566a935eb38e971ac46f07fd49aaf05adf2ffe7b0faec3e8",
+        "sha256": "32e1707af0438f0579cc4c92ab97d8a01872495c7205e69c7ed656849be798bc",
+        "source_expression": "https://github.com/facebook/zstd/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+        "source_hash_expression": "37d7284556b20954e56e1ca85b80226768902e2edabd3b649e9e72c0c9012ee3",
+        "subrecipe": null
+      },
+      "name": "zstd",
+      "policy": "candidate_upstream_rebuild",
+      "status": "install ok installed",
+      "version": "1.5.7"
+    }
+  ],
+  "visual": [
+    {
+      "last_change_commit": "ebd4542eb4f6582e516530f072866f9ab73b99d0",
+      "origin_sha256": null,
+      "path": "app/src/main/assets/fonts/DejaVuSansMono.ttf",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "c805f9436dbc268644c1d9584f01a601a653e028e08fd74b9b949f6cf8304d88"
+    },
+    {
+      "last_change_commit": "ebd4542eb4f6582e516530f072866f9ab73b99d0",
+      "origin_sha256": null,
+      "path": "app/src/main/assets/fonts/LICENSE-DejaVu.txt",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "63d3ba759d12804c5b31a9d5940d855c1820d1f5999e6b0872eb1c7ff045fbc9"
+    },
+    {
+      "last_change_commit": "bc96f71a2d6b41ff59b19bfbf3839c9da5a49e2d",
+      "origin_sha256": "b941c6e50208da81a97440ee958622c2f397dab448bde1b6e8152ff27e02efe8",
+      "path": "app/src/main/res/drawable/banner.png",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "b941c6e50208da81a97440ee958622c2f397dab448bde1b6e8152ff27e02efe8"
+    },
+    {
+      "last_change_commit": "d3efb4aaa6b500ab85b51c84dd9b79c2f3138848",
+      "origin_sha256": "4c4e2b4fcdcbfc22523c00edb25aa7bbf0fa2975e0e9a8a42a2d7bca7f8d351b",
+      "path": "app/src/main/res/drawable/current_session.xml",
+      "relation_to_origin": "changed",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "8695a5f0123b6adb40e53d1af6e9cab16a7e50502b21a6cbea0c1bdd45aebef1"
+    },
+    {
+      "last_change_commit": "d3efb4aaa6b500ab85b51c84dd9b79c2f3138848",
+      "origin_sha256": "0c453f029d7c49d0d1eb5c9301a16d373a61a0ad559a06766d60aa023881c9bc",
+      "path": "app/src/main/res/drawable/current_session_black.xml",
+      "relation_to_origin": "changed",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "8695a5f0123b6adb40e53d1af6e9cab16a7e50502b21a6cbea0c1bdd45aebef1"
+    },
+    {
+      "last_change_commit": "d3efb4aaa6b500ab85b51c84dd9b79c2f3138848",
+      "origin_sha256": null,
+      "path": "app/src/main/res/drawable/elite_accent_line.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "aa4c51e766496a4de6a3902ffd8f000f5f9bffe1b552971343a8251f03463c4c"
+    },
+    {
+      "last_change_commit": "524fcc3d8b40eb6eed842426692d990d6d6b0029",
+      "origin_sha256": null,
+      "path": "app/src/main/res/drawable/elite_info_android.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "b2ee63dd34a7000079b7e5222fd4e74497696ac91c9b0b867c2943b5642ba721"
+    },
+    {
+      "last_change_commit": "524fcc3d8b40eb6eed842426692d990d6d6b0029",
+      "origin_sha256": null,
+      "path": "app/src/main/res/drawable/elite_info_folder.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "4e2d065c5c8643eb83685da9262491628ee617bc09803803814ac1a1634ea315"
+    },
+    {
+      "last_change_commit": "524fcc3d8b40eb6eed842426692d990d6d6b0029",
+      "origin_sha256": null,
+      "path": "app/src/main/res/drawable/elite_info_shell.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "8580db2f512965e8b9c6f3dab7155c490e4dde3b0127fdf4a35e18dbed3594ec"
+    },
+    {
+      "last_change_commit": "524fcc3d8b40eb6eed842426692d990d6d6b0029",
+      "origin_sha256": null,
+      "path": "app/src/main/res/drawable/elite_info_status.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "2c76423f3141ae7e06cc47b391e2b3efff2a530dd664cec6824aed3fee1b7a23"
+    },
+    {
+      "last_change_commit": "13383ddf9ae63f6a5b260b976f4b5a1b057ab3d9",
+      "origin_sha256": null,
+      "path": "app/src/main/res/drawable/elite_package_row.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "cec9a2d1ddf93bb530dd40bccee667db13a091176a7e01aa28fb0051b27158ad"
+    },
+    {
+      "last_change_commit": "d3efb4aaa6b500ab85b51c84dd9b79c2f3138848",
+      "origin_sha256": null,
+      "path": "app/src/main/res/drawable/elite_session_dot.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "d56e1a996decdb41694b2eb92c2e0099a268d43b1ac072350781b853730e753b"
+    },
+    {
+      "last_change_commit": "524fcc3d8b40eb6eed842426692d990d6d6b0029",
+      "origin_sha256": null,
+      "path": "app/src/main/res/drawable/elite_terminal_wallpaper.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "d484f4ac56cba266cb610ff8a3147da8bf50fdd6116dec819ccc1ec52f609722"
+    },
+    {
+      "last_change_commit": "524fcc3d8b40eb6eed842426692d990d6d6b0029",
+      "origin_sha256": null,
+      "path": "app/src/main/res/drawable/elite_welcome_frame.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "68edac38428cbbe09feaad3d9f6386cba3b8d02403ec5bbf6890da9b64811d74"
+    },
+    {
+      "last_change_commit": "ebd4542eb4f6582e516530f072866f9ab73b99d0",
+      "origin_sha256": null,
+      "path": "app/src/main/res/drawable/ic_elite_add.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "faf85750c0e462d9acd4fb642e66ec1be964818edaa84fcb05a1ae9bfaaaa7eb"
+    },
+    {
+      "last_change_commit": "ebd4542eb4f6582e516530f072866f9ab73b99d0",
+      "origin_sha256": null,
+      "path": "app/src/main/res/drawable/ic_elite_close.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "3c6bd6ecf9a1c44fbcfcd5e1b05d46855307d7fa49e5700952c90e9d0ba1e57c"
+    },
+    {
+      "last_change_commit": "d3efb4aaa6b500ab85b51c84dd9b79c2f3138848",
+      "origin_sha256": null,
+      "path": "app/src/main/res/drawable/ic_elite_exit.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "80eee55fa86002ce68cb68c4a55e106e49d43aad812853e637322ff97c9d6fd7"
+    },
+    {
+      "last_change_commit": "d3efb4aaa6b500ab85b51c84dd9b79c2f3138848",
+      "origin_sha256": null,
+      "path": "app/src/main/res/drawable/ic_elite_folder.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "4a6ad0f37e901869cc07f16d2e3f76f6ea13ea3711673fb77019c41468841c0c"
+    },
+    {
+      "last_change_commit": "d3efb4aaa6b500ab85b51c84dd9b79c2f3138848",
+      "origin_sha256": null,
+      "path": "app/src/main/res/drawable/ic_elite_help.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "bd0377fcc9310f3628e8c4e353cc900793c1569997e39a5edf7f4eeee5255a26"
+    },
+    {
+      "last_change_commit": "d3efb4aaa6b500ab85b51c84dd9b79c2f3138848",
+      "origin_sha256": null,
+      "path": "app/src/main/res/drawable/ic_elite_info.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "18e9c5ee20dc6b9217ef38b2a6182e6858ca3af860dc24ee81659b4fa4614b9d"
+    },
+    {
+      "last_change_commit": "ce11705f1594cf197905b0425ac79e9bab80e5cb",
+      "origin_sha256": null,
+      "path": "app/src/main/res/drawable/ic_elite_keyboard.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "eac007aef3024af3cfa6cf317248bf960d707f204dc17f56e1487caed980e0e8"
+    },
+    {
+      "last_change_commit": "ce11705f1594cf197905b0425ac79e9bab80e5cb",
+      "origin_sha256": null,
+      "path": "app/src/main/res/drawable/ic_elite_menu.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "c9992da39059a3c044b913000e5f71abb16fde462cb959e970a79c8701e37eb0"
+    },
+    {
+      "last_change_commit": "ce11705f1594cf197905b0425ac79e9bab80e5cb",
+      "origin_sha256": null,
+      "path": "app/src/main/res/drawable/ic_elite_more.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "f4e656de9db8e282476f15361f62fc912ed1841445300aa94ff6f157c33d52d1"
+    },
+    {
+      "last_change_commit": "13383ddf9ae63f6a5b260b976f4b5a1b057ab3d9",
+      "origin_sha256": null,
+      "path": "app/src/main/res/drawable/ic_elite_packages.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "6d407d03db88c7d08d80179cfe161bf8c5501da2fff935be519ab125448db4a4"
+    },
+    {
+      "last_change_commit": "ebd4542eb4f6582e516530f072866f9ab73b99d0",
+      "origin_sha256": null,
+      "path": "app/src/main/res/drawable/ic_elite_rename.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "b8637c09762f3a8496835d37db4922866d6b8b9a5aaf3e821afccbc81266a09e"
+    },
+    {
+      "last_change_commit": "d3efb4aaa6b500ab85b51c84dd9b79c2f3138848",
+      "origin_sha256": null,
+      "path": "app/src/main/res/drawable/ic_elite_shield.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "159cf52fec76c1cc331f64c8991fd07d76309a69ee097e509b3492f5c61f75c4"
+    },
+    {
+      "last_change_commit": "8c7b1a60d2425fd42c712d6157254b9dc184436c",
+      "origin_sha256": "d91430f18caae1932db07f03422b542296918a69d66aeb4addadce929222f4e7",
+      "path": "app/src/main/res/drawable/ic_foreground.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "d91430f18caae1932db07f03422b542296918a69d66aeb4addadce929222f4e7"
+    },
+    {
+      "last_change_commit": "df92896eef85500fd2ddf60afe3f2595cf54c272",
+      "origin_sha256": "96bb086c781dd8241937afccb1b65dea3d988aee4df6ced8d89de6470a12c533",
+      "path": "app/src/main/res/drawable/ic_new_session.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "96bb086c781dd8241937afccb1b65dea3d988aee4df6ced8d89de6470a12c533"
+    },
+    {
+      "last_change_commit": "51370799c765d1774abac61a6f2eedf09156d211",
+      "origin_sha256": "af91de5085dea351a08085f36cdb8458b3613367d1d375cdc1eaa5275bfcaea3",
+      "path": "app/src/main/res/drawable/ic_service_notification.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "af91de5085dea351a08085f36cdb8458b3613367d1d375cdc1eaa5275bfcaea3"
+    },
+    {
+      "last_change_commit": "2b3f6817235a44fd119e209623ef4b08439f03d2",
+      "origin_sha256": "8bfd606fa6dc388c0491d1c7accdf1a9abe9a04e93c981a6c1865cffbbbfd964",
+      "path": "app/src/main/res/drawable/ic_settings.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "8bfd606fa6dc388c0491d1c7accdf1a9abe9a04e93c981a6c1865cffbbbfd964"
+    },
+    {
+      "last_change_commit": "4eced52c5fa76ec39a123e0f41f1eec9de608252",
+      "origin_sha256": "0690fdb20110ece5970797c309ed5afc5997b8bbedabf363a240f5204e181db2",
+      "path": "app/src/main/res/drawable/session_background_black_selected.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "0690fdb20110ece5970797c309ed5afc5997b8bbedabf363a240f5204e181db2"
+    },
+    {
+      "last_change_commit": "4eced52c5fa76ec39a123e0f41f1eec9de608252",
+      "origin_sha256": "0f62146b4f3348632ff8d37f3cda8b0efcd5d0a0281f8ff3a4f9ab56b18bd85a",
+      "path": "app/src/main/res/drawable/session_background_selected.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "0f62146b4f3348632ff8d37f3cda8b0efcd5d0a0281f8ff3a4f9ab56b18bd85a"
+    },
+    {
+      "last_change_commit": "5ba3f7cf6d8b2c29eb4f4d51a6a8961db502500d",
+      "origin_sha256": "c6233d55287de025342255d57984c8e38a6b0279a51ee1b6478c07ecc8be8f48",
+      "path": "app/src/main/res/drawable/session_ripple.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "c6233d55287de025342255d57984c8e38a6b0279a51ee1b6478c07ecc8be8f48"
+    },
+    {
+      "last_change_commit": "5ba3f7cf6d8b2c29eb4f4d51a6a8961db502500d",
+      "origin_sha256": "34a74576de174b1c8cec8c4d8dc6047d7df3b6d580a3b742dd1d4592e5964331",
+      "path": "app/src/main/res/drawable/session_ripple_black.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "34a74576de174b1c8cec8c4d8dc6047d7df3b6d580a3b742dd1d4592e5964331"
+    },
+    {
+      "last_change_commit": "a18ee58f7a4f56cab6ba4a8cacaa70c4c76379b3",
+      "origin_sha256": "c76f979abf8b32d28abda425aa027ef2ab8b8adde421a5bc4fb3846832a4eeb2",
+      "path": "app/src/main/res/drawable/terminal_scroll_shape.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "c76f979abf8b32d28abda425aa027ef2ab8b8adde421a5bc4fb3846832a4eeb2"
+    },
+    {
+      "last_change_commit": "6631599fb627a849e64e76693cb3b0eb775b1a87",
+      "origin_sha256": "62d91bd9f2a0608b053128141b88068c270d3f9cbeef9f0d68556b20e33ef8ea",
+      "path": "app/src/main/res/layout/activity_settings.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "62d91bd9f2a0608b053128141b88068c270d3f9cbeef9f0d68556b20e33ef8ea"
+    },
+    {
+      "last_change_commit": "524fcc3d8b40eb6eed842426692d990d6d6b0029",
+      "origin_sha256": "5561d7be35c85bece390e0c3be73872270b171cf624ec903dff4498752689ab9",
+      "path": "app/src/main/res/layout/activity_termux.xml",
+      "relation_to_origin": "changed",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "61560da7e0b99f88b0f3a88f3e2b7abe4305770d3f01dfac4b7ad42965570f54"
+    },
+    {
+      "last_change_commit": "ebd4542eb4f6582e516530f072866f9ab73b99d0",
+      "origin_sha256": "3b8891266c6a96d3092ed8e780226db890478fd775fbbc29df6cb0b4309bf001",
+      "path": "app/src/main/res/layout/item_terminal_sessions_list.xml",
+      "relation_to_origin": "changed",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "58c52012b33d803759df253288a51d80cf71ae5ca493394f846e95e4fa99f92c"
+    },
+    {
+      "last_change_commit": "d42514d8c958eadb5eb6c59c47b3bf62ea2ab472",
+      "origin_sha256": "a19ddcbfbd2bd6900028e891d3cdafe8953d9ab2b8353819dbcf871d02080dc9",
+      "path": "app/src/main/res/layout/preference_markdown_text.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "a19ddcbfbd2bd6900028e891d3cdafe8953d9ab2b8353819dbcf871d02080dc9"
+    },
+    {
+      "last_change_commit": "13383ddf9ae63f6a5b260b976f4b5a1b057ab3d9",
+      "origin_sha256": null,
+      "path": "app/src/main/res/layout/view_elite_drawer_actions.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "e5273db8d02a2a97760b7f78fe830ba3875ef0a3f7320aefcf294d303dccd1ec"
+    },
+    {
+      "last_change_commit": "ebd4542eb4f6582e516530f072866f9ab73b99d0",
+      "origin_sha256": null,
+      "path": "app/src/main/res/layout/view_elite_drawer_heading.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "289bc1b8dff83f7003d2709b5d706cf0a4373c2a18d927291ec3b5d7fa6d330e"
+    },
+    {
+      "last_change_commit": "05976229bc2d872d190f68baf092a87160f28329",
+      "origin_sha256": null,
+      "path": "app/src/main/res/layout/view_elite_header.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "f89718fdd20726b28edd1382aaf7539ca041571fc8de23dd7e478e6c45d04de1"
+    },
+    {
+      "last_change_commit": "524fcc3d8b40eb6eed842426692d990d6d6b0029",
+      "origin_sha256": null,
+      "path": "app/src/main/res/layout/view_elite_welcome.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "623b430221c8406502248bf9ad74ce46ae86e000fad9532c86df77bbc582743f"
+    },
+    {
+      "last_change_commit": "5252fbbe114be661fa73735b44f9599ffb6a503c",
+      "origin_sha256": "3c3971a6459a57b37d280800434ecfbe6b6fd8347e4623b3604437f4f66187b1",
+      "path": "app/src/main/res/layout/view_terminal_toolbar_extra_keys.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "3c3971a6459a57b37d280800434ecfbe6b6fd8347e4623b3604437f4f66187b1"
+    },
+    {
+      "last_change_commit": "4eced52c5fa76ec39a123e0f41f1eec9de608252",
+      "origin_sha256": "53905e1d8791c20c80b62e3a1f38f3c09eaa1eafb91e9cc46722fd9dbb4460b7",
+      "path": "app/src/main/res/layout/view_terminal_toolbar_text_input.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "53905e1d8791c20c80b62e3a1f38f3c09eaa1eafb91e9cc46722fd9dbb4460b7"
+    },
+    {
+      "last_change_commit": "43ee640ce110259736a4c4d446962c6c1bf785db",
+      "origin_sha256": null,
+      "path": "app/src/main/res/mipmap-nodpi/ic_launcher.png",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "2c40c848fd6c857c8f4b7b898e20d221c9bb45007eef0163bfb9d36ee6b8051b"
+    },
+    {
+      "last_change_commit": "d3efb4aaa6b500ab85b51c84dd9b79c2f3138848",
+      "origin_sha256": "9a4e9ff195b5dc1c3abf11ef0642c77de0f1e55dc552932116943eebbf0879b4",
+      "path": "app/src/main/res/values-night/themes.xml",
+      "relation_to_origin": "changed",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "6e2aa0b2afac628314325a749a1c2daecfc7e0729d14bf35e569cac85da8991a"
+    },
+    {
+      "last_change_commit": "67b4639244bd9aba62c6e98af009dabb226b8a91",
+      "origin_sha256": null,
+      "path": "app/src/main/res/values-pt-rBR/elite_folder_picker.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "874329063716ed0e0cb7386cb6706fd57a2a0a06c2f157b4dd07129bebb6ff35"
+    },
+    {
+      "last_change_commit": "ebd4542eb4f6582e516530f072866f9ab73b99d0",
+      "origin_sha256": null,
+      "path": "app/src/main/res/values-pt-rBR/elite_navigation.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "68c9e0fc6fdf8cb5bd5637b093342829ed4c809c58331da6c70ff70d8ae50357"
+    },
+    {
+      "last_change_commit": "7fe8b5d24fc81c302fc0f271de646039080fb327",
+      "origin_sha256": null,
+      "path": "app/src/main/res/values-pt-rBR/elite_packages.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "9c4b6f6a723a21ddb4a923c675e161027d6211ac08f32be8cb6751437f718cea"
+    },
+    {
+      "last_change_commit": "524fcc3d8b40eb6eed842426692d990d6d6b0029",
+      "origin_sha256": null,
+      "path": "app/src/main/res/values-pt-rBR/elite_welcome.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "ac245ceecadb241c6b88a1f918cbf78d8363a853e6727a1ce899150743a76365"
+    },
+    {
+      "last_change_commit": "d3efb4aaa6b500ab85b51c84dd9b79c2f3138848",
+      "origin_sha256": null,
+      "path": "app/src/main/res/values-pt-rBR/terminal_elite_localization.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "5242387f19c79d1fdd7f54aa5d814d79eb2add0fbe276f263235a388e06e679d"
+    },
+    {
+      "last_change_commit": "ebd8c2f0bc99d5fb43761d3389059f64766b6eda",
+      "origin_sha256": null,
+      "path": "app/src/main/res/values-pt-rBR/terminal_elite_storage.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "cf0b68b267d3cb71a93ab45ca2033dcb28e70f7cbec29431bd9616e8e5d3c4b0"
+    },
+    {
+      "last_change_commit": "6631599fb627a849e64e76693cb3b0eb775b1a87",
+      "origin_sha256": "8b357b518d92a17ab97cb578a68da49f905470f542dcd457c9f9229d838a13d9",
+      "path": "app/src/main/res/values/attrs.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "8b357b518d92a17ab97cb578a68da49f905470f542dcd457c9f9229d838a13d9"
+    },
+    {
+      "last_change_commit": "682ce083149be145512b11fe4037aa74ccbe0251",
+      "origin_sha256": "bfbb57a7801bd4275be84b2dc91bcfa4d5d71a7db4f40edd8dbd7681c8665495",
+      "path": "app/src/main/res/values/colors.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "bfbb57a7801bd4275be84b2dc91bcfa4d5d71a7db4f40edd8dbd7681c8665495"
+    },
+    {
+      "last_change_commit": "67b4639244bd9aba62c6e98af009dabb226b8a91",
+      "origin_sha256": null,
+      "path": "app/src/main/res/values/elite_folder_picker.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "e017d22ed022b5ba480d080340c4407725bb78a77e763fa325185d65384904bd"
+    },
+    {
+      "last_change_commit": "ebd4542eb4f6582e516530f072866f9ab73b99d0",
+      "origin_sha256": null,
+      "path": "app/src/main/res/values/elite_navigation.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "7e406a77d8c778c90d8c86f5fae448fe05de02c52fb44f1ef3f2106981881d68"
+    },
+    {
+      "last_change_commit": "7fe8b5d24fc81c302fc0f271de646039080fb327",
+      "origin_sha256": null,
+      "path": "app/src/main/res/values/elite_packages.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "13fc2726c03182e9fd626731a19e9ac4ea6f6d0d93a511bf008067ad55481fa2"
+    },
+    {
+      "last_change_commit": "524fcc3d8b40eb6eed842426692d990d6d6b0029",
+      "origin_sha256": null,
+      "path": "app/src/main/res/values/elite_welcome.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "b28fd1f2c9a5a46408c34bde032eba1a9f1ea1d526e75affb4d3b5c385a16669"
+    },
+    {
+      "last_change_commit": "ebd8c2f0bc99d5fb43761d3389059f64766b6eda",
+      "origin_sha256": "79b894c64fccddad2dc3d4e87a9d8a3c2db801ce4580158c363e176bceff061a",
+      "path": "app/src/main/res/values/strings.xml",
+      "relation_to_origin": "changed",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "3d120eab8c82cda51173b0fcf43e1e452f2001961ef38fae4072db8cb249dc30"
+    },
+    {
+      "last_change_commit": "6631599fb627a849e64e76693cb3b0eb775b1a87",
+      "origin_sha256": "81d6e27f3a059cad6bc1a6946db2c04b9c028bd434ce6c6d8368b009b150a05f",
+      "path": "app/src/main/res/values/styles.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "81d6e27f3a059cad6bc1a6946db2c04b9c028bd434ce6c6d8368b009b150a05f"
+    },
+    {
+      "last_change_commit": "43ee640ce110259736a4c4d446962c6c1bf785db",
+      "origin_sha256": null,
+      "path": "app/src/main/res/values/terminal_elite_icon.xml",
+      "relation_to_origin": "absent_at_original_path",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "a13f01f397d0a60343d742067e20813e0672ac14f8c8c1e4a489e26ec349ace0"
+    },
+    {
+      "last_change_commit": "d3efb4aaa6b500ab85b51c84dd9b79c2f3138848",
+      "origin_sha256": "b0f783fee336c2abc38c74473d469688f8b9689559ec8bb3e3b635a328491457",
+      "path": "app/src/main/res/values/themes.xml",
+      "relation_to_origin": "changed",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "6dad5549eb4b1b6bc3a3d694b42ef68bedf460625479cb20c112626e064f13a0"
+    },
+    {
+      "last_change_commit": "4953b1269c7e1f11d433f4bb15128474f05a7b20",
+      "origin_sha256": "e1559b10655b38eb1dd775ea1c780f84c7d6e0f6ab8a856e7ce33f3ff7eb13bb",
+      "path": "app/src/main/res/xml/root_preferences.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "e1559b10655b38eb1dd775ea1c780f84c7d6e0f6ab8a856e7ce33f3ff7eb13bb"
+    },
+    {
+      "last_change_commit": "7b7022a160d5a6359aba2f2c1bbf0d39a613c0b7",
+      "origin_sha256": "fd8f191b5f01d788fea01c4b7a76743d3339630caa8881508c623ece9f74cebf",
+      "path": "app/src/main/res/xml/shortcuts.xml",
+      "relation_to_origin": "changed",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "4d4a83b2b4b812fc85da09e2580ec7d2661f8fb9e30820a6dad24ed6491f9c6d"
+    },
+    {
+      "last_change_commit": "582e56938a2cb8f1231031c4bbe735c219844909",
+      "origin_sha256": "289c4ad5d86032e730a12fd74826f48214c30279368553f1d82a3e407a14471b",
+      "path": "app/src/main/res/xml/termux_api_debugging_preferences.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "289c4ad5d86032e730a12fd74826f48214c30279368553f1d82a3e407a14471b"
+    },
+    {
+      "last_change_commit": "582e56938a2cb8f1231031c4bbe735c219844909",
+      "origin_sha256": "33b0601b102283fec29fa0c6e4bbd32bc871f5a34e246f10fbc1fc6d7cc769bb",
+      "path": "app/src/main/res/xml/termux_api_preferences.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "33b0601b102283fec29fa0c6e4bbd32bc871f5a34e246f10fbc1fc6d7cc769bb"
+    },
+    {
+      "last_change_commit": "d42514d8c958eadb5eb6c59c47b3bf62ea2ab472",
+      "origin_sha256": "696215d3eaa6db32e0c7609e7728ed105ba14ee7887dcf16f0ac1109df290867",
+      "path": "app/src/main/res/xml/termux_debugging_preferences.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "696215d3eaa6db32e0c7609e7728ed105ba14ee7887dcf16f0ac1109df290867"
+    },
+    {
+      "last_change_commit": "d55c1001c890c5e480a655f5856c370db7efee61",
+      "origin_sha256": "c783bcb44de7ca5f8a20108c709466123a07744bd0ccdf380e003385854c30df",
+      "path": "app/src/main/res/xml/termux_float_debugging_preferences.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "c783bcb44de7ca5f8a20108c709466123a07744bd0ccdf380e003385854c30df"
+    },
+    {
+      "last_change_commit": "d55c1001c890c5e480a655f5856c370db7efee61",
+      "origin_sha256": "e98cd43692a38a0a4184758caa0f776551e042ea632f83e27d6410c5c7f6c286",
+      "path": "app/src/main/res/xml/termux_float_preferences.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "e98cd43692a38a0a4184758caa0f776551e042ea632f83e27d6410c5c7f6c286"
+    },
+    {
+      "last_change_commit": "e0ad9ff57391963c28f702e45cc156d243a43acb",
+      "origin_sha256": "6e3e409c08aa65d5f23153ff626b25f97c713d929c944dcbb229e112d7d1b525",
+      "path": "app/src/main/res/xml/termux_preferences.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "6e3e409c08aa65d5f23153ff626b25f97c713d929c944dcbb229e112d7d1b525"
+    },
+    {
+      "last_change_commit": "339b2a24a2a05416cd3b313d94551cc7ba5d59fa",
+      "origin_sha256": "289c4ad5d86032e730a12fd74826f48214c30279368553f1d82a3e407a14471b",
+      "path": "app/src/main/res/xml/termux_tasker_debugging_preferences.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "289c4ad5d86032e730a12fd74826f48214c30279368553f1d82a3e407a14471b"
+    },
+    {
+      "last_change_commit": "339b2a24a2a05416cd3b313d94551cc7ba5d59fa",
+      "origin_sha256": "165045b8f36c81d362ed230ae77df21d7b5a9bb48fd9a9e40532ce1ffff7a1d9",
+      "path": "app/src/main/res/xml/termux_tasker_preferences.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "165045b8f36c81d362ed230ae77df21d7b5a9bb48fd9a9e40532ce1ffff7a1d9"
+    },
+    {
+      "last_change_commit": "d42514d8c958eadb5eb6c59c47b3bf62ea2ab472",
+      "origin_sha256": "1d4d3366407467ca73cbcdf54c96a405893f6e6ef4f81a997283c888129aa85f",
+      "path": "app/src/main/res/xml/termux_terminal_io_preferences.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "1d4d3366407467ca73cbcdf54c96a405893f6e6ef4f81a997283c888129aa85f"
+    },
+    {
+      "last_change_commit": "e0ad9ff57391963c28f702e45cc156d243a43acb",
+      "origin_sha256": "a8da09c8918c5141fc43e7d2d0c0c977ed04b509c0ab033843d51f7c061a9639",
+      "path": "app/src/main/res/xml/termux_terminal_view_preferences.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "a8da09c8918c5141fc43e7d2d0c0c977ed04b509c0ab033843d51f7c061a9639"
+    },
+    {
+      "last_change_commit": "4953b1269c7e1f11d433f4bb15128474f05a7b20",
+      "origin_sha256": "289c4ad5d86032e730a12fd74826f48214c30279368553f1d82a3e407a14471b",
+      "path": "app/src/main/res/xml/termux_widget_debugging_preferences.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "289c4ad5d86032e730a12fd74826f48214c30279368553f1d82a3e407a14471b"
+    },
+    {
+      "last_change_commit": "4953b1269c7e1f11d433f4bb15128474f05a7b20",
+      "origin_sha256": "f1852517aabf7c39848ecd0aa6c189a42d42e66b58d143f3a970352b3158646b",
+      "path": "app/src/main/res/xml/termux_widget_preferences.xml",
+      "relation_to_origin": "identical",
+      "reuse_status": "license_and_authorship_review_required",
+      "sha256": "f1852517aabf7c39848ecd0aa6c189a42d42e66b58d143f3a970352b3158646b"
+    }
+  ],
+  "visual_origin_baseline": "1dbf46c659c1db2ccc8c809898ae4fad46d9c7ba"
+}

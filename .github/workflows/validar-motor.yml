@@ -1,0 +1,26 @@
+name: Validar motor Terminal Elite
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: elite-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  motor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compilar e testar
+        run: |
+          set -euo pipefail
+          cmake -S . -B "$RUNNER_TEMP/elite-host" -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang
+          cmake --build "$RUNNER_TEMP/elite-host" -j2
+          ctest --test-dir "$RUNNER_TEMP/elite-host" --output-on-failure

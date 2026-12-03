@@ -1,0 +1,64 @@
+{
+  "repository": "https://security.debian.org/debian-security",
+  "suite": "trixie-security",
+  "verified_at": "2026-12-02",
+  "InRelease_sha256": "69141458896058171f06aeca3f7466382057f57cbf257b0346d362bedeea55b0",
+  "binary_index_sha256": "54677cfd07668f4ab30fa1fd09a3e67b3c9b6d0e8038f71718a526f4121e190d",
+  "source_index_sha256": "320a49dd30a4efff45ec37718e28976ee80332a00f57d7a61f2ecab199966dd3",
+  "keyring_sha256": "506b815cbb32d9b6066b4a2aa524071e071761e7e7f68c3ac74f3061ba852017",
+  "valid_until": "2026-12-09T23:13:44Z",
+  "source_packages": {
+    "libzstd": {
+      "version": "1.5.7+dfsg-1+deb13u1",
+      "files": [
+        {
+          "name": "libzstd_1.5.7+dfsg-1+deb13u1.dsc",
+          "sha256": "32f2d49685864a4f03f639ac59cfd19674b650e1f2b007705b01342cb0fd5cc3",
+          "size": 2403,
+          "url": "https://security.debian.org/debian-security/pool/updates/main/libz/libzstd/libzstd_1.5.7+dfsg-1+deb13u1.dsc"
+        },
+        {
+          "name": "libzstd_1.5.7+dfsg.orig.tar.xz",
+          "sha256": "0c092ef267edce57ba7f3f2645c861f72eaf5e76273c6c3632869423464b90a5",
+          "size": 1834780,
+          "url": "https://security.debian.org/debian-security/pool/updates/main/libz/libzstd/libzstd_1.5.7+dfsg.orig.tar.xz"
+        },
+        {
+          "name": "libzstd_1.5.7+dfsg-1+deb13u1.debian.tar.xz",
+          "sha256": "adc44c628b74a7a4eff4fbed4681e8fdc8ffe8e4bc31aa9ea6a41a07a2281d23",
+          "size": 24276,
+          "url": "https://security.debian.org/debian-security/pool/updates/main/libz/libzstd/libzstd_1.5.7+dfsg-1+deb13u1.debian.tar.xz"
+        }
+      ]
+    },
+    "shadow": {
+      "version": "1:4.17.4-2+deb13u1",
+      "files": [
+        {
+          "name": "shadow_4.17.4-2+deb13u1.dsc",
+          "sha256": "6d5eea95be34edcbeb34369bee37d4961ec325c486efaf4d5a7463ee66e7626a",
+          "size": 2278,
+          "url": "https://security.debian.org/debian-security/pool/updates/main/s/shadow/shadow_4.17.4-2+deb13u1.dsc"
+        },
+        {
+          "name": "shadow_4.17.4.orig.tar.xz",
+          "sha256": "554801054694ff7d8a7abdf0d6ece34e2f16e111673cc01b8c9ee1278451181e",
+          "size": 2326584,
+          "url": "https://security.debian.org/debian-security/pool/updates/main/s/shadow/shadow_4.17.4.orig.tar.xz"
+        },
+        {
+          "name": "shadow_4.17.4.orig.tar.xz.asc",
+          "sha256": "82437d2b54790b3a6734c526b757e693cd0c734ec6afd69f9a9cf0eb1dad8dc4",
+          "size": 488,
+          "url": "https://security.debian.org/debian-security/pool/updates/main/s/shadow/shadow_4.17.4.orig.tar.xz.asc"
+        },
+        {
+          "name": "shadow_4.17.4-2+deb13u1.debian.tar.xz",
+          "sha256": "765f5e4b0fff4f0aaf9dec140d620330ece7db5e2b0a595b8a7a5066ce738bd1",
+          "size": 171104,
+          "url": "https://security.debian.org/debian-security/pool/updates/main/s/shadow/shadow_4.17.4-2+deb13u1.debian.tar.xz"
+        }
+      ]
+    }
+  }
+}
