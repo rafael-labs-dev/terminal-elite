@@ -352,6 +352,25 @@ public final class DebianUxInstrumentation extends Instrumentation {
             end=SystemClock.elapsedRealtime()+10000;
             while(!Files.exists(resized)&&SystemClock.elapsedRealtime()<end)Thread.sleep(50);
             check(Files.exists(resized),"Terminal stopped accepting input after resize");
+            phase="close last session";
+            runOnMainSync(()->{
+                try{owner.create("Sessão extra de teste",null);}
+                catch(IOException e){throw new AssertionError(e);}
+                a.screen().openDrawer();
+                android.widget.LinearLayout rows=(android.widget.LinearLayout)field(a.screen(),"sessionRows");
+                if(rows.getChildCount()!=2)throw new AssertionError("Expected two session rows");
+                android.widget.LinearLayout row=(android.widget.LinearLayout)rows.getChildAt(1);
+                row.getChildAt(row.getChildCount()-1).performClick();
+                android.app.AlertDialog confirm=(android.app.AlertDialog)field(a.screen(),"sessionDialog");
+                confirm.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+                if(a.isFinishing()||owner.sessions().entries().size()!=1)throw new AssertionError("Closing a non-final session closed the Activity");
+                row=(android.widget.LinearLayout)rows.getChildAt(0);
+                row.getChildAt(row.getChildCount()-1).performClick();
+                confirm=(android.app.AlertDialog)field(a.screen(),"sessionDialog");
+                confirm.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+                if(!a.isFinishing()||!owner.sessions().entries().isEmpty())throw new AssertionError("Final session did not close the Activity");
+            });
+            out.putString("sessionClose","ELITE_DRAWER_LAST_SESSION_CLOSE_OK");
             out.putString("stream","ELITE_UX_ANDROID_OK\n");code=Activity.RESULT_OK;
             }
         }catch(Exception|AssertionError e){out.putString("stream","ELITE_UX_FAILED "+phase+": "+e.getMessage()+"\n");}

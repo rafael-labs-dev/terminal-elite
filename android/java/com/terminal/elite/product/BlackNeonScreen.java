@@ -410,8 +410,21 @@ public final class BlackNeonScreen extends LinearLayout {
             }));
     }
     private void confirmClose(SessionRegistry.Entry e){
-        showSessionDialog(EliteDialogs.builder(getContext()).setTitle("Fechar sessão?").setMessage("Fechar "+e.name()+"? Os comandos em execução nesta sessão serão interrompidos. As outras sessões permanecerão abertas.")
-            .setNegativeButton("Cancelar",null).setPositiveButton("Fechar sessão",(d,w)->{host.sessions().remove(e.id());refresh();renderRows();}));
+        SessionRegistry sessions=host.sessions();
+        boolean last=sessions.entries().size()==1;
+        String message="Fechar "+e.name()+"? Os comandos em execução nesta sessão serão interrompidos. "
+            +(last?"Ao fechar a última sessão, o aplicativo será encerrado.":"As outras sessões permanecerão abertas.");
+        showSessionDialog(EliteDialogs.builder(getContext()).setTitle("Fechar sessão?").setMessage(message)
+            .setNegativeButton("Cancelar",null).setPositiveButton("Fechar sessão",(d,w)->{
+                if(!sessions.remove(e.id()))return;
+                if(sessions.entries().isEmpty()){
+                    closeDrawer();
+                    host.action(Action.EXIT);
+                }else{
+                    refresh();
+                    renderRows();
+                }
+            }));
     }
     private void renderRows(){
         sessionRows.removeAllViews();
