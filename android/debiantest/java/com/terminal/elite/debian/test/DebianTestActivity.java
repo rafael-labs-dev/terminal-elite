@@ -71,8 +71,7 @@ public final class DebianTestActivity extends Activity {
                 downloadProgress.setProgress((int)(100L*state.received/Math.max(1,state.total)));
                 downloadText.setText("Recebidos "+state.received+" de "+state.total+" bytes");
             }
-            if(state.phase==UpdateCoordinator.Phase.VERIFIED&&manager.installRequested()&&hasWindowFocus()
-                &&(dialog==null||!dialog.isShowing()||dialog==updateDialog))advanceInstall(manager);
+            if(state.phase==UpdateCoordinator.Phase.VERIFIED&&manager.installRequested()&&updateUiHasFocus())advanceInstall(manager);
             if(updateCenterOpen||com.terminal.elite.debian.update.ReleaseManifest.PACKAGE.equals(getPackageName()))setupHandler.postDelayed(this,1000);
         }
     };
@@ -605,6 +604,11 @@ public final class DebianTestActivity extends Activity {
         // Replacement of the history dialog is not an explicit close.
         AlertDialog next=builder.create();next.setOnCancelListener(d->updateCenterOpen=false);
         updateDialog=next;show(next);
+    }
+    private boolean updateUiHasFocus(){
+        if(dialog==null||!dialog.isShowing())return hasWindowFocus();
+        android.view.Window window=dialog==updateDialog?dialog.getWindow():null;
+        return window!=null&&window.getDecorView().hasWindowFocus();
     }
     @SuppressWarnings("deprecation")
     private void advanceInstall(UpdateCoordinator manager){
