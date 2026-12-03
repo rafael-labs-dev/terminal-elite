@@ -12,7 +12,9 @@ printf 'WORK=%s\n' "$work"
  cd "$archives"
  sha256sum -c "$spec/sources.sha256"
 )
-export PATH="$ELITE_LAB/toolchains/android-host-wrappers:/usr/bin:/bin"
+toolchain_bin="${ELITE_NATIVE_TOOLCHAIN_BIN:-$ELITE_LAB/toolchains/android-host-wrappers}"
+test -x "$toolchain_bin/aarch64-linux-android29-clang"
+export PATH="$toolchain_bin:/usr/bin:/bin"
 python3 - "$archives" "$work" <<'PY'
 from pathlib import Path
 import sys,tarfile,zipfile
@@ -27,7 +29,7 @@ with zipfile.ZipFile(src/"proot-5.1.107.104.zip") as z:
 PY
 prefix="$work/elite-prefix"
 mkdir -p "$prefix/lib" "$prefix/include/sys" "$work/candidate"
-cc="$ELITE_LAB/toolchains/android-host-wrappers/aarch64-linux-android29-clang"
+cc="$toolchain_bin/aarch64-linux-android29-clang"
 (
  cd "$work/libandroid-shmem-0.7"
  patch --batch -p1 < "$spec/elite-libandroid-shmem.patch"
@@ -48,7 +50,7 @@ cc="$ELITE_LAB/toolchains/android-host-wrappers/aarch64-linux-android29-clang"
  cd "$work/proot-5.1.107.104"
  patch --batch -p1 < "$spec/elite-proot.patch"
  cd src
- make -j2 CC="$cc" STRIP=llvm-strip-21 OBJCOPY=llvm-objcopy-21 OBJDUMP=llvm-objdump-21 PROOT_WITH_LIBANDROID_SHMEM=1 PROOT_UNBUNDLE_LOADER=/nonexistent/terminal-elite-loader CPPFLAGS="-D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I$prefix/include" LDFLAGS="-L$prefix/lib -ltalloc -landroid-shmem -Wl,-z,noexecstack,-z,max-page-size=16384,-z,relro,-z,now"
+ make -j2 CC="$cc" STRIP="${ELITE_NATIVE_STRIP:-llvm-strip-21}" OBJCOPY="${ELITE_NATIVE_OBJCOPY:-llvm-objcopy-21}" OBJDUMP="${ELITE_NATIVE_OBJDUMP:-llvm-objdump-21}" PROOT_WITH_LIBANDROID_SHMEM=1 PROOT_UNBUNDLE_LOADER=/nonexistent/terminal-elite-loader CPPFLAGS="-D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I./ -I$prefix/include" LDFLAGS="-L$prefix/lib -ltalloc -landroid-shmem -Wl,-z,noexecstack,-z,max-page-size=16384,-z,relro,-z,now"
  cp proot "$work/candidate/libprobe_proot.so"
  cp loader/loader "$work/candidate/libprobe_loader.so"
 )
