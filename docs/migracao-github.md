@@ -29,3 +29,7 @@ Preflight privado 46683822940, tentativa 2, em 03/12/2026: certificado permanent
 Validar o código do repositório oficial em runner independente; disponibilizar APKs de auditoria para testes físicos sem chave permanente; completar fontes correspondentes/licenças e recuperar os registros históricos necessários. Confirmar a etapa 14 (instalação real, migração de dados, avisos e release de teste) e depois a etapa 15 (homologação global). Não habilitar a instalação antes da prova.
 
 Não remover laboratório ou dependências até comprovar recuperação integral, assinatura, build, preservação dos dados e inventário. Proteger ferramentas compartilhadas, Termux e Drax-Bot. Medir espaço antes e depois de eventual limpeza.
+
+## Validação do checkout oficial
+
+Código público fcc4f25, CI público aprovado, reconstrução APK audit a partir do checkout público comprovada na execução privada 47034101295. Artefato privado disponível por um dia. [Evidências](evidencias/migracao-github-20261203.md). Os gates de limpeza e assinatura de produção não foram dispensados.

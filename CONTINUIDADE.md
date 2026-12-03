@@ -1,5 +1,9 @@
 # Terminal Elite — continuidade operacional obrigatória
 
+## Checkpoint — fonte pública e build remoto comprovados (03/12/2026)
+
+Fonte publicada no commit fcc4f25, CI público 47033981473 aprovado. APK audit compilado diretamente do checkout público em runner GitHub privado 47034101295, com insumos fixados, CTest 11/11, 78 pacotes Debian e artefato verificado. Preflight permanente aprovado novamente, sem exposição de segredos. [Evidências](docs/evidencias/migracao-github-20261203.md). Migração da fonte/build experimental comprovada; limpeza bloqueada por pendências de preservação integral dos backups, distribuição de insumos/fontes e integração de assinatura oficial. Não apagar o laboratório. Continuar etapa 14 diretamente no GitHub oficial, sem iniciar 15 antes dos gates. Instalação oficial segue bloqueada.
+
 ## Retomada oficial — migração ao GitHub (03/12/2026)
 
 Autorização expressa para migrar ao repositório público oficial e preservar servidor como ponte. Snapshot privado exato 6019a7d (342 arquivos), último checkpoint 63c207c; insumos de recuperação fixados por hash. GitHub Actions privado 47033013334: build APK audit ARM64, CTest 11/11, 78 pacotes Debian e integridade aprovados; sem assinatura de produção. Preflight privado 46683822940, tentativa 2: certificado permanente/alias aprovados. Etapa 14 aberta; instalador permanece bloqueado; etapa 15 somente após homologação da 14. [Migração](docs/migracao-github.md). Nenhuma remoção local antes da validação integral; registros originais privados preservados.
