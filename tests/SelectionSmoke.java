@@ -27,6 +27,26 @@ public final class SelectionSmoke {
         try { s.extend(2,0);throw new AssertionError("out-of-range accepted"); }
         catch(IndexOutOfBoundsException expected) {}
     }
+    private static void token() {
+        final String line="ls '/mnt/dados/relatório-01.txt' tail";
+        TerminalSelection.Cells cells=new TerminalSelection.Cells() {
+            public int rows(){return 1;}
+            public int columns(){return line.length();}
+            public int width(int row,int col){return 1;}
+            public int codepoint(int row,int col){return line.charAt(col);}
+            public int mark(int row,int col,int index){return 0;}
+        };
+        TerminalSelection selected=new TerminalSelection(cells,0,line.indexOf("relatório")+3);
+        selected.selectToken();
+        check(selected.text().equals("/mnt/dados/relatório-01.txt"),"hold selects path without shell quotes");
+        selected.extend(0,0);
+        check(selected.text().equals("ls '/mnt/dados/relatório-01.txt"),"reverse drag retains initial token");
+        selected.extend(0,line.length()-1);
+        check(selected.text().equals("/mnt/dados/relatório-01.txt' tail"),"forward drag starts at original token");
+        selected=new TerminalSelection(cells,0,2);
+        selected.selectToken();
+        check(selected.text().equals(" "),"hold on blank does not capture neighboring text");
+    }
     private static void realPty() throws Exception {
         String[] env={"PATH=/usr/bin:/bin","TERM=xterm"};
         String command="printf 'e\\314\\201\\344\\270\\255\\nX\\nY\\n'";
@@ -154,7 +174,7 @@ public final class SelectionSmoke {
         } finally {c.close();}
     }
     public static void main(String[] args) throws Exception {
-        fixture();realPty();wrappedPty();concealedPty();emojiPty();flagPty();keycapPty();presentationPty();longEmojiPty();
+        fixture();token();realPty();wrappedPty();concealedPty();emojiPty();flagPty();keycapPty();presentationPty();longEmojiPty();
         System.out.println("Selection: complete wide glyphs, combining marks, surrogate pairs, reverse ranges, physical line breaks, bounds and real history passed.");
     }
 }

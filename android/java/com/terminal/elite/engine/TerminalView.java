@@ -54,6 +54,9 @@ public final class TerminalView extends View {
     private float textSp=14f, gestureSp;
     private boolean multiTouch;
     private int movingHandle;
+    private float handleStartX,handleStartY;
+    private static final int HANDLE_RADIUS_DP=8;
+    private static final int HANDLE_TOUCH_RADIUS_DP=30;
     private final android.content.SharedPreferences appearance;
     private boolean restoringSize;
     private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
@@ -327,6 +330,7 @@ public final class TerminalView extends View {
         selectedBack=browsing==null?0:historyBack;
         selection=new TerminalSelection(TerminalSelection.viewport(selectedFrame,selectedHistory,selectedBack),
             cellRow(y,selectedFrame),cellCol(x,selectedFrame));
+        selection.selectToken();
         if(!selectionValid()) { clearSelection(); return false; }
         invalidate();
         return true;
@@ -374,10 +378,10 @@ public final class TerminalView extends View {
         String[] labels={"Copiar","Colar","Selecionar tudo"};
         for(int i=0;i<labels.length;i++){
             final int action=i;Button button=new Button(getContext());button.setAllCaps(false);button.setText(labels[i]);
-            button.setTextColor(0xff58b8ff);button.setTextSize(13);button.setMinWidth(0);button.setMinimumWidth(0);button.setPadding(dp(9),0,dp(9),0);
+            button.setTextColor(0xff58b8ff);button.setTextSize(14);button.setMinWidth(dp(48));button.setMinimumWidth(dp(48));button.setPadding(dp(9),0,dp(9),0);
             GradientDrawable item=new GradientDrawable();item.setColor(0xff101d29);item.setCornerRadius(dp(7));
             button.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x5058b8ff),item,null));
-            bar.addView(button,new LinearLayout.LayoutParams(-2,dp(44)));
+            bar.addView(button,new LinearLayout.LayoutParams(-2,dp(48)));
             button.setOnClickListener(v->{
                 dismissSelectionMenu();
                 if(action==0)copySelection();
@@ -399,13 +403,24 @@ public final class TerminalView extends View {
         selectionMenu=popup;popup.showAtLocation(this,Gravity.TOP|Gravity.LEFT,x,y);
     }
     public boolean selectingText(){return selectionValid();}
+    private float handleX(int cell,boolean end,SessionController.Frame frame){
+        float right=visibleCols(frame)*cellWidth;
+        float radius=Math.min(dp(HANDLE_RADIUS_DP),right/2);
+        float boundary=(cell%frame.columns()+(end?1:0))*cellWidth;
+        return Math.max(radius,Math.min(right-radius,boundary));
+    }
+    private float handleY(int cell,SessionController.Frame frame){
+        float bottom=visibleRows(frame)*cellHeight;
+        float radius=Math.min(dp(HANDLE_RADIUS_DP),bottom/2);
+        return Math.min(bottom-radius,(cell/frame.columns()+1)*cellHeight);
+    }
     private int nearestHandle(float x,float y){
         if(!selectionValid())return 0;
-        int cols=selectedFrame.columns(),first=selection.first(),last=selection.last();
-        float fx=getPaddingLeft()+(first%cols)*cellWidth,fy=getPaddingTop()+(first/cols+1)*cellHeight;
-        float lx=getPaddingLeft()+(last%cols+1)*cellWidth,ly=getPaddingTop()+(last/cols+1)*cellHeight;
-        float start=(x-fx)*(x-fx)+(y-fy)*(y-fy),end=(x-lx)*(x-lx)+(y-ly)*(y-ly);
-        return Math.min(start,end)<=dp(26)*dp(26)?(start<end?1:2):0;
+        int first=selection.first(),last=selection.last();
+        x-=getPaddingLeft();y-=getPaddingTop();
+        double start=Math.hypot(x-handleX(first,false,selectedFrame),y-handleY(first,selectedFrame));
+        double end=Math.hypot(x-handleX(last,true,selectedFrame),y-handleY(last,selectedFrame));
+        return Math.min(start,end)<=dp(HANDLE_TOUCH_RADIUS_DP)?(start<=end?1:2):0;
     }
     @Override public boolean onTouchEvent(MotionEvent event) {
         if(event.getActionMasked()==MotionEvent.ACTION_DOWN)multiTouch=false;
@@ -429,7 +444,12 @@ public final class TerminalView extends View {
                 movingHandle=nearestHandle(touchStartX,touchStartY);
                 dismissSelectionMenu();
                 removeCallbacks(selectOnHold);
-                if(selection==null) postDelayed(selectOnHold,ViewConfiguration.getLongPressTimeout());
+                if(movingHandle==0)postDelayed(selectOnHold,ViewConfiguration.getLongPressTimeout());
+                else{
+                    int cell=movingHandle==1?selection.first():selection.last();
+                    handleStartX=getPaddingLeft()+(cell%selectedFrame.columns()+.5f)*cellWidth;
+                    handleStartY=getPaddingTop()+(cell/selectedFrame.columns()+.5f)*cellHeight;
+                }
                 return true;
             case MotionEvent.ACTION_MOVE:
                 int index=event.findPointerIndex(touchPointer);
@@ -443,9 +463,13 @@ public final class TerminalView extends View {
                     if(getParent()!=null) getParent().requestDisallowInterceptTouchEvent(true);
                 }
                 if(touchDragging && selection!=null) {
-                    if(movingHandle==1){selection.moveStart(cellRow(y-cellHeight*.5f,selectedFrame),cellCol(x,selectedFrame));invalidate();}
-                    else if(movingHandle==2){selection.moveEnd(cellRow(y-cellHeight*.5f,selectedFrame),cellCol(x-cellWidth*.5f,selectedFrame));invalidate();}
-                    else extendSelection(x,y);
+                    if(movingHandle!=0&&selectionValid()){
+                        int row=cellRow(handleStartY+y-touchStartY,selectedFrame);
+                        int column=cellCol(handleStartX+x-touchStartX,selectedFrame);
+                        if(movingHandle==1)selection.moveStart(row,column);
+                        else selection.moveEnd(row,column);
+                        invalidate();
+                    }else extendSelection(x,y);
                 } else if(touchDragging) {
                     touchRemainder+=y-touchLastY;
                     int lines=(int)(touchRemainder/cellHeight);
@@ -598,10 +622,9 @@ public final class TerminalView extends View {
             paint.setColor(0xff32d3ff);
             for(int i=0;i<2;i++){
                 int index=i==0?first:last;float x=(index%count+i)*cellWidth,y=(index/count+1)*cellHeight;
-                float cx=Math.max(dp(6),Math.min(cols*cellWidth-dp(6),x));
-                float cy=Math.min(rows*cellHeight-dp(6),y);
+                float cx=handleX(index,i==1,frame),cy=handleY(index,frame);
                 canvas.drawRect(x-dp(1),Math.max(0,y-cellHeight),x+dp(1),cy,paint);
-                canvas.drawCircle(cx,cy,dp(5),paint);
+                canvas.drawCircle(cx,cy,dp(HANDLE_RADIUS_DP),paint);
             }
         }
         canvas.restoreToCount(save);

@@ -15,6 +15,7 @@ final class TerminalSelection {
     private final Cells cells;
     private int anchor;
     private int end;
+    private int tokenStart=-1,tokenEnd=-1;
     TerminalSelection(Cells cells,int row,int col) {
         this.cells=cells;
         anchor=end=index(row,col);
@@ -25,16 +26,40 @@ final class TerminalSelection {
         if(col>0 && cells.width(row,col)==0) --col;
         return row*cells.columns()+col;
     }
-    void extend(int row,int col) { end=index(row,col); }
+    void selectToken(){
+        int columns=cells.columns();
+        int row=anchor/columns,left=anchor%columns,right=left;
+        if(!tokenCell(row,left))return;
+        while(left>0){
+            int previous=index(row,left-1)%columns;
+            if(!tokenCell(row,previous))break;
+            left=previous;
+        }
+        for(int next=right+cells.width(row,right);next<columns&&tokenCell(row,next);next=right+cells.width(row,right))
+            right=next;
+        tokenStart=anchor=row*columns+left;
+        tokenEnd=end=row*columns+right;
+    }
+    private boolean tokenCell(int row,int column){
+        if(cells.width(row,column)==0||(cells.attributes(row,column)&TerminalPalette.CONCEAL)!=0)return false;
+        int cp=cells.codepoint(row,column);
+        return cp>0&&!Character.isWhitespace(cp)&&!Character.isSpaceChar(cp)&&"\"'()[]{}<>|;&".indexOf(cp)<0;
+    }
+    void extend(int row,int col){
+        int current=index(row,col);
+        if(tokenStart<0){end=current;return;}
+        if(current<tokenStart){anchor=tokenEnd;end=current;}
+        else{anchor=tokenStart;end=Math.max(tokenEnd,current);}
+    }
     int first() { return Math.min(anchor,end); }
     int last() {
         int last=Math.max(anchor,end);
         int col=last%cells.columns();
         return cells.width(last/cells.columns(),col)==2 && col+1<cells.columns()?last+1:last;
     }
-    void selectAll(){anchor=0;end=index(cells.rows()-1,cells.columns()-1);}
-    void moveStart(int row,int col){int fixed=Math.max(anchor,end);anchor=fixed;end=Math.min(index(row,col),fixed);}
-    void moveEnd(int row,int col){int fixed=first();anchor=fixed;end=Math.max(index(row,col),fixed);}
+    void selectAll(){tokenStart=-1;anchor=0;end=index(cells.rows()-1,cells.columns()-1);}
+    void moveStart(int row,int col){tokenStart=-1;int fixed=Math.max(anchor,end);anchor=fixed;end=Math.min(index(row,col),fixed);}
+    void moveEnd(int row,int col){tokenStart=-1;int fixed=first();anchor=fixed;end=Math.max(index(row,col),fixed);}
     boolean contains(int row,int col) {
         int i=row*cells.columns()+col;
         return i>=first() && i<=last();
