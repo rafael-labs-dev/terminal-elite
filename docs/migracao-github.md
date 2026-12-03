@@ -33,3 +33,7 @@ Não remover laboratório ou dependências até comprovar recuperação integral
 ## Validação do checkout oficial
 
 Código público fcc4f25, CI público aprovado, reconstrução APK audit a partir do checkout público comprovada na execução privada 47034101295. Artefato privado disponível por um dia. [Evidências](evidencias/migracao-github-20261203.md). Os gates de limpeza e assinatura de produção não foram dispensados.
+
+## Preservação complementar
+
+Os 13 backups de etapas foram arquivados no GitHub privado e recuperados integralmente para conferência. A referência visual original e o preflight permanente foram confirmados no repositório privado de origem. Permanecem os gates de arquivos históricos integrais, insumos/fontes e assinatura da versão oficial. A compilação audit utiliza rootfs e JNI extraídos de APKs fixados por hash; não confundir essa reconstrução com uma build pública integral a partir das fontes. Nenhuma exclusão autorizada pelos gates atuais.
