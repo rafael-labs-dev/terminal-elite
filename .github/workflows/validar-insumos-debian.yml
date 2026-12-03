@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'scripts/reconstruir-rootfs-debian.py'
+      - 'scripts/build-debian-pty-probe.sh'
       - 'scripts/obter-insumos-debian.py'
       - 'scripts/debian-native/**'
       - 'docs/evidencias/workmanager-dependencias-etapa14.json'
@@ -79,8 +80,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Recuperar somente fontes nativas
-        run: python3 scripts/obter-insumos-debian.py "$RUNNER_TEMP/elite-upstream" --native-only
+      - name: Recuperar insumos para montagem experimental
+        run: python3 scripts/obter-insumos-debian.py "$RUNNER_TEMP/elite-upstream"
       - name: Reconstruir compatibilidade nativa com NDK oficial
         shell: bash
         run: |
@@ -108,3 +109,41 @@ jobs:
             readelf -dW "$lib"
           done
           echo ELITE_NATIVE_SOURCE_BUILD_CANDIDATE_OK
+          printf 'ELITE_DEBIAN_NATIVE_DIR=%s\n' "$candidate" >> "$GITHUB_ENV"
+      - name: Reconstruir rootfs e JNI para montagem
+        shell: bash
+        run: |
+          set -euo pipefail
+          token="$(curl -fsS --retry 2 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/debian:pull' | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')"
+          curl -fsSL --retry 2 --max-time 180 -H "Authorization: Bearer $token" 'https://registry-1.docker.io/v2/library/debian/blobs/sha256:48fb00926fe468d83ca04ee6775f36350d17e0f328dfcb03aadb5de0c52ae3f6' -o "$RUNNER_TEMP/debian-layer.tar.gz"
+          unset token
+          python3 scripts/reconstruir-rootfs-debian.py "$RUNNER_TEMP/debian-layer.tar.gz" "$RUNNER_TEMP/rootfs.tar.gz"
+          ndk="$ANDROID_HOME/ndk/27.2.12479018"
+          cmake -S . -B "$RUNNER_TEMP/elite-jni" -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-21 -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON -DELITE_BUILD_JNI=ON -DBUILD_TESTING=OFF
+          cmake --build "$RUNNER_TEMP/elite-jni" -j2
+          python3 scripts/verificar-exportacoes-jni.py "$RUNNER_TEMP/elite-jni/libelite_jni.so"
+      - name: Montar APK audit sem APKs preexistentes ou segredos
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]]; then
+            manager=$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)
+            test -n "$manager"
+            "$manager" --sdk_root="$ANDROID_HOME" --install 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          export ELITE_DEBIAN_INPUT_MODE=source-audit
+          export ELITE_DEBIAN_ROOTFS_FILE="$RUNNER_TEMP/rootfs.tar.gz"
+          export ELITE_DEBIAN_JNI_FILE="$RUNNER_TEMP/elite-jni/libelite_jni.so"
+          export ELITE_LAB="$RUNNER_TEMP/elite-upstream"
+          export ELITE_TEST_KEY_DIR="$RUNNER_TEMP/elite-disposable-key"
+          export ELITE_TEST_BUILD_PARENT="$RUNNER_TEMP/elite-apk-build"
+          mkdir -m 700 "$ELITE_TEST_KEY_DIR" "$ELITE_TEST_BUILD_PARENT"
+          keytool -genkeypair -keystore "$ELITE_TEST_KEY_DIR/test-only.p12" -storetype PKCS12 -storepass android -keypass android -alias elite-test -dname 'CN=Terminal Elite Disposable Test' -keyalg RSA -keysize 2048 -validity 3650 -noprompt
+          bash scripts/build-debian-pty-probe.sh audit | tee "$RUNNER_TEMP/elite-source-apk.log"
+          grep -q DEBIAN_PTY_APK_OK "$RUNNER_TEMP/elite-source-apk.log"
+          apk=$(sed -n 's/^APK=//p' "$RUNNER_TEMP/elite-source-apk.log")
+          test -f "$apk"
+          sha256sum "$apk"
+          cat "$(dirname "$apk")/security-inventory.json"
+          echo ELITE_PUBLIC_SOURCE_ONLY_APK_AUDIT_OK

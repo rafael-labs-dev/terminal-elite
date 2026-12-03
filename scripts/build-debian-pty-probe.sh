@@ -3,7 +3,9 @@ set -euo pipefail
 umask 077
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # Pinned Debian bootstrap and Elite JNI; native compatibility rebuilt from verified upstream sources.
-: "${ELITE_DEBIAN_PROBE_APK:?}" "${ELITE_TEST_BASE_APK:?}" "${ANDROID_SDK_ROOT:?}" "${ELITE_TEST_KEY_DIR:?}" "${ELITE_LAB:?}"
+: "${ANDROID_SDK_ROOT:?}" "${ELITE_TEST_KEY_DIR:?}" "${ELITE_LAB:?}"
+input_mode="${ELITE_DEBIAN_INPUT_MODE:-pinned-apks}"
+[[ "$input_mode" == pinned-apks || "$input_mode" == source-audit ]]
 ELITE_DEBIAN_NATIVE_DIR="${ELITE_DEBIAN_NATIVE_DIR:-$ELITE_LAB/artifacts/debian-native-arm64-stage11}"
 tools="${ELITE_ANDROID_BUILD_TOOLS:-$ANDROID_SDK_ROOT/build-tools/35.0.0}"
 platform="$ANDROID_SDK_ROOT/platforms/android-35/android.jar"
@@ -11,6 +13,17 @@ out=$(mktemp -d "${ELITE_TEST_BUILD_PARENT:-/tmp}/elite-debian-pty.XXXXXX")
 echo "BUILD_DIR=$out"
 variant="${1:-pty}"
 [[ "$variant" == pty || "$variant" == offline || "$variant" == ui || "$variant" == preview || "$variant" == audit || "$variant" == review ]]
+mkdir -p "$out/assets" "$out/stage/lib/arm64-v8a" "$out/classes" "$out/dex"
+if [[ "$input_mode" == source-audit ]]; then
+    [[ "$variant" == audit ]] || { echo "Source candidates are audit-only" >&2; exit 1; }
+    : "${ELITE_DEBIAN_ROOTFS_FILE:?}" "${ELITE_DEBIAN_JNI_FILE:?}"
+    printf '%s  %s\n' f4174763674745d5aa978ea067da5da0c9d9bf0d9e780f3a5d12d6379f99de0a "$ELITE_DEBIAN_ROOTFS_FILE" 108f71f374e9aca1a8f5f652020a38d07f38f83c609c235f3b216af267d233b0 "$ELITE_DEBIAN_JNI_FILE" | sha256sum -c -
+    python3 scripts/verificar-exportacoes-jni.py "$ELITE_DEBIAN_JNI_FILE"
+    cp "$ELITE_DEBIAN_ROOTFS_FILE" "$out/assets/rootfs.tar.gz"
+    cp "$ELITE_DEBIAN_JNI_FILE" "$out/stage/lib/arm64-v8a/libelite_jni.so"
+    echo ELITE_PUBLIC_ROOTFS_JNI_CANDIDATE_OK
+else
+    : "${ELITE_DEBIAN_PROBE_APK:?}" "${ELITE_TEST_BASE_APK:?}"
 printf '%s  %s\n' 4d43c1d1690988c6bbb86d661fbf023c7be692de2940b1ab1578a7f67780a6dd "$ELITE_DEBIAN_PROBE_APK" 1f1345445ac6a91f42380b706c6d67dc96e6dec0e328653c1c4f1f4e33a2a822 "$ELITE_TEST_BASE_APK" | sha256sum -c -
 "$tools/apksigner" verify "$ELITE_DEBIAN_PROBE_APK"
 "$tools/apksigner" verify "$ELITE_TEST_BASE_APK"
@@ -31,23 +44,35 @@ for name,sha in items.items():
  (out/(name if name.startswith("assets/") else "stage/"+name)).write_bytes(data)
 print("PINNED_DEBIAN_BOOTSTRAP_JNI_OK")
 PY
+fi
 # Source-built compatibility components validated in the stage 11 audit.
-python3 - "$ELITE_DEBIAN_NATIVE_DIR" "$out/stage/lib/arm64-v8a" <<'NATIVE'
+python3 - "$ELITE_DEBIAN_NATIVE_DIR" "$out/stage/lib/arm64-v8a" "$input_mode" <<'NATIVE'
 from pathlib import Path
 import hashlib,sys
-source,target=map(Path,sys.argv[1:])
+source,target=map(Path,sys.argv[1:3]); mode=sys.argv[3]
 expected={
 "libprobe_proot.so":"3c1b35b1963e1774e28fed41eae8ba91ebf22e639723498e8c4f2c2e3ffd4d19",
 "libprobe_loader.so":"4765fd0139fa54a1fd959fc0e4c7745a78b415bef3bd61f618d92d925c12bd76",
 "libtalloc.so":"8b34a74797a49d22159aca4119423ab1a12cc0d95b284f5b06afa2f28e44a304",
 "libandroid-shmem.so":"415e6449a41416fe50aa2b56b4d0d97901c989af1474e8f5f4355225efa106a2"}
+if mode == "source-audit":
+    # The source-only variant is disposable, never review/production.
+    # It validates the manifest produced by the isolated source build.
+    import re
+    records={}
+    for line in (source/"SHA256SUMS").read_text().splitlines():
+        sha,name=line.split(maxsplit=1)
+        assert name in expected and name not in records and re.fullmatch("[0-9a-f]{64}",sha)
+        records[name]=sha
+    assert set(records)==set(expected)
+    expected=records
 for name,sha in expected.items():
     p=source/name
     assert p.is_file() and not p.is_symlink(), name
     data=p.read_bytes()
     assert hashlib.sha256(data).hexdigest()==sha,name
     (target/name).write_bytes(data)
-print("ELITE_SOURCE_NATIVE_HASHES_OK")
+print("ELITE_SOURCE_NATIVE_CANDIDATE_HASHES_OK" if mode=="source-audit" else "ELITE_SOURCE_NATIVE_HASHES_OK")
 NATIVE
 if [[ "$variant" == offline || "$variant" == ui || "$variant" == preview || "$variant" == audit || "$variant" == review ]]; then
     cp -a android/product/assets/. "$out/assets/"
