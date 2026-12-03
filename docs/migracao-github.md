@@ -37,3 +37,7 @@ Código público fcc4f25, CI público aprovado, reconstrução APK audit a parti
 ## Preservação complementar
 
 Os 13 backups de etapas foram arquivados no GitHub privado e recuperados integralmente para conferência. A referência visual original e o preflight permanente foram confirmados no repositório privado de origem. Permanecem os gates de arquivos históricos integrais, insumos/fontes e assinatura da versão oficial. A compilação audit utiliza rootfs e JNI extraídos de APKs fixados por hash; não confundir essa reconstrução com uma build pública integral a partir das fontes. Nenhuma exclusão autorizada pelos gates atuais.
+
+## Inventário e recuperação histórica ampliada
+
+O inventário dependencia.md foi lido integralmente e sua cópia no arquivo privado foi verificada byte a byte. Foram recuperadas alterações históricas de worktrees e receitas retiradas, incluindo o checkpoint Codespace que não estava no remoto (preservado em bundle incremental validado). Ver as evidências de integridade. A limpeza continua condicionada à preservação dos arquivos históricos restantes, cadeia de compilação e assinatura oficial.

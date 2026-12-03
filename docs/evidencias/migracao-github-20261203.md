@@ -17,3 +17,12 @@
 - Dois arquivos históricos de migração integral ainda locais, 5.673.258.592 bytes; revisão de conteúdo sensível e preservação segura pendentes. Arquivos menores conferidos por SHA256.
 - CI público testa motor nativo; reconstrução privada gera APK audit usando rootfs e JNI extraídos dos dois APKs arquivados por hash, além dos demais insumos fixados. A rota pública integral e a assinatura oficial não foram homologadas.
 - Nenhuma remoção ou desinstalação realizada.
+
+## Inventário e recuperação histórica ampliada
+
+- dependencia.md: 178 linhas, 23.864 bytes, cópia privada integralmente idêntica, SHA256 f30fad4439aa1c82229c9269dded36aab4133ec22dafcdb381696c1354680eb9.
+- 44 itens adicionais de histórico preservados e recuperados byte a byte: commit privado f1f38be89e3e5f1406af2e33b6ab73492ca247b3, SHA256 7b659ee016a08886adbe44e8335eba3a22690c3a58e76e54ae779e6aebbb3e18. Excluídos do pacote caches Python e bundle ainda não revisado; originais locais preservados.
+- Base antiga 5a6d1c1eb868795dce83a6c269387b9f82d21805 de dois checkouts de receitas confirmada no upstream oficial.
+- Checkpoint 8057cbc2b1c1012a786182120970a1e3740c2b5d: seis blobs exclusivos revisados por heurística; push direto falhou por falta do Git LFS. Bundle incremental preservado no commit privado b06bf9f260c7476030b13ba4d58f8b4e07ac5bae, SHA256 81478261a41eb3a886feeb047a77e08059b1307b7439d920567eb86c979c5e68, recuperado e aprovado por git bundle verify; base remota 44bfcc194ca3affba3907b4d96798c98670e8173.
+- Rootfs OCI original local confere com o digest do manifesto de origem 48fb00926fe468d83ca04ee6775f36350d17e0f328dfcb03aadb5de0c52ae3f6; digest distinto do rootfs incorporado no APK. Não confundir os dois.
+- Nenhuma desinstalação ou remoção de dados existentes realizada.
