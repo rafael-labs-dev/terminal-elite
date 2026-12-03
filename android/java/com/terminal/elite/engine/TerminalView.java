@@ -655,8 +655,8 @@ public final class TerminalView extends View {
         if(!alt)lockedAlt=false;
     }
     public void lockAuxiliary(boolean ctrl) {
-        if(ctrl){lockedCtrl=auxiliaryCtrl=!auxiliaryCtrl;}
-        else{lockedAlt=auxiliaryAlt=!auxiliaryAlt;}
+        if(ctrl){lockedCtrl=auxiliaryCtrl=!lockedCtrl;}
+        else{lockedAlt=auxiliaryAlt=!lockedAlt;}
     }
     public boolean auxiliaryLocked(boolean ctrl){return ctrl?lockedCtrl:lockedAlt;}
     private void consumeAuxiliary(){setAuxiliaryModifiers(lockedCtrl,lockedAlt);}
@@ -802,7 +802,7 @@ public final class TerminalView extends View {
                 if(!current()||text==null)return false;
                 // Some keyboards send Enter as one character rather than KEYCODE_ENTER.
                 // Explicit clipboard actions always use requestPaste, even for one newline.
-                if(composing.isEmpty()&&(text.toString().equals("\n")||text.toString().equals("\r")))return sendKey(TerminalInput.Key.ENTER);
+                if(text.toString().equals("\n")||text.toString().equals("\r"))return finishForEnter()&&sendKey(TerminalInput.Key.ENTER);
                 if(!imeText(text)) return false;
                 composing="";
                 return true;
@@ -844,12 +844,20 @@ public final class TerminalView extends View {
                 if(id==android.R.id.selectAll){if(!selectionValid()&&!beginSelection(getPaddingLeft(),getPaddingTop()))return false;selectAllVisible();return true;}
                 return false;
             }
+            private boolean finishForEnter(){
+                return current()&&pendingPaste==null&&finishComposingText()&&pendingPaste==null;
+            }
             @Override public boolean sendKeyEvent(KeyEvent event) {
-                return current() && (event.getAction()==KeyEvent.ACTION_DOWN ? onKeyDown(event.getKeyCode(),event) :
-                    event.getAction()==KeyEvent.ACTION_UP && onKeyUp(event.getKeyCode(),event));
+                if(!current())return false;
+                int code=event.getKeyCode();
+                if(event.getAction()==KeyEvent.ACTION_DOWN){
+                    if((code==KeyEvent.KEYCODE_ENTER||code==KeyEvent.KEYCODE_NUMPAD_ENTER)&&!finishForEnter())return false;
+                    return onKeyDown(code,event);
+                }
+                return event.getAction()==KeyEvent.ACTION_UP&&onKeyUp(code,event);
             }
             @Override public boolean performEditorAction(int action) {
-                return current() && sendKey(TerminalInput.Key.ENTER);
+                return finishForEnter()&&sendKey(TerminalInput.Key.ENTER);
             }
         };
     }

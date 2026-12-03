@@ -178,10 +178,10 @@ public final class BlackNeonScreen extends LinearLayout {
         key(top,"HOME",TerminalInput.Key.HOME);key(top,"↑",TerminalInput.Key.UP);
         key(top,"END",TerminalInput.Key.END);key(top,"PGUP",TerminalInput.Key.PAGE_UP);
         key(bottom,"TAB",TerminalInput.Key.TAB);
-        ctrl=keyButton(bottom,"CTRL",()->{terminal.setAuxiliaryModifiers(!terminal.auxiliaryCtrl(),terminal.auxiliaryAlt());refreshModifiers();});
-        alt=keyButton(bottom,"ALT",()->{terminal.setAuxiliaryModifiers(terminal.auxiliaryCtrl(),!terminal.auxiliaryAlt());refreshModifiers();});
-        ctrl.setOnLongClickListener(v->{terminal.lockAuxiliary(true);refreshModifiers();return true;});
-        alt.setOnLongClickListener(v->{terminal.lockAuxiliary(false);refreshModifiers();return true;});
+        ctrl=keyButton(bottom,"CTRL",()->{terminal.requestFocus();terminal.setAuxiliaryModifiers(!terminal.auxiliaryCtrl(),terminal.auxiliaryAlt());refreshModifiers();});
+        alt=keyButton(bottom,"ALT",()->{terminal.requestFocus();terminal.setAuxiliaryModifiers(terminal.auxiliaryCtrl(),!terminal.auxiliaryAlt());refreshModifiers();});
+        ctrl.setOnLongClickListener(v->{terminal.requestFocus();terminal.lockAuxiliary(true);refreshModifiers();return true;});
+        alt.setOnLongClickListener(v->{terminal.requestFocus();terminal.lockAuxiliary(false);refreshModifiers();return true;});
         key(bottom,"←",TerminalInput.Key.LEFT);key(bottom,"↓",TerminalInput.Key.DOWN);
         key(bottom,"→",TerminalInput.Key.RIGHT);key(bottom,"PGDN",TerminalInput.Key.PAGE_DOWN);
         if(host.connectionCenters())applyAppearance(Appearance.read(context));

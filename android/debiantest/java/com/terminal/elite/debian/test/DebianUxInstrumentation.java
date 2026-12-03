@@ -172,6 +172,47 @@ public final class DebianUxInstrumentation extends Instrumentation {
             long end=SystemClock.elapsedRealtime()+10000;
             while(!Files.exists(proof)&&SystemClock.elapsedRealtime()<end)Thread.sleep(50);
             check(Files.exists(proof)&&value.equals(new String(Files.readAllBytes(proof),StandardCharsets.UTF_8)),"IME UTF-8 mismatch");
+            phase="composed Enter and Ctrl+D";
+            Path root=owner.prepare().root().toPath().resolve("root");
+            for(int route=0;route<3;route++){
+                final int action=route;
+                String file="ime-enter-"+route+".txt";
+                Path entered=root.resolve(file);
+                Files.deleteIfExists(entered);
+                runOnMainSync(()->{
+                    v.requestFocus();
+                    InputConnection ic=v.onCreateInputConnection(new EditorInfo());
+                    if(!ic.setComposingText("printf OK > /root/"+file,1))throw new AssertionError("Composition rejected");
+                    boolean accepted;
+                    if(action==0)accepted=ic.commitText("\n",1);
+                    else if(action==1)accepted=ic.performEditorAction(EditorInfo.IME_ACTION_DONE);
+                    else{
+                        int enter=android.view.KeyEvent.KEYCODE_ENTER;
+                        accepted=ic.sendKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN,enter));
+                        ic.sendKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP,enter));
+                    }
+                    if(!accepted)throw new AssertionError("Composed Enter rejected");
+                });
+                await(()->Files.exists(entered),8000,"Composed command was not executed");
+                check("OK".equals(new String(Files.readAllBytes(entered),StandardCharsets.UTF_8)),"Composed command output mismatch");
+            }
+            Path eof=root.resolve("ime-ctrl-d.txt");
+            Files.deleteIfExists(eof);
+            send(s,"printf 'IME_EOF_READY\\n'; if ! IFS= read -r fixture; then printf EOF > /root/ime-ctrl-d.txt; fi\r");
+            await(()->s.frame()!=null&&!s.frame().bracketedPaste(),8000,"Shell read not ready for Ctrl+D");
+            runOnMainSync(()->{
+                v.requestFocus();
+                v.setAuxiliaryModifiers(true,false);
+                v.lockAuxiliary(true);
+                if(!v.auxiliaryLocked(true))throw new AssertionError("CTRL hold did not lock after a tap");
+                v.lockAuxiliary(true);
+                v.setAuxiliaryModifiers(true,false);
+                InputConnection ic=v.onCreateInputConnection(new EditorInfo());
+                if(!ic.commitText("d",1)||v.auxiliaryCtrl())throw new AssertionError("Ctrl+D rejected or latch remained");
+            });
+            await(()->Files.exists(eof),8000,"Bash did not receive EOF");
+            check("EOF".equals(new String(Files.readAllBytes(eof),StandardCharsets.UTF_8)),"Ctrl+D result mismatch");
+            out.putString("enter","ELITE_COMPOSED_ENTER_AND_CTRL_D_OK");
             phase="guard";
             // Explicitly wait for Bash readline bracketed mode.
             await(()->s.frame()!=null&&s.frame().bracketedPaste(),8000,"Readline paste mode absent");
