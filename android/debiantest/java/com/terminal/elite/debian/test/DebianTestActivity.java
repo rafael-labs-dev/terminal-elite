@@ -58,15 +58,13 @@ public final class DebianTestActivity extends Activity {
             if(state!=lastUpdateState){
                 lastUpdateState=state;
                 screen.updateAvailable(offer?state.manifest.versionName:null);
-                if(offer){
-                    UpdateNotifier.post(DebianTestActivity.this,DebianTestActivity.class,state);
-                    if(!updateCenterOpen&&(dialog==null||!dialog.isShowing())&&manager.offerOnOpen(state)&&manager.offered(state.manifest.versionCode)){
-                        show(EliteDialogs.builder(DebianTestActivity.this).setTitle("Nova versão disponível")
-                            .setMessage("Terminal Elite "+state.manifest.versionName+"\n\n"+state.release.notes+"\n\nSalve seus trabalhos antes de instalar.")
-                            .setNegativeButton("Agora não",null).setPositiveButton("Baixar e atualizar",(d,w)->{manager.download();updatesCenter();}).create());
-                    }
-                }
+                if(offer)UpdateNotifier.post(DebianTestActivity.this,DebianTestActivity.class,state);
                 if(updateCenterOpen&&dialog==updateDialog&&dialog!=null&&dialog.isShowing()&&state.phase!=UpdateCoordinator.Phase.DOWNLOADING)updatesCenter();
+            }
+            if(offer&&!updateCenterOpen&&(dialog==null||!dialog.isShowing())&&manager.offerOnOpen(state)&&manager.offered(state.manifest.versionCode)){
+                show(EliteDialogs.builder(DebianTestActivity.this).setTitle("Nova versão disponível")
+                    .setMessage("Terminal Elite "+state.manifest.versionName+"\n\n"+state.release.notes+"\n\nSalve seus trabalhos antes de instalar.")
+                    .setNegativeButton("Agora não",null).setPositiveButton("Baixar e atualizar",(d,w)->{manager.download();updatesCenter();}).create());
             }
             if(updateCenterOpen&&dialog==updateDialog&&dialog!=null&&dialog.isShowing()&&state.phase==UpdateCoordinator.Phase.DOWNLOADING&&downloadProgress!=null){
                 downloadProgress.setProgress((int)(100L*state.received/Math.max(1,state.total)));
