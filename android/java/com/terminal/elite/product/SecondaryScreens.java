@@ -23,6 +23,19 @@ public final class SecondaryScreens {
     }
     private static void heading(Activity a,LinearLayout root,String value){
         TextView v=text(a,value,16,0xff58b8ff);v.setTypeface(null,Typeface.BOLD);
+        String icon=null;
+        switch(value){
+            case "Aparência Black Neon": icon="ic_settings";break;
+            case "Teclado e interação": case "Teclado, seleção e acessibilidade": icon="ic_elite_keyboard";break;
+            case "Primeiros passos": case "Comandos básicos": icon="ic_elite_terminal";break;
+            case "Pacotes Debian": icon="ic_elite_packages";break;
+            case "Armazenamento": case "Ambiente privado": case "Armazenamento do dispositivo": icon="ic_elite_storage";break;
+            case "Usuário e privilégios": icon="ic_elite_account";break;
+            case "SSH/SFTP": icon="ic_elite_network";break;
+            case "Dúvidas e solução de problemas": icon="ic_elite_help";break;
+            case "Atualizações e dados": icon="ic_elite_update";break;
+        }
+        if(icon!=null)EliteDialogs.headingIcon(v,icon);
         v.setPadding(0,dp(a,12),0,dp(a,6));root.addView(v);
     }
     private static void paragraph(Activity a,LinearLayout root,String value){

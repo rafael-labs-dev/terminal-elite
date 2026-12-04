@@ -204,7 +204,7 @@ public final class DebianTestActivity extends Activity {
     }
     private void accountSettings(){
         show(EliteDialogs.builder(this).setTitle("Configurações")
-            .setItems(new String[]{"Configurações do terminal","Conta e inicialização","Rede e serviços","Armazenamento e permissões","Ajuda e informações"},(d,i)->{
+            .setAdapter(EliteDialogs.navigationRows(this,new String[]{"Configurações do terminal","Conta e inicialização","Rede e serviços","Armazenamento e permissões","Ajuda e informações"},"ic_elite_terminal","ic_elite_account","ic_elite_network","ic_elite_storage","ic_elite_info"),(d,i)->{
                 if(i==0)show(SecondaryScreens.settings(this,screen));
                 else if(i==1)identitySettings();
                 else if(i==2)networkSettings();
@@ -214,14 +214,14 @@ public final class DebianTestActivity extends Activity {
     }
     private void identitySettings(){
         show(EliteDialogs.builder(this).setTitle("Conta e inicialização")
-            .setItems(new String[]{"Usuário, senha e privilégios","Preferências de inicialização"},(d,i)->{
+            .setAdapter(EliteDialogs.navigationRows(this,new String[]{"Usuário, senha e privilégios","Preferências de inicialização"},"ic_elite_account","ic_settings"),(d,i)->{
                 try{if(i==0)showAccountWizard();else startupSettings();}
                 catch(IOException|RuntimeException e){message("Conta e inicialização",e.getMessage());}
             }).setNegativeButton("Voltar",(d,w)->accountSettings()).create());
     }
     private void networkSettings(){
         show(EliteDialogs.builder(this).setTitle("Rede e serviços")
-            .setItems(new String[]{"Serviços SSH/SFTP","Notificações e energia"},(d,i)->{
+            .setAdapter(EliteDialogs.navigationRows(this,new String[]{"Serviços SSH/SFTP","Notificações e energia"},"ic_elite_network","ic_elite_notification"),(d,i)->{
                 if(i==1){notificationSettings();return;}
                 try{remoteSettings();}catch(IOException|RuntimeException e){message("Rede e serviços",e.getMessage());}
             }).setNegativeButton("Voltar",(d,w)->accountSettings()).create());
@@ -242,7 +242,7 @@ public final class DebianTestActivity extends Activity {
     }
     private void supportSettings(){
         show(EliteDialogs.builder(this).setTitle("Ajuda e informações")
-            .setItems(new String[]{"Ajuda e documentação","Sobre o Terminal Elite"},(d,i)->route(i==0?BlackNeonScreen.Action.HELP:BlackNeonScreen.Action.ABOUT))
+            .setAdapter(EliteDialogs.navigationRows(this,new String[]{"Ajuda e documentação","Sobre o Terminal Elite"},"ic_elite_help","ic_elite_info"),(d,i)->route(i==0?BlackNeonScreen.Action.HELP:BlackNeonScreen.Action.ABOUT))
             .setNegativeButton("Voltar",(d,w)->accountSettings()).create());
     }
     private void startupSettings()throws IOException{
@@ -257,7 +257,7 @@ public final class DebianTestActivity extends Activity {
     }
     private void connectionCenter(){
         show(EliteDialogs.builder(this).setTitle("Conexões SSH/SFTP")
-            .setItems(new String[]{"Nova conexão SSH/SFTP","Conexões favoritas"},(d,i)->{
+            .setAdapter(EliteDialogs.navigationRows(this,new String[]{"Nova conexão SSH/SFTP","Conexões favoritas"},"ic_elite_add","ic_elite_shield"),(d,i)->{
                 if(i==0)connectionEditor(null);else connectionFavorites();
             }).setNegativeButton("Fechar",null).create());
     }
@@ -267,12 +267,12 @@ public final class DebianTestActivity extends Activity {
             if(items.isEmpty()){message("Conexões favoritas","Nenhuma conexão salva. Use Nova conexão SSH/SFTP.");return;}
             String[] names=new String[items.size()];
             for(int i=0;i<names.length;i++){DebianConnections.Favorite f=items.get(i);names[i]=f.label+"\n"+f.protocol()+" • "+f.endpoint();}
-            show(EliteDialogs.builder(this).setTitle("Conexões favoritas").setItems(names,(d,i)->favoriteActions(items.get(i)))
+            show(EliteDialogs.builder(this).setTitle("Conexões favoritas").setAdapter(EliteDialogs.navigationRows(this,names,"ic_elite_shield"),(d,i)->favoriteActions(items.get(i)))
                 .setNegativeButton("Voltar",(d,w)->connectionCenter()).create());
         }catch(IOException e){message("Conexões favoritas",e.getMessage());}
     }
     private void favoriteActions(DebianConnections.Favorite f){
-        show(EliteDialogs.builder(this).setTitle(f.label).setItems(new String[]{"Conectar","Editar","Remover favorito"},(d,i)->{
+        show(EliteDialogs.builder(this).setTitle(f.label).setAdapter(EliteDialogs.navigationRows(this,new String[]{"Conectar","Editar","Remover favorito"},"ic_elite_network","ic_elite_rename","ic_elite_warning"),(d,i)->{
             if(i==0)confirmConnection(f);else if(i==1)connectionEditor(f);else
                 show(EliteDialogs.builder(this).setTitle("Remover favorito?").setMessage("Remover somente "+f.label+"? As chaves e a confiança SSH do Debian serão preservadas.")
                     .setNegativeButton("Cancelar",null).setPositiveButton("Remover",(x,w)->{
@@ -324,7 +324,7 @@ public final class DebianTestActivity extends Activity {
         if(p==null)throw new IOException("Conta ainda não configurada");
         String status=r.options().enabled?(r.running()?"Servidor em execução":"Servidor parado"):"Servidor desativado";
         show(EliteDialogs.builder(this).setTitle("SSH/SFTP — "+status)
-            .setItems(new String[]{"Configurar acesso remoto","Informações de conexão","Iniciar servidor","Interromper servidor","Reiniciar servidor"},(d,i)->{
+            .setAdapter(EliteDialogs.navigationRows(this,new String[]{"Configurar acesso remoto","Informações de conexão","Iniciar servidor","Interromper servidor","Reiniciar servidor"},"ic_settings","ic_elite_info","ic_elite_network","ic_elite_close","ic_elite_update"),(d,i)->{
                 if(i==0){remoteOptions(p,r);return;}
                 owner.remoteOperation(()->{
                     try{
@@ -425,7 +425,7 @@ public final class DebianTestActivity extends Activity {
         }
     }
     public BlackNeonScreen screen(){return screen;}
-    private void show(AlertDialog d){if(d!=updateDialog){updateCenterOpen=false;updateDialog=null;}if(dialog!=null)dialog.dismiss();dialog=d;d.show();}
+    private void show(AlertDialog d){if(d!=updateDialog){updateCenterOpen=false;updateDialog=null;}if(dialog!=null)dialog.dismiss();dialog=d;d.show();EliteDialogs.decorateNavigation(d);}
     private void message(String title,String body){show(EliteDialogs.builder(this).setTitle(title).setMessage(body).setPositiveButton("OK",null).create());}
     private void route(BlackNeonScreen.Action a){
         if(owner.updateFrozen()&&a!=BlackNeonScreen.Action.UPDATES&&a!=BlackNeonScreen.Action.EXIT){
