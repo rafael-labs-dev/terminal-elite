@@ -404,11 +404,15 @@ public final class TerminalView extends View {
         selection.extend(cellRow(y,selectedFrame),cellCol(x,selectedFrame));
         invalidate();
     }
+    private boolean copyUnavailable(){
+        android.widget.Toast.makeText(getContext(),"Não foi possível copiar. Selecione o texto e tente novamente.",android.widget.Toast.LENGTH_SHORT).show();
+        return false;
+    }
     /** Clipboard writes require an explicit copy action; never log selected text. */
     public boolean copySelection() {
-        if(!selectionValid()) { clearSelection(); return false; }
+        if(!selectionValid()) { clearSelection(); return copyUnavailable(); }
         ClipboardManager manager=(ClipboardManager)getContext().getSystemService(Context.CLIPBOARD_SERVICE);
-        if(manager==null) return false;
+        if(manager==null) return copyUnavailable();
         String text=selection.text();
         if(text.length()>65536) {
             android.widget.Toast.makeText(getContext(),"Seleção muito extensa. Copie em partes.",android.widget.Toast.LENGTH_SHORT).show();
@@ -423,7 +427,7 @@ public final class TerminalView extends View {
             description.setExtras(extras);
         }
         try { manager.setPrimaryClip(clip); }
-        catch(SecurityException | IllegalStateException denied) { return false; }
+        catch(SecurityException | IllegalStateException denied) { return copyUnavailable(); }
         clearSelection();
         return true;
     }
@@ -447,7 +451,8 @@ public final class TerminalView extends View {
             button.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x5058b8ff),item,null));
             bar.addView(button,new LinearLayout.LayoutParams(-2,dp(48)));
             button.setOnClickListener(v->{
-                dismissSelectionMenu();
+                // Keep the current selection/menu on a failed copy.
+                // A successful copy clears it itself.
                 if(action==0)copySelection();
                 else if(action==1){clearSelection();requestFocus();pasteClipboard();}
                 else selectAllVisible();
@@ -496,6 +501,17 @@ public final class TerminalView extends View {
         double end=Math.hypot(x-handleX(last,true,selectedFrame),y-handleY(last,selectedFrame));
         return Math.min(start,end)<=dp(HANDLE_TOUCH_RADIUS_DP)?(start<=end?1:2):0;
     }
+    private void moveSelectedHandle(float x,float y){
+        if(movingHandle==0||!selectionValid())return;
+        int row=cellRow(handleStartY+y-touchStartY,selectedFrame);
+        int column=cellCol(handleStartX+x-touchStartX,selectedFrame);
+        if(movingHandle==1)selection.moveStart(row,column);
+        else selection.moveEnd(row,column);
+        invalidate();
+    }
+    private float handleDragThreshold(){
+        return Math.min(touchSlop,Math.max(1f,Math.min(cellWidth,cellHeight)/2f));
+    }
     @Override public boolean onTouchEvent(MotionEvent event) {
         if(event.getActionMasked()==MotionEvent.ACTION_DOWN)multiTouch=false;
         scaleDetector.onTouchEvent(event);
@@ -531,8 +547,7 @@ public final class TerminalView extends View {
                 if(index<0) return true;
                 float y=event.getY(index);
                 float x=event.getX(index);
-                float dragThreshold=movingHandle==0?touchSlop:
-                    Math.min(touchSlop,Math.max(1f,Math.min(cellWidth,cellHeight)/2f));
+                float dragThreshold=movingHandle==0?touchSlop:handleDragThreshold();
                 if(!touchDragging && (Math.abs(y-touchStartY)>dragThreshold || Math.abs(x-touchStartX)>dragThreshold)) {
                     removeCallbacks(selectOnHold);
                     touchDragging=true;
@@ -541,11 +556,7 @@ public final class TerminalView extends View {
                 }
                 if(touchDragging && selection!=null) {
                     if(movingHandle!=0&&selectionValid()){
-                        int row=cellRow(handleStartY+y-touchStartY,selectedFrame);
-                        int column=cellCol(handleStartX+x-touchStartX,selectedFrame);
-                        if(movingHandle==1)selection.moveStart(row,column);
-                        else selection.moveEnd(row,column);
-                        invalidate();
+                        moveSelectedHandle(x,y);
                     }else extendSelection(x,y);
                 } else if(touchDragging) {
                     touchRemainder+=y-touchLastY;
@@ -567,6 +578,17 @@ public final class TerminalView extends View {
                 return true;
             case MotionEvent.ACTION_UP:
                 removeCallbacks(selectOnHold);
+                // ACTION_UP may contain a newer coordinate than the last MOVE.
+                // Commit it before displaying the contextual actions.
+                int released=event.findPointerIndex(touchPointer);
+                if(movingHandle!=0&&released>=0&&selectionValid()){
+                    float finalX=event.getX(released),finalY=event.getY(released);
+                    float threshold=handleDragThreshold();
+                    if(touchDragging||Math.abs(finalX-touchStartX)>threshold||Math.abs(finalY-touchStartY)>threshold){
+                        touchDragging=true;
+                        moveSelectedHandle(finalX,finalY);
+                    }
+                }
                 boolean click=!touchDragging && touchPointer!=-1;
                 touchPointer=-1;
                 if(getParent()!=null) getParent().requestDisallowInterceptTouchEvent(false);
