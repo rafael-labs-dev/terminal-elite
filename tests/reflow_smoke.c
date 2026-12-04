@@ -156,5 +156,40 @@ int main(void) {
     /* A tail erase must not resurrect old characters on reflow. */
     s=elite_screen_create(4,8);assert(s);feed(s,"keep\r\nabcdef\r\033[Knew");
     s=resize(s,4,12);row(s,0,"keep        ");row(s,1,"new         ");pos(s,1,3);elite_screen_destroy(s);
+    /* Actual UTF-8 Bash/Readline output captured from a disposable PTY.
+       The worker may resize between any two reads, including after CR. */
+    const char *real_prompt="\033[?2004h\033[96m╭─ \033[1;97mTerminal Elite "
+        "\033[96m◆ \033[94m/root\033[0m\r\r\n"
+        "\033[96m╰─ ⟫\033[0m \r\033[96m╰─ ⟫\033[0m ";
+    const char *real_tail="\033[K\r\033[96m╰─ ⟫\033[0m \r\033[96m╰─ ⟫\033[0m ";
+    const uint32_t expected[]={0x256d,0x2500,' ','T','e','r','m','i','n','a','l',' ',
+        'E','l','i','t','e',' ',0x25c6,' ','/','r','o','o','t'};
+    /* Control case: uninterrupted redraw. */
+    s=elite_screen_create(32,48);assert(s);feed(s,real_prompt);
+    s=resize(s,9,14);feed(s,"\r");feed(s,real_tail);
+    s=resize(s,32,48);feed(s,"\r");feed(s,real_tail);
+    p=elite_screen_cells(s);
+    for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i)assert(p[i].codepoint==expected[i]);
+    elite_screen_destroy(s);
+    /* Split CR / erase across a resize. The cursor is temporarily at
+       column zero, not the logical end; no characters may be dropped. */
+    s=elite_screen_create(32,48);assert(s);feed(s,real_prompt);
+    feed(s,"\r");s=resize(s,9,14);feed(s,real_tail);
+    feed(s,"\r");s=resize(s,32,48);feed(s,real_tail);
+    p=elite_screen_cells(s);
+    for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i)assert(p[i].codepoint==expected[i]);
+    elite_screen_destroy(s);
+    /* ncurses clear emits CUP, ED2 and ED3 in this order. If history
+       existed, ED3 completes a full reset of the transcript. */
+    s=elite_screen_create(32,48);assert(s);
+    for(unsigned i=0;i<40;++i)feed(s,"old output\r\n");
+    assert(elite_screen_history_count(s)>0);
+    feed(s,"\033[H\033[2J\033[3J");feed(s,real_prompt);
+    assert(elite_screen_history_count(s)==0);
+    s=resize(s,9,14);feed(s,"\r");feed(s,real_tail);
+    s=resize(s,32,48);feed(s,"\r");feed(s,real_tail);
+    p=elite_screen_cells(s);
+    for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i)assert(p[i].codepoint==expected[i]);
+    elite_screen_destroy(s);
     puts("Reflow: shrink/grow, history restoration, cursor, hard breaks, printed spaces, wide and combining glyphs, addressed/alternate fallback passed.");
 }
