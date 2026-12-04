@@ -307,5 +307,24 @@ int main(void) {
     feed(s,"\033[A");s=resize(s,9,14);feed(s,"\033[B");
     assert(elite_screen_row_info(s,0)==14);
     elite_screen_destroy(s);
+    /* A prompt is emitted asynchronously. Resize after CR at the end of
+       its header but before LF; the cursor is now at the beginning of
+       a logical line that may span several physical rows. */
+    s=elite_screen_create(32,48);assert(s);
+    const char *header="\033[?2004h\033[96m╭─ \033[1;97mTerminal Elite "
+        "\033[96m◆ \033[94m/root\033[0m";
+    feed(s,header);feed(s,"\r");
+    s=resize(s,9,14);
+    feed(s,"\n\033[96m╰─ ⟫\033[0m ");
+    s=resize(s,32,48);
+    p=elite_screen_cells(s);
+    for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i) {
+        if(p[i].codepoint!=expected[i]) {
+            fprintf(stderr,"prompt header CR resize cell=%u got=%x expected=%x\n",
+                i,p[i].codepoint,expected[i]);
+            assert(p[i].codepoint==expected[i]);
+        }
+    }
+    pos(s,1,5);elite_screen_destroy(s);
     puts("Reflow: shrink/grow, history restoration, cursor, hard breaks, printed spaces, wide and combining glyphs, addressed/alternate fallback passed.");
 }
