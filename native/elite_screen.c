@@ -316,6 +316,21 @@ static void advance_line(struct elite_screen *s, bool soft) {
     else if (s->row + 1 < s->rows) s->row++;
     else s->linear=false;
 }
+/* Horizontal editing by Readline on its single physical input row.
+ * The earlier transcript is still sequential. Do not extend this to
+ * wrapped input, arbitrary addressed layouts, or alternate screens. */
+static bool readline_tail(const struct elite_screen *s) {
+    if(!s->linear || !s->bracketed_paste || s->alternate_active ||
+       s->origin || s->insert || !s->autowrap || s->top ||
+       s->bottom!=s->rows-1 || s->meta[s->row].soft) return false;
+    if(s->row) return !s->meta[s->row-1].soft;
+    if(s->history_count) {
+        size_t last=(s->history_start+s->history_count-1)%s->history_capacity;
+        return !s->history_meta[last].soft;
+    }
+    return true;
+}
+
 static void line_feed(struct elite_screen *s) {
     if(s->column!=0) s->linear=false;
     advance_line(s,false);
@@ -551,7 +566,10 @@ static void put(struct elite_screen *s, uint32_t codepoint) {
             previous->background==s->background && previous->attributes==s->attributes &&
             s->column+width<=s->meta[s->row].used &&
             (width==1 || s->cells[offset+1].width==0);
-        if(!identical) s->linear=false;
+        bool tail_replace=readline_tail(s) && previous->width==width &&
+            s->column+width<=s->meta[s->row].used &&
+            (width==1 || s->cells[offset+1].width==0);
+        if(!identical && !tail_replace) s->linear=false;
     }
     if (s->insert) edit_chars(s, width, true);
     erase(s,offset,offset+width);
@@ -955,7 +973,11 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
         !s->alternate_active && !s->origin && !s->insert && s->autowrap &&
         s->top==0 && s->bottom==s->rows-1 && !s->meta[s->row].soft &&
         s->background==ELITE_DEFAULT_COLOR && !(s->attributes&ELITE_INVERSE);
-    if (command!='m' && !(command=='J' && mode==3) && !tail_erase) s->linear=false;
+    /* Horizontal-only motion on the independent input row preserves its
+     * occupied extent. All vertical/addressed edits stay conservative. */
+    bool tail_motion=readline_tail(s) &&
+        (command=='C' || command=='a' || command=='D' || command=='G' || command=='`');
+    if (command!='m' && !(command=='J' && mode==3) && !tail_erase && !tail_motion) s->linear=false;
     switch (command) {
         case 'A': case 'F': {
             unsigned top = s->row >= s->top ? s->top : 0;
@@ -1062,6 +1084,8 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
         case 'm': colors(s); return;
         default: return;
     }
+    if(tail_motion && s->cells[(size_t)s->row*s->columns+s->column].width==0)
+        s->linear=false;
     s->wrap = false;
 }
 
@@ -1072,8 +1096,9 @@ static void control(struct elite_screen *s, uint8_t byte) {
         case '\r': s->column = 0; s->wrap = false; break;
         case '\n': case '\v': case '\f': line_feed(s); break;
         case '\b':
-            s->linear=false;
+            if(!readline_tail(s)) s->linear=false;
             if (s->column) s->column--;
+            if(s->cells[(size_t)s->row*s->columns+s->column].width==0) s->linear=false;
             s->wrap = false;
             break;
         case '\t': move_tabs(s,1,false); break;

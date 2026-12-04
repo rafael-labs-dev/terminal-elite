@@ -243,5 +243,24 @@ int main(void) {
     assert(p[48+5].codepoint=='a'&&p[48+6].codepoint=='b'&&p[48+7].codepoint==' ');
     pos(s,1,7);
     elite_screen_destroy(s);
+    /* Horizontal editing, replacing an existing complete glyph and EL
+       must preserve the earlier logical line at several zoom widths. */
+    for(unsigned narrow=11;narrow<=20;++narrow) {
+        s=elite_screen_create(32,48);assert(s);feed(s,real_prompt);
+        s=resize(s,9,narrow);feed(s,"\r");feed(s,real_tail);
+        feed(s,"abc\033[2DX\033[C\b\033[K");
+        s=resize(s,32,48);p=elite_screen_cells(s);
+        for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i)
+            assert(p[i].codepoint==expected[i]);
+        assert(p[53].codepoint=='a'&&p[54].codepoint=='X'&&p[55].codepoint==' ');
+        pos(s,1,7);
+        elite_screen_destroy(s);
+    }
+    /* Bracketed paste does not make explicit vertical cursor addressing
+       a sequential transcript, including when followed by tail edits. */
+    s=elite_screen_create(4,8);assert(s);
+    feed(s,"\033[?2004hABCDEFGH\033[1;2HZ\b\033[K");
+    s=resize(s,4,4);row(s,0,"A   ");pos(s,0,1);
+    elite_screen_destroy(s);
     puts("Reflow: shrink/grow, history restoration, cursor, hard breaks, printed spaces, wide and combining glyphs, addressed/alternate fallback passed.");
 }

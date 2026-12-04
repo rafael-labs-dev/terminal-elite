@@ -220,10 +220,16 @@ public final class TerminalView extends View {
         clearSelection();
         requestDimensions();
     }
+    private int completeColumns() {
+        return Math.max(0,Math.min(512,(int)((getWidth()-getPaddingLeft()-getPaddingRight())/cellWidth)));
+    }
+    private int completeRows() {
+        return Math.max(0,Math.min(512,(int)((getHeight()-getPaddingTop()-getPaddingBottom())/cellHeight)));
+    }
     private void requestDimensions() {
         if(session==null || getWidth()<=0 || getHeight()<=0) return;
-        int cols=Math.max(1,Math.min(512,(int)((getWidth()-getPaddingLeft()-getPaddingRight())/cellWidth)));
-        int rows=Math.max(1,Math.min(512,(int)((getHeight()-getPaddingTop()-getPaddingBottom())/cellHeight)));
+        int cols=Math.max(1,completeColumns());
+        int rows=Math.max(1,completeRows());
         if(rows!=requestedRows || cols!=requestedColumns) {
             if(session.resize(rows,cols)) {
                 scrollLocked=false;
@@ -550,8 +556,11 @@ public final class TerminalView extends View {
         int save=canvas.save();
         canvas.clipRect(getPaddingLeft(),getPaddingTop(),getWidth()-getPaddingRight(),getHeight()-getPaddingBottom());
         canvas.translate(getPaddingLeft(),getPaddingTop());
-        int rows=Math.min(frame.rows(),Math.max(0,(int)Math.ceil((getHeight()-getPaddingTop()-getPaddingBottom())/cellHeight)));
-        int cols=Math.min(frame.columns(),Math.max(0,(int)Math.ceil((getWidth()-getPaddingLeft()-getPaddingRight())/cellWidth)));
+        // PTY and renderer use the same whole-cell geometry. In-flight
+        // frames may have older dimensions; never paint a partial cell
+        // beyond the usable area while the worker applies the resize.
+        int rows=Math.min(frame.rows(),completeRows());
+        int cols=Math.min(frame.columns(),completeColumns());
         paint.setStyle(Paint.Style.FILL);
         boolean solidCursor=blockCursor && !selecting && !historical && frame.cursorVisible();
         for(int r=0;r<rows;r++) {
@@ -583,7 +592,7 @@ public final class TerminalView extends View {
             for(int c=0;c<cols;c++) {
                 int cp=historical?old.codepoint(back,r,c):frame.codepoint(r,c);
                 int width=historical?old.width(back,r,c):frame.width(r,c);
-                if(width==0) continue;
+                if(width==0 || (width==2 && c+1>=cols)) continue;
                 int firstMark=historical?old.mark(back,r,c,0):frame.mark(r,c,0);
                 int attrs=historical?old.attributes(back,r,c):frame.attributes(r,c);
                 if((attrs&TerminalPalette.CONCEAL)!=0) continue;
