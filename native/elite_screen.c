@@ -75,6 +75,9 @@ struct elite_screen {
      * Any intervening edit, mode change or resize cancels this proof. */
     bool cursor_excursion;
     unsigned excursion_row, excursion_column;
+    /* CR from the completed sequential tail anchors column zero of its
+     * last physical row, including a resize before a following LF. */
+    bool tail_cr;
     struct row_meta meta[DIMENSION_LIMIT], primary_meta[DIMENSION_LIMIT];
     struct row_meta history_meta[1000];
     struct elite_cell cells[];
@@ -686,6 +689,15 @@ static bool reflow_pass(const struct elite_screen *old,struct reflow *r) {
             if(!reflow_line(r,false)) return false;
         }
     }
+    /* A CR at the completed tail is physical-row-relative. If the old
+     * row has been split, its continuation must remain intact and LF
+     * must advance beyond it, not overwrite it. */
+    if(old->tail_cr && r->total) {
+        r->cursor_seen=true;
+        r->cursor_row=r->total-1;
+        r->cursor_column=0;
+        r->cursor_wrap=false;
+    }
     return true;
 }
 
@@ -763,6 +775,7 @@ struct elite_screen *elite_screen_resize_copy(const struct elite_screen *old,
     }
     /* Metadata from a clipped screen cannot be used as a logical transcript. */
     next->linear=next->primary_linear=false;
+    next->tail_cr=false;
     memset(next->meta,0,sizeof(next->meta));
     memset(next->primary_meta,0,sizeof(next->primary_meta));
     memset(next->history_meta,0,sizeof(next->history_meta));
@@ -1113,7 +1126,14 @@ static void control(struct elite_screen *s, uint8_t byte) {
     s->last_valid=s->pending_joiner=false;
     switch (byte) {
         case 0x1b: s->state = ESCAPE; break;
-        case '\r': s->column = 0; s->wrap = false; break;
+        case '\r':
+            s->tail_cr=s->state==TEXT && s->linear && !s->alternate_active &&
+                !s->origin && !s->insert && s->autowrap && !s->top &&
+                s->bottom==s->rows-1 && !s->meta[s->row].soft &&
+                (s->tail_cr || (s->meta[s->row].used &&
+                    (s->column==s->meta[s->row].used ||
+                    (s->wrap && s->meta[s->row].used==s->columns))));
+            s->column = 0; s->wrap = false; break;
         case '\n': case '\v': case '\f': line_feed(s); break;
         case '\b':
             if(!readline_tail(s)) s->linear=false;
@@ -1204,6 +1224,7 @@ static bool parse_escape(struct elite_screen *s, uint8_t byte) {
 }
 
 static void feed_byte(struct elite_screen *s, uint8_t byte) {
+    if(byte!='\r' || s->continuation || s->state!=TEXT) s->tail_cr=false;
     /* Only complete, ordinary CSI A/B sequences may extend an excursion.
      * Reject everything else before parsing, including partial UTF-8,
      * mode changes, edits, CR, other ESC commands and private CSI. */
@@ -1263,6 +1284,7 @@ void elite_screen_feed(struct elite_screen *s, const uint8_t *bytes, size_t leng
 void elite_screen_finish(struct elite_screen *s) {
     if (!s) return;
     s->cursor_excursion=false;
+    s->tail_cr=false;
     if (s->continuation) {
         s->continuation=0;
         put(s,0xfffd);
