@@ -205,5 +205,28 @@ int main(void) {
     p=elite_screen_cells(s);
     for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i)assert(p[i].codepoint==expected[i]);
     elite_screen_destroy(s);
+    /* Pinch can deliver a stream of distinct geometries while Readline
+       is refreshing. Exercise every byte boundary, even inside SGR/UTF-8,
+       rather than only one CR boundary. Inspect cells AND soft-wrap metadata. */
+    const char *refresh="\r\033[K\r\033[96m╰─ ⟫\033[0m \r\033[96m╰─ ⟫\033[0m ";
+    const unsigned widths[]={40,32,24,18,14,10,14,18,24,32,40,48};
+    for(size_t split=0;split<=strlen(refresh);++split) {
+        s=elite_screen_create(32,48);assert(s);feed(s,real_prompt);
+        for(size_t step=0;step<sizeof(widths)/sizeof(widths[0]);++step) {
+            elite_screen_feed(s,(const uint8_t *)refresh,split);
+            s=resize(s,9+widths[step]/2,widths[step]);
+            feed(s,refresh+split);
+        }
+        p=elite_screen_cells(s);
+        for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i) {
+            if(p[i].codepoint!=expected[i]) {
+                fprintf(stderr,"pinch reflow split=%zu cell=%u got=%x expected=%x rowinfo=%u\n",
+                        split,i,p[i].codepoint,expected[i],elite_screen_row_info(s,0));
+                assert(p[i].codepoint==expected[i]);
+            }
+        }
+        pos(s,1,5);
+        elite_screen_destroy(s);
+    }
     puts("Reflow: shrink/grow, history restoration, cursor, hard breaks, printed spaces, wide and combining glyphs, addressed/alternate fallback passed.");
 }
