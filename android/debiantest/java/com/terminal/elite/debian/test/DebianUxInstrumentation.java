@@ -15,8 +15,8 @@ import java.nio.file.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class DebianUxInstrumentation extends Instrumentation {
-    private boolean reopen,gboard,zoomOnly;
-    @Override public void onCreate(Bundle b){super.onCreate(b);reopen="true".equals(b.getString("reopen"));gboard="true".equals(b.getString("gboard"));zoomOnly="true".equals(b.getString("zoomOnly"));start();}
+    private boolean reopen,gboard,zoomOnly,clipboardOnly;
+    @Override public void onCreate(Bundle b){super.onCreate(b);reopen="true".equals(b.getString("reopen"));gboard="true".equals(b.getString("gboard"));zoomOnly="true".equals(b.getString("zoomOnly"));clipboardOnly="true".equals(b.getString("clipboardOnly"));start();}
     private void capture(DebianTestActivity activity,String filename)throws IOException,InterruptedException{
         waitForIdleSync();Thread.sleep(750);
         android.graphics.Bitmap bitmap=getUiAutomation().takeScreenshot();
@@ -207,6 +207,124 @@ public final class DebianUxInstrumentation extends Instrumentation {
             });
         }
     }
+    private static String selectedText(TerminalView v){
+        Object selection=field(v,"selection");
+        if(selection==null)throw new AssertionError("Selection missing");
+        try{
+            java.lang.reflect.Method text=selection.getClass().getDeclaredMethod("text");
+            text.setAccessible(true);return (String)text.invoke(selection);
+        }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+    }
+    private static void selectionAction(TerminalView v,int index){
+        android.widget.PopupWindow p=(android.widget.PopupWindow)field(v,"selectionMenu");
+        if(p==null||!p.isShowing())throw new AssertionError("Selection popup missing");
+        android.widget.Button button=(android.widget.Button)((android.widget.LinearLayout)p.getContentView()).getChildAt(index);
+        if(!button.performClick())throw new AssertionError("Selection action rejected");
+    }
+    private void selectFixture(TerminalView v,boolean multi)throws Exception{
+        final long down=SystemClock.uptimeMillis();
+        runOnMainSync(()->{
+            float w=(Float)field(v,"cellWidth"),h=(Float)field(v,"cellHeight");
+            motion(v,down,down,MotionEvent.ACTION_DOWN,v.getPaddingLeft()+w*3.5f,v.getPaddingTop()+h*.5f);
+        });
+        Thread.sleep(android.view.ViewConfiguration.getLongPressTimeout()+200L);
+        runOnMainSync(()->{
+            float w=(Float)field(v,"cellWidth"),h=(Float)field(v,"cellHeight");
+            float x=v.getPaddingLeft()+w*(multi?9.5f:3.5f),y=v.getPaddingTop()+h*(multi?1.5f:.5f);
+            if(multi)motion(v,down,SystemClock.uptimeMillis(),MotionEvent.ACTION_MOVE,x,y);
+            motion(v,down,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,x,y);
+        });
+    }
+    private void selectionFixture(TerminalView v,SessionController s)throws Exception{
+        send(s,"printf '\\033[2J\\033[H%s\\n%s\\n' SELECT_ONE SELECT_TWO\r");
+        await(()->contains(s.frame(),"SELECT_ONE")&&contains(s.frame(),"SELECT_TWO")&&s.frame().cursorRow()>=3,10000,"Fixture unavailable");
+        Thread.sleep(300);
+    }
+    private String verifyClipboard(DebianTestActivity a,DebianTestApplication owner,TerminalView v,SessionController s,Bundle out)throws Exception{
+        final android.content.ClipboardManager cb=a.getSystemService(android.content.ClipboardManager.class);
+        final AtomicBoolean empty=new AtomicBoolean();
+        runOnMainSync(()->{v.requestFocus();empty.set(cb!=null&&!cb.hasPrimaryClip());});
+        selectionFixture(v,s);
+        selectFixture(v,true);
+        runOnMainSync(()->{
+            String got=selectedText(v);
+            if(!got.contains("SELECT_ONE")||!got.contains("SELECT_TWO"))throw new AssertionError("Multiline selection incomplete");
+            selectionAction(v,2);
+            if(!selectedText(v).contains("SELECT_ONE")||!selectedText(v).contains("SELECT_TWO"))throw new AssertionError("Select all incomplete");
+            v.clearSelection();
+        });
+        out.putString("selection","ELITE_MULTILINE_SELECTION_AND_ALL_OK");
+        if(!empty.get())return "PERSONAL_CLIPBOARD_PRESERVED; COPY_PASTE_NOT_TESTED";
+        final String one="SELECT_ONE",multi="SELECT_ONE\nSELECT_TWO";
+        final String label="Elite E14 clipboard fixture";
+        final String simple="printf SINGLE >> /root/e14-clipboard-single";
+        final String cancel="printf BAD >> /root/e14-clipboard-cancel\n# cancel";
+        final String confirmed="printf MULTI >> /root/e14-clipboard-multi\n# confirm";
+        final Path root=owner.prepare().root().toPath().resolve("root");
+        final Path single=root.resolve("e14-clipboard-single"),bad=root.resolve("e14-clipboard-cancel"),good=root.resolve("e14-clipboard-multi");
+        try{
+            selectFixture(v,false);
+            runOnMainSync(()->{
+                if(cb.hasPrimaryClip())throw new AssertionError("Clipboard changed before copy; preserved");
+                if(!one.equals(selectedText(v)))throw new AssertionError("Single selection differs");
+                selectionAction(v,0);
+                if(!one.equals(cb.getPrimaryClip().getItemAt(0).getText().toString()))throw new AssertionError("Single clipboard mismatch");
+            });
+            out.putString("copySingle","ELITE_COPY_SINGLE_EXACT_OK");
+            selectFixture(v,true);
+            runOnMainSync(()->{
+                if(!one.equals(cb.getPrimaryClip().getItemAt(0).getText().toString()))throw new AssertionError("Clipboard changed before second copy");
+                if(!multi.equals(selectedText(v)))throw new AssertionError("Multiline selection differs from expected hard break");
+                selectionAction(v,0);
+                if(!multi.equals(cb.getPrimaryClip().getItemAt(0).getText().toString()))throw new AssertionError("Multiline clipboard mismatch");
+                cb.setPrimaryClip(android.content.ClipData.newPlainText(label,simple));
+            });
+            out.putString("copyMulti","ELITE_COPY_MULTILINE_EXACT_OK");
+            selectFixture(v,false);
+            runOnMainSync(()->{selectionAction(v,1);if(!v.sendKey(TerminalInput.Key.ENTER))throw new AssertionError("Enter rejected");});
+            await(()->Files.exists(single),8000,"Single clipboard command missing");
+            check("SINGLE".equals(new String(Files.readAllBytes(single),StandardCharsets.UTF_8)),"Single clipboard duplication or loss");
+            out.putString("pasteSingle","ELITE_CONTEXT_PASTE_SINGLE_EXACT_OK");
+            selectionFixture(v,s);
+            selectFixture(v,false);
+            runOnMainSync(()->{
+                cb.setPrimaryClip(android.content.ClipData.newPlainText(label,cancel));
+                selectionAction(v,1);
+                android.app.AlertDialog d=(android.app.AlertDialog)field(v,"pendingPaste");
+                if(d==null||!d.isShowing())throw new AssertionError("Clipboard multiline guard missing");
+                d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick();
+            });
+            Thread.sleep(400);
+            check(!Files.exists(bad),"Canceled clipboard executed");
+            selectFixture(v,false);
+            runOnMainSync(()->{
+                cb.setPrimaryClip(android.content.ClipData.newPlainText(label,confirmed));
+                selectionAction(v,1);
+                android.app.AlertDialog d=(android.app.AlertDialog)field(v,"pendingPaste");
+                if(d==null||!d.isShowing())throw new AssertionError("Confirmed clipboard guard missing");
+                d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+            });
+            Thread.sleep(400);check(!Files.exists(good),"Clipboard executed without Enter");
+            runOnMainSync(()->{if(!v.sendKey(TerminalInput.Key.ENTER))throw new AssertionError("Multiline Enter rejected");});
+            await(()->Files.exists(good),8000,"Confirmed clipboard did not reach shell");
+            check("MULTI".equals(new String(Files.readAllBytes(good),StandardCharsets.UTF_8))&&!Files.exists(bad),"Multiline clipboard duplicate/loss or canceled execution");
+            return "ELITE_CLIPBOARD_SINGLE_MULTI_CANCEL_CONFIRM_OK";
+        }finally{
+            runOnMainSync(()->{
+                if(cb.hasPrimaryClip()){
+                    android.content.ClipDescription d=cb.getPrimaryClipDescription();
+                    if(d!=null&&(label.contentEquals(d.getLabel())||"Terminal Elite".contentEquals(d.getLabel()))){
+                        android.content.ClipData clip=cb.getPrimaryClip();
+                        if(clip!=null&&clip.getItemCount()==1){
+                            CharSequence t=clip.getItemAt(0).getText();
+                            if(t!=null&&(one.contentEquals(t)||multi.contentEquals(t)||simple.contentEquals(t)||cancel.contentEquals(t)||confirmed.contentEquals(t)))cb.clearPrimaryClip();
+                        }
+                    }
+                }
+            });
+            Files.deleteIfExists(single);Files.deleteIfExists(bad);Files.deleteIfExists(good);
+        }
+    }
     @Override public void onStart(){
         Bundle out=new Bundle();int code=Activity.RESULT_CANCELED;String phase="launch";
         DebianTestApplication owner=(DebianTestApplication)getTargetContext().getApplicationContext();
@@ -220,7 +338,10 @@ public final class DebianUxInstrumentation extends Instrumentation {
             TerminalView v=a.screen().terminal();
             SessionController s=owner.sessions().selected().controller();
             await(()->v.getWidth()>0&&v.getHeight()>0&&s.state()==SessionController.State.RUNNING&&s.frame()!=null,10000,"Session not running");
-            if(zoomOnly){
+            if(clipboardOnly){
+                phase="clipboard-only";
+                out.putString("stream",verifyClipboard(a,owner,v,s,out)+"\n");code=Activity.RESULT_OK;
+            }else if(zoomOnly){
                 phase="zoom-only";
                 verifyZoom(v,s);
                 out.putString("stream","ELITE_PINCH_CONTENT_GEOMETRY_OK\n");code=Activity.RESULT_OK;
