@@ -102,8 +102,8 @@ def main():
     if args.native_only:
         print("ELITE_NATIVE_SOURCES_VERIFIED", len(native_sources(dest)))
         return
-    docs = ROOT / "docs/evidencias"
-    records = json.loads((docs / "workmanager-dependencias-etapa14.json").read_text())
+    docs = ROOT / "docs/insumos"
+    records = json.loads((docs / "workmanager-dependencias.json").read_text())
     require(len(records) == 35 and len({r["name"] for r in records}) == 35,
             "Unexpected WorkManager inventory")
     for r in records:
@@ -112,8 +112,8 @@ def main():
         require(urllib.parse.urlsplit(r["url"]).path.endswith("/" + name), "Filename/URL mismatch")
         fetch(r["url"], target, r["sha256"], int(r["size"]))
         fetch(r["url"].rsplit(".", 1)[0] + ".pom", target.with_suffix(".pom"), r["pom_sha256"])
-    security = json.loads((docs / "debian-security-debs-etapa11.json").read_text())
-    source = json.loads((docs / "debian-security-sources-etapa11.json").read_text())
+    security = json.loads((docs / "debian-security-debs.json").read_text())
+    source = json.loads((docs / "debian-security-sources.json").read_text())
     require(set(security) == {"libzstd1", "login.defs", "passwd"}, "Unexpected security inventory")
     for name, r in security.items():
         f = PurePosixPath(r["Filename"])

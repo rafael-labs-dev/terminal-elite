@@ -81,7 +81,7 @@ import sys,hashlib,json
 from pathlib import Path
 source,target=map(Path,sys.argv[1:])
 target.mkdir()
-records=json.loads(Path("docs/evidencias/debian-security-debs-etapa11.json").read_text())
+records=json.loads(Path("docs/insumos/debian-security-debs.json").read_text())
 assert set(records)=={"libzstd1","login.defs","passwd"}
 for name,record in records.items():
     path=source/(name+".deb")
@@ -187,7 +187,7 @@ APKSIG
         classpath="$classpath:$jar";extra_dex+=("$jar")
     done
     cp -a "$out/workmanager/notices" "$out/assets/licencas/workmanager"
-    cp docs/evidencias/workmanager-dependencias-etapa14.json "$out/assets/licencas/workmanager/INVENTARIO.json"
+    cp docs/insumos/workmanager-dependencias.json "$out/assets/licencas/workmanager/INVENTARIO.json"
     if [[ -d "$out/workmanager/stage/META-INF" ]]; then cp -a "$out/workmanager/stage/META-INF" "$out/stage/"; fi
 
 fi
