@@ -391,12 +391,12 @@ public final class DebianUxInstrumentation extends Instrumentation {
                 checkHandleBounds(v,f);
                 float hx=v.getPaddingLeft()+handleX(v,0,false,f),hy=v.getPaddingTop()+handleY(v,0,f);
                 motion(v,now,now,MotionEvent.ACTION_DOWN,hx,hy);
-                motion(v,now,now+150,MotionEvent.ACTION_MOVE,hx+w*3.5f,hy);
-                motion(v,now,now+170,MotionEvent.ACTION_UP,hx+w*3.5f,hy);
+                motion(v,now,now+150,MotionEvent.ACTION_MOVE,hx+w*2f,hy);
+                motion(v,now,now+170,MotionEvent.ACTION_UP,hx+w*4f,hy);
                 Object selection=field(v,"selection");
                 try{
                     java.lang.reflect.Method first=selection.getClass().getDeclaredMethod("first");first.setAccessible(true);
-                    if(((Integer)first.invoke(selection))<2)throw new AssertionError("Start handle did not move");
+                    if(((Integer)first.invoke(selection))!=4)throw new AssertionError("Final release coordinate not applied");
                 }catch(ReflectiveOperationException ex){throw new AssertionError(ex);}
                 android.widget.PopupWindow popup=(android.widget.PopupWindow)field(v,"selectionMenu");
                 ((android.widget.Button)((android.widget.LinearLayout)popup.getContentView()).getChildAt(2)).performClick();
