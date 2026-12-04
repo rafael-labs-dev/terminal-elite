@@ -1,0 +1,46 @@
+name: Atualizar indicadores públicos
+on:
+  release:
+    types: [published, unpublished, edited, deleted]
+  schedule:
+    - cron: '37 4 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: elite-public-badges
+  cancel-in-progress: false
+jobs:
+  indicadores:
+    if: github.repository == 'rafael-labs-dev/terminal-elite' && (github.event_name == 'release' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+      - name: Validar e consultar dados oficiais
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 scripts/atualizar-indicadores-publicos.py --self-test
+          python3 scripts/atualizar-indicadores-publicos.py
+          python3 scripts/verificar-escopo-publico.py
+      - name: Atualizar somente os quatro indicadores públicos
+        shell: bash
+        run: |
+          set -euo pipefail
+          paths=(.github/media/versao.svg .github/media/downloads.svg .github/media/licenca.svg .github/media/plataforma.svg)
+          python3 - <<'PY'
+          import subprocess
+          allowed = {".github/media/" + x + ".svg" for x in ("versao", "downloads", "licenca", "plataforma")}
+          changed = set(subprocess.check_output(["git", "diff", "--name-only"]).decode().splitlines())
+          assert changed <= allowed, "Unexpected changes"
+          PY
+          git add -- "${paths[@]}"
+          if git diff --cached --quiet; then echo 'Indicadores já atualizados.'; exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'docs: atualiza indicadores publicos'
+          git push origin HEAD:refs/heads/main

@@ -8,14 +8,14 @@
 <p align="center">
   <img src=".github/media/plataforma.svg" alt="Android 10 ou superior, ARM64">
   <a href="LICENSE"><img src=".github/media/licenca.svg" alt="Licença GPL-3.0"></a>
-  <a href="https://github.com/rafael-labs-dev/terminal-elite/releases"><img src=".github/media/versao.svg" alt="Versão: sem release pública"></a>
-  <a href="https://github.com/rafael-labs-dev/terminal-elite/releases"><img src=".github/media/downloads.svg" alt="Downloads oficiais: 0"></a>
+  <a href="https://github.com/rafael-labs-dev/terminal-elite/releases"><img src=".github/media/versao.svg" alt="Versão estável oficial"></a>
+  <a href="https://github.com/rafael-labs-dev/terminal-elite/releases"><img src=".github/media/downloads.svg" alt="Downloads oficiais do APK"></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/rafael-labs-dev/terminal-elite/releases"><img src=".github/media/baixar.svg" width="300" alt="Consultar downloads oficiais"></a>
 </p>
-<p align="center"><strong>Lançamento oficial em preparação.</strong> Ainda não há APK público para download.</p>
+<p align="center"><strong>Distribuição oficial pelo GitHub Releases.</strong> Consulte o indicador de versão e a página de Releases para saber se há um APK estável disponível.</p>
 
 <p align="center"><a href="#recursos">Recursos</a> · <a href="#interface">Interface</a> · <a href="#compatibilidade">Compatibilidade</a> · <a href="#instalação-e-atualização">Instalação</a> · <a href="#suporte-e-licença">Suporte</a></p>
 
@@ -65,7 +65,7 @@ A compatibilidade depende da versão do Android e dos recursos do dispositivo. N
 
 ## Instalação e atualização
 
-Quando a primeira versão estável estiver disponível, obtenha o APK exclusivamente na página oficial de [Releases](https://github.com/rafael-labs-dev/terminal-elite/releases).
+Quando houver uma versão estável disponível, obtenha o APK exclusivamente na página oficial de [Releases](https://github.com/rafael-labs-dev/terminal-elite/releases).
 
 1. Confira os requisitos e as notas da versão.
 2. Verifique a integridade do APK pelo SHA-256 fornecido com a Release.
