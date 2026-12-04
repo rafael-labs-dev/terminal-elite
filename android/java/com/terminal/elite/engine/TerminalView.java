@@ -797,9 +797,19 @@ public final class TerminalView extends View {
             ClipData clip=manager.getPrimaryClip();
             if(clip==null || clip.getItemCount()!=1) return false;
             CharSequence raw=clip.getItemAt(0).getText();
-            if(raw==null || raw.length()>SessionController.INPUT_CAPACITY) return false;
+            if(raw==null) return false;
+            if(raw.length()>SessionController.INPUT_CAPACITY){showPasteError(TerminalInput.PasteError.INVALID_OR_TOO_LARGE);return false;}
             return requestPaste(raw.toString());
         }catch(SecurityException|IllegalStateException denied){return false;}
+    }
+    private void showPasteError(TerminalInput.PasteError reason){
+        String message;
+        switch(reason){
+            case MODE_UNAVAILABLE: message="O programa atual não oferece colagem multilinha protegida. Nenhum texto foi enviado.";break;
+            case UNSAFE_CONTROL: message="O texto contém caracteres de controle não permitidos. Nenhum texto foi enviado.";break;
+            default: message="Texto inválido ou acima do limite de colagem (64 KiB, incluindo delimitadores).";break;
+        }
+        android.widget.Toast.makeText(getContext(),message,android.widget.Toast.LENGTH_SHORT).show();
     }
     private void dismissPaste(){if(pendingPaste!=null){pendingPaste.dismiss();pendingPaste=null;}}
     private boolean requestPaste(String text){
@@ -820,9 +830,8 @@ public final class TerminalView extends View {
                 dialog.show();return true;
             }
             return pasteText(text);
-        }catch(IllegalArgumentException|IllegalStateException denied){
-            android.widget.Toast.makeText(getContext(),"Colagem indisponível ou conteúdo não seguro para o modo atual.",android.widget.Toast.LENGTH_SHORT).show();return false;
-        }
+        }catch(TerminalInput.PasteException denied){showPasteError(denied.reason);return false;}
+        catch(IllegalStateException denied){return false;}
     }
     private boolean imeText(CharSequence value){
         if(value==null)return false;
@@ -837,7 +846,7 @@ public final class TerminalView extends View {
     private boolean pasteText(String text) {
         boolean accepted=false;
         try { accepted=session!=null && session.sendPaste(text); }
-        catch(IllegalArgumentException denied) { /* no input queued */ }
+        catch(TerminalInput.PasteException denied) {showPasteError(denied.reason);return false;}
         if(accepted) {
             removeCallbacks(selectOnHold);
             if(browsing!=null || pendingHistory!=0 || selection!=null) resetHistory();

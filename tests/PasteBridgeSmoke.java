@@ -119,14 +119,15 @@ public final class PasteBridgeSmoke {
             work.toString(),12,80);
         try {
             waitFor(()->s.frame()!=null && s.frame().bracketedPaste(),"bash bracketed mode");
-            check(s.sendPaste("printf one > paste.txt\nprintf two >> paste.txt"),"bash paste");
+            String script="printf one > paste.txt\r\ncat >> paste.txt <<'EOF'\r\n  two\r\n\tthree\r\nEOF\r\nprintf four >> paste.txt";
+            check(s.sendPaste(script),"bash paste");
             waitFor(()->s.queuedBytes()==0,"paste delivered");
             Thread.sleep(250);
             check(!Files.exists(result),"paste executed before enter");
             check(s.send(TerminalInput.key(TerminalInput.Key.ENTER)),"explicit enter");
             waitFor(()->{
                 try { return Files.exists(result) && new String(Files.readAllBytes(result),
-                    StandardCharsets.US_ASCII).equals("onetwo"); }
+                    StandardCharsets.US_ASCII).equals("one  two\n\tthree\nfour"); }
                 catch(IOException e) { return false; }
             },"confirmed command result");
             check(s.send(TerminalInput.text("exit\n")),"exit");
@@ -137,6 +138,6 @@ public final class PasteBridgeSmoke {
     public static void main(String[] args) throws Exception {
         if(args.length!=2) throw new IllegalArgumentException("terminfo and isolated fixture directory");
         realPty(); rejectedAfterModeChange(); deliveryModes(); realBash(Paths.get(args[0]),Paths.get(args[1]));
-        System.out.println("Paste bridge: exact delimiters, keypad mode, normal paste, unsafe multiline stale-mode rejection and Bash explicit-enter protection passed.");
+        System.out.println("Paste bridge: exact delimiters, keypad mode, live mode transitions, zero/partial writes, large paste, heredoc indentation and Bash explicit-enter protection passed.");
     }
 }

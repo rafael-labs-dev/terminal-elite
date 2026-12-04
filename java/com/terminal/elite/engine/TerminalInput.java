@@ -76,20 +76,26 @@ public final class TerminalInput {
         if(application) return ascii("\033O"+ss3.charAt(i));
         return character(value,false,alt);
     }
+    public enum PasteError { MODE_UNAVAILABLE, UNSAFE_CONTROL, INVALID_OR_TOO_LARGE }
+    public static final class PasteException extends IllegalArgumentException {
+        public final PasteError reason;
+        PasteException(PasteError reason){super(reason.name());this.reason=reason;}
+    }
     /** Explicit paste only. Reject embedded controls rather than silently changing content. */
     public static byte[] paste(CharSequence value,boolean bracketed) {
         String s=Objects.requireNonNull(value).toString();
-        if(s.length()>SessionController.INPUT_CAPACITY) throw new IllegalArgumentException("Paste too large");
+        if(s.length()>SessionController.INPUT_CAPACITY) throw new PasteException(PasteError.INVALID_OR_TOO_LARGE);
         s=s.replace("\r\n","\n").replace('\r','\n');
         for(int i=0;i<s.length();i++) {
             char c=s.charAt(i);
             if(c=='\n' || c=='\t') {
-                if(!bracketed) throw new IllegalArgumentException("Multiline/tab paste requires bracketed mode");
+                if(!bracketed) throw new PasteException(PasteError.MODE_UNAVAILABLE);
             } else if(c<32 || (c>=127 && c<=159))
-                throw new IllegalArgumentException("Control character in paste");
+                throw new PasteException(PasteError.UNSAFE_CONTROL);
         }
         if(s.isEmpty()) return new byte[0];
-        return text(bracketed?"\033[200~"+s+"\033[201~":s);
+        try { return text(bracketed?"\033[200~"+s+"\033[201~":s); }
+        catch(IllegalArgumentException invalid){throw new PasteException(PasteError.INVALID_OR_TOO_LARGE);}
     }
     public static byte[] character(int cp, boolean control, boolean alt) {
         if(!Character.isValidCodePoint(cp) || (cp>=0xd800 && cp<=0xdfff))

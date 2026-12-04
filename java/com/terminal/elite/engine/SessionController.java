@@ -227,7 +227,7 @@ public final class SessionController implements AutoCloseable {
         byte[] framed=TerminalInput.paste(value,true);
         boolean required=false;
         for(byte ch:framed) if(ch==10 || ch==9){required=true;break;}
-        if(required && !bracketed) throw new IllegalArgumentException("Multiline/tab paste requires bracketed mode");
+        if(required && !bracketed) throw new TerminalInput.PasteException(TerminalInput.PasteError.MODE_UNAVAILABLE);
         return enqueue(framed,true,required);
     }
     private boolean enqueue(byte[] bytes,boolean paste,boolean bracketRequired) {
@@ -308,7 +308,7 @@ public final class SessionController implements AutoCloseable {
                         }
                         if(!eof && !input.isEmpty()) {
                             PendingInput first = input.peekFirst();
-                            boolean bracketed=(d.inputModes()&NativeSession.MODE_PASTE)!=0;
+                            boolean bracketed=first.paste&&first.wire==null&&(d.inputModes()&NativeSession.MODE_PASTE)!=0;
                             if(first.wire==null && first.bracketRequired && !bracketed) {
                                 queuedBytes-=first.bytes.length;
                                 input.removeFirst();
