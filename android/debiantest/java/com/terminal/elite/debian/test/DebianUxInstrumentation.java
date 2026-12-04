@@ -251,7 +251,7 @@ public final class DebianUxInstrumentation extends Instrumentation {
             if(!got.contains("SELECT_ONE")||!got.contains("SELECT_TWO"))throw new AssertionError("Multiline selection incomplete");
             selectionAction(v,2);
             if(!selectedText(v).contains("SELECT_ONE")||!selectedText(v).contains("SELECT_TWO"))throw new AssertionError("Select all incomplete");
-            v.clearSelection();
+            if(!v.onKeyDown(android.view.KeyEvent.KEYCODE_ESCAPE,new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.KEYCODE_ESCAPE)))throw new AssertionError("Selection cancel rejected");
         });
         out.putString("selection","ELITE_MULTILINE_SELECTION_AND_ALL_OK");
         if(!empty.get())return "PERSONAL_CLIPBOARD_PRESERVED; COPY_PASTE_NOT_TESTED";
