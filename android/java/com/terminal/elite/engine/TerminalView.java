@@ -55,8 +55,16 @@ public final class TerminalView extends View {
     private boolean multiTouch;
     private int movingHandle;
     private float handleStartX,handleStartY;
-    private static final int HANDLE_RADIUS_DP=8;
+    public static final int HANDLE_MIN_DP=16, HANDLE_DEFAULT_DP=24, HANDLE_MAX_DP=40;
+    public static final String HANDLE_SIZE_PREF="selection_handle_dp";
     private static final int HANDLE_TOUCH_RADIUS_DP=30;
+    private int handleSizeDp=HANDLE_DEFAULT_DP;
+    public int selectionHandleSizeDp(){return handleSizeDp;}
+    public void setSelectionHandleSizeDp(int value){
+        if(value<HANDLE_MIN_DP||value>HANDLE_MAX_DP)throw new IllegalArgumentException("Invalid selection handle size");
+        handleSizeDp=value;
+        invalidate();
+    }
     private final android.content.SharedPreferences appearance;
     private boolean restoringSize;
     private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
@@ -119,6 +127,9 @@ public final class TerminalView extends View {
         setContentDescription("Terminal");
         paint.setTypeface(Typeface.MONOSPACE);
         appearance=context.getSharedPreferences("elite-terminal-appearance",Context.MODE_PRIVATE);
+        Object handle=appearance.getAll().get(HANDLE_SIZE_PREF);
+        if(handle instanceof Integer&&(Integer)handle>=HANDLE_MIN_DP&&(Integer)handle<=HANDLE_MAX_DP)
+            handleSizeDp=(Integer)handle;
         Object stored=appearance.getAll().get("font_sp");
         float saved=stored instanceof Number?((Number)stored).floatValue():14f;
         if(!Float.isFinite(saved)||saved<8||saved>48)saved=14f;
@@ -408,20 +419,24 @@ public final class TerminalView extends View {
         int row=selection.first()/selectedFrame.columns();
         int x=location[0]+Math.max(0,(getWidth()-bar.getMeasuredWidth())/2);
         int y=location[1]+getPaddingTop()+Math.round(row*cellHeight)-bar.getMeasuredHeight()-dp(6);
-        if(y<location[1])y=location[1]+getPaddingTop()+Math.round((selection.last()/selectedFrame.columns()+1)*cellHeight)+dp(12);
+        if(y<location[1])y=location[1]+getPaddingTop()+Math.round((selection.last()/selectedFrame.columns()+1)*cellHeight)+dp(Math.max(12,handleSizeDp/2+4));
         y=Math.min(y,location[1]+Math.max(0,getHeight()-bar.getMeasuredHeight()));
         selectionMenu=popup;popup.showAtLocation(this,Gravity.TOP|Gravity.LEFT,x,y);
     }
     public boolean selectingText(){return selectionValid();}
+    private float handleRadius(SessionController.Frame frame){
+        return Math.max(0,Math.min(dp(handleSizeDp)/2f,
+            Math.min(visibleCols(frame)*cellWidth,visibleRows(frame)*cellHeight)/2f));
+    }
     private float handleX(int cell,boolean end,SessionController.Frame frame){
         float right=visibleCols(frame)*cellWidth;
-        float radius=Math.min(dp(HANDLE_RADIUS_DP),right/2);
+        float radius=handleRadius(frame);
         float boundary=(cell%frame.columns()+(end?1:0))*cellWidth;
         return Math.max(radius,Math.min(right-radius,boundary));
     }
     private float handleY(int cell,SessionController.Frame frame){
         float bottom=visibleRows(frame)*cellHeight;
-        float radius=Math.min(dp(HANDLE_RADIUS_DP),bottom/2);
+        float radius=handleRadius(frame);
         return Math.min(bottom-radius,(cell/frame.columns()+1)*cellHeight);
     }
     private int nearestHandle(float x,float y){
@@ -456,6 +471,7 @@ public final class TerminalView extends View {
                 removeCallbacks(selectOnHold);
                 if(movingHandle==0)postDelayed(selectOnHold,ViewConfiguration.getLongPressTimeout());
                 else{
+                    if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);
                     int cell=movingHandle==1?selection.first():selection.last();
                     handleStartX=getPaddingLeft()+(cell%selectedFrame.columns()+.5f)*cellWidth;
                     handleStartY=getPaddingTop()+(cell/selectedFrame.columns()+.5f)*cellHeight;
@@ -466,7 +482,9 @@ public final class TerminalView extends View {
                 if(index<0) return true;
                 float y=event.getY(index);
                 float x=event.getX(index);
-                if(!touchDragging && (Math.abs(y-touchStartY)>touchSlop || Math.abs(x-touchStartX)>touchSlop)) {
+                float dragThreshold=movingHandle==0?touchSlop:
+                    Math.min(touchSlop,Math.max(1f,Math.min(cellWidth,cellHeight)/2f));
+                if(!touchDragging && (Math.abs(y-touchStartY)>dragThreshold || Math.abs(x-touchStartX)>dragThreshold)) {
                     removeCallbacks(selectOnHold);
                     touchDragging=true;
                     touchLastY=touchStartY;
@@ -637,7 +655,7 @@ public final class TerminalView extends View {
                 int index=i==0?first:last;float x=(index%count+i)*cellWidth,y=(index/count+1)*cellHeight;
                 float cx=handleX(index,i==1,frame),cy=handleY(index,frame);
                 canvas.drawRect(x-dp(1),Math.max(0,y-cellHeight),x+dp(1),cy,paint);
-                canvas.drawCircle(cx,cy,dp(HANDLE_RADIUS_DP),paint);
+                canvas.drawCircle(cx,cy,handleRadius(frame),paint);
             }
         }
         canvas.restoreToCount(save);

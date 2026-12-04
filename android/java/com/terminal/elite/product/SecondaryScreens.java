@@ -8,6 +8,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import com.terminal.elite.engine.TerminalView;
 
 /** Local, independent UI contracts. Persistent preferences are stage 10.
  * No legacy links, key logging, permission escalation or synthetic settings. */
@@ -91,6 +92,16 @@ public final class SecondaryScreens {
             public void onStartTrackingTouch(android.widget.SeekBar b){}
             public void onStopTrackingTouch(android.widget.SeekBar b){}
         });root.addView(margin);
+        android.widget.SeekBar handles=new android.widget.SeekBar(a);
+        handles.setMax(TerminalView.HANDLE_MAX_DP-TerminalView.HANDLE_MIN_DP);
+        handles.setProgress(before.handleSize-TerminalView.HANDLE_MIN_DP);
+        handles.setContentDescription("Tamanho das alças de seleção");
+        TextView handlesText=text(a,"Tamanho das alças de seleção: "+before.handleSize+" dp",14,EliteDialogs.TEXT);root.addView(handlesText);
+        handles.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(android.widget.SeekBar b,int n,boolean user){handlesText.setText("Tamanho das alças de seleção: "+(TerminalView.HANDLE_MIN_DP+n)+" dp");}
+            public void onStartTrackingTouch(android.widget.SeekBar b){}
+            public void onStopTrackingTouch(android.widget.SeekBar b){}
+        });root.addView(handles);
         heading(a,root,"Teclado e interação");
         paragraph(a,root,"O botão Teclado no cabeçalho permanece disponível em todos os modos.");
         android.widget.RadioGroup keyboard=new android.widget.RadioGroup(a);
@@ -111,14 +122,14 @@ public final class SecondaryScreens {
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(b->{
                 try{
                     int mode=0;for(int i=0;i<ids.length;i++)if(keyboard.getCheckedRadioButtonId()==ids[i])mode=i;
-                    BlackNeonScreen.Appearance next=new BlackNeonScreen.Appearance(selectedSize[0],margin.getProgress(),mode,block.isChecked(),keys.isChecked(),panel.isChecked(),wallpaper.isChecked(),systemFont.isChecked(),motion.isChecked());
+                    BlackNeonScreen.Appearance next=new BlackNeonScreen.Appearance(selectedSize[0],margin.getProgress(),mode,block.isChecked(),keys.isChecked(),panel.isChecked(),wallpaper.isChecked(),systemFont.isChecked(),motion.isChecked(),TerminalView.HANDLE_MIN_DP+handles.getProgress());
                     next.save(a);screen.applyAppearance(next);d.dismiss();
                 }catch(java.io.IOException|IllegalArgumentException e){android.widget.Toast.makeText(a,e.getMessage(),android.widget.Toast.LENGTH_LONG).show();}
             });
             d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(b->{
                 BlackNeonScreen.Appearance def=BlackNeonScreen.Appearance.defaults();
                 selectedSize[0]=def.font;size.setProgress((int)def.font-8);sizeText.setText("Tamanho da fonte: "+def.font+" sp");
-                margin.setProgress(def.margin);keyboard.check(ids[def.keyboard]);
+                margin.setProgress(def.margin);handles.setProgress(def.handleSize-TerminalView.HANDLE_MIN_DP);keyboard.check(ids[def.keyboard]);
                 block.setChecked(def.block);keys.setChecked(def.keys);panel.setChecked(def.panel);wallpaper.setChecked(def.wallpaper);systemFont.setChecked(def.systemFont);motion.setChecked(def.reducedMotion);
             });
         });return d;

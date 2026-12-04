@@ -47,6 +47,7 @@ public final class DebianSettingsInstrumentation extends Instrumentation {
             View root=dialog(a).getWindow().getDecorView();
             ((SeekBar)find(root,"Tamanho da fonte",true)).setProgress(18);
             ((SeekBar)find(root,"Margem horizontal",true)).setProgress(9);
+            ((SeekBar)find(root,"Tamanho das alças de seleção",true)).setProgress(32-TerminalView.HANDLE_MIN_DP);
             set(a,"Fonte monoespaçada do Android",true);set(a,"Cursor em bloco (desligado: contorno)",false);
             set(a,"Fundo original Black Neon",false);set(a,"Exibir teclas auxiliares",false);set(a,"Exibir painel do ambiente",false);set(a,"Reduzir animações do menu",true);
             View r=find(root,"Abrir somente pelo botão Teclado",false);if(!(r instanceof RadioButton))throw new AssertionError("Radio missing");r.performClick();if(!((RadioButton)r).isChecked())throw new AssertionError("Radio selection failed");
@@ -62,7 +63,7 @@ public final class DebianSettingsInstrumentation extends Instrumentation {
         runOnMainSync(()->{
             BlackNeonScreen s=a.screen();TerminalView v=s.terminal();
             int px=Math.round(9*a.getResources().getDisplayMetrics().density);
-            if(v.textSizeSp()!=26||v.getPaddingLeft()!=px||v.blockCursor()||v.keyboardMode()!=2||v.touchRequestsKeyboard())throw new AssertionError("Terminal settings not applied");
+            if(v.selectionHandleSizeDp()!=32||v.textSizeSp()!=26||v.getPaddingLeft()!=px||v.blockCursor()||v.keyboardMode()!=2||v.touchRequestsKeyboard())throw new AssertionError("Terminal settings not applied");
             if(((View)field(s,"extraTop")).getVisibility()!=View.GONE||((View)field(s,"extraBottom")).getVisibility()!=View.GONE||((View)field(s,"welcome")).getVisibility()!=View.GONE)throw new AssertionError("Visibility preferences not applied");
             if(!(v.getBackground() instanceof android.graphics.drawable.ColorDrawable))throw new AssertionError("Plain background not applied");
         });
@@ -78,10 +79,10 @@ public final class DebianSettingsInstrumentation extends Instrumentation {
             prior=BlackNeonScreen.Appearance.read(app);app.setInstrumentationMode();
             a=start(app);SessionRegistry.Entry entry=app.sessions().selected();check(entry!=null,"Session unavailable");
             phase="cancel";settings(a);tune(a);button(a,AlertDialog.BUTTON_NEGATIVE);
-            check(BlackNeonScreen.Appearance.read(app).font==prior.font,"Cancel changed saved size");
+            check(BlackNeonScreen.Appearance.read(app).font==prior.font&&BlackNeonScreen.Appearance.read(app).handleSize==prior.handleSize,"Cancel changed saved size");
             phase="save";settings(a);tune(a);button(a,AlertDialog.BUTTON_POSITIVE);verify(a);
             BlackNeonScreen.Appearance saved=BlackNeonScreen.Appearance.read(app);
-            check(saved.font==26&&saved.margin==9&&saved.keyboard==2&&!saved.block&&!saved.keys&&!saved.panel&&!saved.wallpaper&&saved.systemFont&&saved.reducedMotion,"Saved preferences mismatch");
+            check(saved.handleSize==32&&saved.font==26&&saved.margin==9&&saved.keyboard==2&&!saved.block&&!saved.keys&&!saved.panel&&!saved.wallpaper&&saved.systemFont&&saved.reducedMotion,"Saved preferences mismatch");
             check(app.sessions().get(entry.id())!=null&&!entry.controller().isTerminated(),"Appearance killed session");
             out.putString("save","ELITE_SETTINGS_SAVE_CANCEL_LIVE_SESSION_OK");
             phase="reopen";
@@ -93,7 +94,7 @@ public final class DebianSettingsInstrumentation extends Instrumentation {
             check(BlackNeonScreen.Appearance.read(app).font==26,"Canceled restoration changed state");
             settings(a);button(a,AlertDialog.BUTTON_NEUTRAL);button(a,AlertDialog.BUTTON_POSITIVE);
             BlackNeonScreen.Appearance def=BlackNeonScreen.Appearance.read(app);
-            check(def.font==14&&def.margin==3&&def.keyboard==0&&def.block&&def.keys&&def.panel&&def.wallpaper&&!def.systemFont&&!def.reducedMotion,"Defaults not restored");
+            check(def.handleSize==TerminalView.HANDLE_DEFAULT_DP&&def.font==14&&def.margin==3&&def.keyboard==0&&def.block&&def.keys&&def.panel&&def.wallpaper&&!def.systemFont&&!def.reducedMotion,"Defaults not restored");
             out.putString("reset","ELITE_SETTINGS_RESTORE_DEFAULTS_OK");
             phase="expandable keys";
             final DebianTestActivity keyActivity=a;
