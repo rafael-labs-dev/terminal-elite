@@ -1,6 +1,6 @@
 # Etapa 14 — matriz de auditoria funcional
 
-**Estado: aberta.** Inventário inicial com 70 casos, 6 aprovados, 0 reprovados, 7 bloqueados e 57 pendentes. O escopo corrente exclui a Central e os favoritos de comandos, removidos a pedido do proprietário. A reprodução e correção da 1038 ficam registradas abaixo como histórico. Os casos pendentes ainda exigem execução ou complementação do ensaio. As linhas bloqueadas registram o requisito para retomar.
+**Estado: aberta.** Inventário inicial com 70 casos, 6 aprovados, 0 reprovados, 7 bloqueados e 57 pendentes. O escopo corrente exclui a Central e os favoritos de comandos, removidos a pedido do proprietário. A reprodução e correção da 1038 ficam registradas abaixo como histórico. Os casos pendentes ainda exigem execução ou complementação do ensaio. As linhas bloqueadas registram o requisito para retomar. A rodada de consulta de atualização e configurações ficou sem resultado porque o Terminal Elite deixou o primeiro plano após o ensaio de Bash. Retomar com a 1039 aberta no Moto G73.
 
 ## Checkpoints e evidências
 
@@ -10,7 +10,7 @@
 - **E4 — 1039.** Fonte [d33a094](https://github.com/rafael-labs-dev/terminal-elite/commit/d33a094ea447d42191fb953c55032096022e1e35). Remove a entrada, ajuda, implementação e persistência ativa da Central. A migração mantém a preferência histórica no inventário de preservação. [Build oficial](https://github.com/rafael-labs-dev/terminal-elite-engine/actions/runs/47259103100) e [validação pública](https://github.com/rafael-labs-dev/terminal-elite/actions/runs/47259107250) concluídos. CTest 11/11. [APK assinado 1039](https://github.com/rafael-labs-dev/terminal-elite-engine/actions/runs/47259103100/artifacts/15804868945) com SHA-256 `2fff6993e85b935c4fb901e379c185f610306f1271e8517fbf514b394283e235`. O hash da instalação coincide com o artefato. Certificado permanente SHA-256 `9f543792feed96f5b7d95c83372744caf96bf2de47cd60194e4902438fb9d86d`.
 - **E5 — Moto G73, Android 14, 1039.** A árvore da interface obtida via ADB mostrou as sete entradas esperadas do menu, sem a antiga Central. Os dois atalhos de Conexões SSH/SFTP estavam disponíveis e a tela de conexões favoritas abriu. A ajuda abriu pela navegação normal e o ambiente existente iniciou com sessão ativa e estado Pronto para uso.
 - **E6 — Bash no Moto G73.** Na 1039, + criou uma sessão separada. O Bash imprimiu o marcador esperado e exit voltou à sessão anterior. [Captura da saída sintética](evidencias/etapa-14-1039-bash.png).
-- **I1 — inventário.** Menu e teclas da instalação física, complementados pelo código de `BlackNeonScreen`, `SecondaryScreens`, `DebianTestActivity` e `DebianCommands`. O [histórico da issue #2](https://github.com/rafael-labs-dev/terminal-elite/issues/2) contém evidências anteriores, que não contam como aprovação para o APK 1038.
+- **I1 — inventário.** Menu e teclas da instalação física, complementados pelo código de `BlackNeonScreen`, `SecondaryScreens`, `DebianTestActivity` e `DebianCommands`. O [histórico da issue #2](https://github.com/rafael-labs-dev/terminal-elite/issues/2) contém evidências anteriores, que não contam como aprovação para o APK 1039.
 
 | ID | Área | Recurso ou controle | Pré-condição | Passos | Resultado esperado | Resultado observado | Ambiente e versão | Status | Evidência |
 |---|---|---|---|---|---|---|---|---|---|
