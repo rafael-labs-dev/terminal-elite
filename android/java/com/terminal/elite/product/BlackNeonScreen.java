@@ -41,7 +41,7 @@ import com.terminal.elite.engine.TerminalInput;
  * actions are supplied by the owning product, never by legacy shell scripts.
  */
 public final class BlackNeonScreen extends LinearLayout {
-    public enum Action { FILES, PACKAGES, SETTINGS, STORAGE, HELP, ABOUT, EXIT, CONNECTIONS, COMMANDS, UPDATES }
+    public enum Action { FILES, PACKAGES, SETTINGS, STORAGE, HELP, ABOUT, EXIT, CONNECTIONS, UPDATES }
     public interface Host {
         SessionRegistry sessions();
         void create(String name);
@@ -157,10 +157,7 @@ public final class BlackNeonScreen extends LinearLayout {
         divider(actions);
         menu(actions,"Arquivos (armazenamento)","ic_elite_folder",Action.FILES);
         menu(actions,"Gerenciador de pacotes","ic_elite_packages",Action.PACKAGES);
-        if(host.connectionCenters()){
-            menu(actions,"Conexões SSH/SFTP","ic_elite_shield",Action.CONNECTIONS);
-            menu(actions,"Central de comandos","ic_elite_keyboard",Action.COMMANDS);
-        }
+        if(host.connectionCenters())menu(actions,"Conexões SSH/SFTP","ic_elite_shield",Action.CONNECTIONS);
         menu(actions,"Configurações","ic_settings",Action.SETTINGS);
         if(host.updatesCenter())menu(actions,"Atualizações e novidades","ic_elite_info",Action.UPDATES);
         if(!host.connectionCenters()){

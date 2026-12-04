@@ -101,8 +101,10 @@ public final class DebianSettingsInstrumentation extends Instrumentation {
                 catalog.screen().openDrawer();
                 for(String name:new String[]{"Acesso ao armazenamento","Ajuda e documentação","Sobre o Terminal Elite"})
                     if(find(catalog.screen(),name,false)!=null)throw new AssertionError("Duplicate drawer entry "+name);
-                for(String name:new String[]{"Arquivos (armazenamento)","Gerenciador de pacotes","Conexões SSH/SFTP","Central de comandos","Configurações"})
+                for(String name:new String[]{"Arquivos (armazenamento)","Gerenciador de pacotes","Conexões SSH/SFTP","Configurações"})
                     if(find(catalog.screen(),name,false)==null)throw new AssertionError("Missing operational entry "+name);
+                if(find(catalog.screen(),"Central de comandos",false)!=null)
+                    throw new AssertionError("Removed command center in drawer");
                 catalog.screen().closeDrawer();
             });
             open(a,"Configurações");item(a,"Conta e inicialização");button(a,AlertDialog.BUTTON_NEGATIVE);
@@ -129,8 +131,10 @@ public final class DebianSettingsInstrumentation extends Instrumentation {
             final DebianTestActivity target=a;
             runOnMainSync(()->{
                 View root=dialog(target).getWindow().getDecorView();
-                for(String section:new String[]{"Primeiros passos","Pacotes Debian","SSH/SFTP","Central de comandos","Atualizações e dados"})
+                for(String section:new String[]{"Primeiros passos","Pacotes Debian","SSH/SFTP","Atualizações e dados"})
                     if(find(root,section,false)==null)throw new AssertionError("Missing help section "+section);
+                if(find(root,"Central de comandos",false)!=null)
+                    throw new AssertionError("Removed command center in help");
             });
             button(a,AlertDialog.BUTTON_POSITIVE);
             phase="storage";open(a,"Configurações");item(a,"Armazenamento e permissões");check(dialog(a).isShowing(),"Storage dialog unavailable");button(a,AlertDialog.BUTTON_NEGATIVE);

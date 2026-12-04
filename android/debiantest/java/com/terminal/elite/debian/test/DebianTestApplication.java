@@ -7,7 +7,6 @@ import com.terminal.elite.debian.DebianAccount;
 import com.terminal.elite.debian.DebianRemote;
 import com.terminal.elite.debian.DebianPackages;
 import com.terminal.elite.debian.DebianConnections;
-import com.terminal.elite.debian.DebianCommands;
 import com.terminal.elite.engine.SessionRegistry;
 import java.io.*;
 import java.util.HashMap;
@@ -90,8 +89,6 @@ public final class DebianTestApplication extends Application implements androidx
         }finally{synchronized(this){packagePreparing=false;}}
     }
     private DebianConnections connections;
-    private DebianCommands commands;
-    public synchronized DebianCommands commands(){if(commands==null)commands=new DebianCommands(this);return commands;}
     private final Map<Long,String> sessionKinds=new HashMap<>();
     private final java.util.Set<Long> shellSessions=new java.util.HashSet<>();
     public synchronized DebianConnections connections()throws IOException{
@@ -106,31 +103,6 @@ public final class DebianTestApplication extends Application implements androidx
             trackShell(e);
             sessionKinds.keySet().removeIf(id->registry.get(id)==null);
             return e;
-        }
-    }
-    public SessionRegistry.Entry executeLocal(String command,DebianAccount.Profile confirmed)throws IOException{
-        return localCommand(command,confirmed,false);
-    }
-    public SessionRegistry.Entry prepareLocal(String command,DebianAccount.Profile confirmed)throws IOException{
-        return localCommand(command,confirmed,true);
-    }
-    private SessionRegistry.Entry localCommand(String command,DebianAccount.Profile confirmed,boolean prepareOnly)throws IOException{
-        DebianCommands.validateCommand(command);
-        if(prepareOnly&&command.codePoints().anyMatch(Character::isISOControl))throw new IOException("A preparação editável aceita apenas uma linha sem caracteres de controle");
-        DebianEnvironment r=prepare();DebianAccount.Profile current=account().current();
-        if((confirmed==null)!=(current==null)||(confirmed!=null&&(!confirmed.name.equals(current.name)||confirmed.uid!=current.uid||confirmed.defaultUser!=current.defaultUser||confirmed.admin!=current.admin)))throw new IOException("O contexto mudou; confirme novamente");
-        DebianEnvironment.Launch shell=r.interactive(this,r.sessionHome(current),current);
-        java.util.ArrayList<String> args=new java.util.ArrayList<>(java.util.Arrays.asList(shell.argv).subList(0,shell.argv.length-4));
-        if(prepareOnly){
-            // Readline displays the supplied text for editing; no implicit
-            // execution on launch or paste into an existing terminal.
-            String review="IFS= read -er -i \"$1\" -p 'Comando preparado (Enter para revisar): ' cmd || exit 0; printf '\\nComando: %s\\n' \"$cmd\"; IFS= read -r -p 'Executar? [s/N] ' answer || exit 0; case \"$answer\" in s|S) exec /bin/bash --noprofile --norc -c \"$cmd\";; *) exit 0;; esac";
-            java.util.Collections.addAll(args,"/bin/bash","--noprofile","--norc","-c",review,"elite-command",command);
-        }else java.util.Collections.addAll(args,"/bin/bash","--noprofile","--norc","-c",command);
-        synchronized(this){
-            requireUnfrozen();
-            SessionRegistry.Entry e=registry.create(prepareOnly?"Comando preparado":"Comando local",r.executable(),args.toArray(new String[0]),r.environment(),r.work().getPath(),24,80);
-            paths.put(e.id(),shell.cwd);sessionKinds.put(e.id(),"bash • comando local");sessionKinds.keySet().removeIf(id->registry.get(id)==null);return e;
         }
     }
     public synchronized String sessionKind(SessionRegistry.Entry e){return sessionKinds.getOrDefault(e.id(),"bash");}

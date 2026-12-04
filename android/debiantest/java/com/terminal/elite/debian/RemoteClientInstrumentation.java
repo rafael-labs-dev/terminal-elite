@@ -133,10 +133,6 @@ public final class RemoteClientInstrumentation extends Instrumentation {
             send(transfer.controller(),"bye");end(transfer,app,0);
             check(!Files.exists(remotePath),"Remote fixture not removed");
             out.putString("client","ELITE_CLIENT_SSH_CONSENT_SFTP_SESSION_OK");
-            phase="local context";
-            SessionRegistry.Entry localCommand=app.executeLocal("test \"$(id -un)\" = aptfixture && test \"$(pwd)\" = /home/aptfixture && printf ELITE_LOCAL_CONTEXT_OK",p);
-            waitText(localCommand.controller(),"ELITE_LOCAL_CONTEXT_OK");end(localCommand,app,0);
-            out.putString("context","ELITE_CLIENT_LOCAL_COMMAND_CONTEXT_OK");
             phase="disconnect";
             r.stop();
             SessionRegistry.Entry failed=app.connect(f);end(failed,app,255);

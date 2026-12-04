@@ -129,8 +129,6 @@ public final class SecondaryScreens {
         paragraph(a,root,"Em Configurações, altere as preferências de inicialização e os privilégios da conta Debian. Root no Debian é emulado pelo PRoot, não root Android; o PRoot não é uma barreira de isolamento forte entre usuários. Proteja suas credenciais.");
         heading(a,root,"SSH/SFTP");
         paragraph(a,root,"Em Conexões SSH/SFTP, informe servidor DNS/IPv4, porta, usuário e, se necessário, nome da chave privada em ~/.ssh. Confira a impressão digital do host por um canal confiável. Não aceite chaves divergentes. Senhas não são salvas nos favoritos. No SFTP, use ls, put, get e bye. O servidor SSH do próprio aparelho fica em Configurações > Rede e serviços > Serviços SSH/SFTP; ative apenas quando necessário, preferencialmente em rede confiável.");
-        heading(a,root,"Central de comandos");
-        paragraph(a,root,"Organize comandos por categoria. Revise o usuário e o diretório antes de executar. Preparar sem executar abre uma sessão editável para comandos de uma linha, com confirmação posterior. Não guarde senhas ou tokens nos favoritos.");
         heading(a,root,"Dúvidas e solução de problemas");
         paragraph(a,root,"Sem internet? Confira a rede Android e repita a consulta APT. Sem permissão? Verifique a conta Debian ou a autorização de armazenamento correspondente. Conexão SSH recusada? Confira porta, rede, serviço e identidade do servidor. Em caso de falha, preserve os projetos e não apague os dados do aplicativo para tentar reparar.");
         heading(a,root,"Atualizações e dados");

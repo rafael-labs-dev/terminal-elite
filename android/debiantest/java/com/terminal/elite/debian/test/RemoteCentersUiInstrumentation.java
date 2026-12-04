@@ -5,9 +5,8 @@ import android.os.Bundle;
 import android.view.*;
 import android.widget.*;
 import com.terminal.elite.debian.*;
-import com.terminal.elite.engine.*;
+import com.terminal.elite.engine.SessionRegistry;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 
@@ -44,24 +43,10 @@ public final class RemoteCentersUiInstrumentation extends Instrumentation {
             if(inputs.size()!=values.length)throw new AssertionError("Unexpected field count "+inputs.size());
             for(int i=0;i<values.length;i++)inputs.get(i).setText(values[i]);});
     }
-    private static String screen(SessionController c){
-        SessionController.Frame f=c.frame();if(f==null)return "";StringBuilder s=new StringBuilder();
-        for(int r=0;r<f.rows();r++){for(int j=0;j<f.columns();j++)if(f.width(r,j)!=0)s.appendCodePoint(f.codepoint(r,j));s.append('\n');}return s.toString();
-    }
-    private static void waitText(SessionController c,String t)throws Exception{
-        long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(20);
-        while(System.nanoTime()<end){if(screen(c).contains(t))return;if(c.isTerminated())break;Thread.sleep(70);}
-        throw new IOException("Missing output "+t+" / "+c.exitCode());
-    }
-    private static void send(SessionController c,String t)throws IOException{check(c.send(t.getBytes(StandardCharsets.UTF_8)),"PTY refused input");}
-    private static void finishSession(SessionRegistry.Entry e,DebianTestApplication a)throws Exception{
-        check(e.controller().awaitTermination(20000)&&Integer.valueOf(0).equals(e.controller().exitCode()),"Session exit invalid");
-        a.sessions().remove(e.id());
-    }
     @Override public void onStart(){
         Bundle out=new Bundle();int result=Activity.RESULT_CANCELED;String phase="prepare";
         DebianTestApplication app=(DebianTestApplication)getTargetContext().getApplicationContext();
-        DebianTestActivity a=null;String suffix=UUID.randomUUID().toString().substring(0,8),label="Audit "+suffix,cat="Audit",marker="elite-command-"+suffix;
+        DebianTestActivity a=null;String suffix=UUID.randomUUID().toString().substring(0,8),label="Audit "+suffix;
         try{
             check("com.terminal.elite.debian.audit".equals(app.getPackageName()),"Audit only");
             app.prepare();DebianAccount.Profile p=app.account().current();
@@ -79,37 +64,9 @@ public final class RemoteCentersUiInstrumentation extends Instrumentation {
             button(a,AlertDialog.BUTTON_NEGATIVE);
             check(app.connections().list().stream().noneMatch(x->x.label.equals(label)),"Canceled connection saved unexpectedly");
             out.putString("connection_ui","ELITE_CONNECTION_EDITOR_CONFIRM_CANCEL_OK");
-            phase="commands UI";
-            open(a,"Central de comandos");item(a,"Novo comando favorito");
-            String cmd="printf '%s' "+marker+" > "+marker+".txt";
-            set(a,label,cat,cmd);button(a,AlertDialog.BUTTON_POSITIVE);
-            check(new DebianCommands(app).list().stream().anyMatch(x->x.label.equals(label)&&x.command.equals(cmd)),"Favorite not persisted");
-            item(a,cat+" • "+label);item(a,"Duplicar");
-            set(a,label+" copy",cat,cmd);button(a,AlertDialog.BUTTON_POSITIVE);
-            item(a,cat+" • "+label+" copy");item(a,"Editar");set(a,label+" changed",cat,cmd);button(a,AlertDialog.BUTTON_POSITIVE);
-            item(a,cat+" • "+label+" changed");item(a,"Excluir");button(a,AlertDialog.BUTTON_POSITIVE);
-            check(app.commands().list().stream().noneMatch(x->x.label.equals(label+" changed")),"Delete failed");
-            item(a,cat+" • "+label);item(a,"Preparar sem executar");
-            button(a,AlertDialog.BUTTON_POSITIVE);
-            long wait=System.nanoTime()+TimeUnit.SECONDS.toNanos(20);
-            while(!app.sessions().selected().name().equals("Comando preparado")&&System.nanoTime()<wait)Thread.sleep(80);
-            SessionRegistry.Entry pending=app.sessions().selected();check(pending.name().equals("Comando preparado"),"Prepared session absent");
-            waitText(pending.controller(),"Comando preparado");
-            java.io.File file=new java.io.File(app.prepare().root(),p.guestHome().substring(1)+"/"+marker+".txt");
-            check(!file.exists(),"Prepared command ran without consent");
-            send(pending.controller(),"\n");waitText(pending.controller(),"Executar?");
-            send(pending.controller(),"n\n");finishSession(pending,app);check(!file.exists(),"Canceled command ran");
-            phase="prepared execution";
-            SessionRegistry.Entry yes=app.prepareLocal(cmd,p);waitText(yes.controller(),"Comando preparado");
-            send(yes.controller(),"\n");waitText(yes.controller(),"Executar?");send(yes.controller(),"s\n");finishSession(yes,app);
-            check(file.isFile()&&new String(java.nio.file.Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8).equals(marker),"Confirmed prepared command failed");
-            check(file.delete(),"Fixture removal failed");
-            out.putString("command_ui","ELITE_COMMAND_FAVORITES_EDIT_DUPLICATE_DELETE_PREPARE_OK");
             result=Activity.RESULT_OK;
         }catch(Exception|AssertionError e){out.putString("failure",phase+": "+e);}
         finally{
-            try{for(DebianCommands.Favorite f:app.commands().list())if(f.label.equals(label)||f.label.equals(label+" copy")||f.label.equals(label+" changed"))app.commands().remove(f.id);}
-            catch(Exception e){out.putString("cleanup","Fixture cleanup failed: "+e.getMessage());result=Activity.RESULT_CANCELED;}
             if(a!=null){DebianTestActivity finalA=a;runOnMainSync(finalA::finish);}
             for(SessionRegistry.Entry e:app.sessions().entries())app.sessions().remove(e.id());
         }
