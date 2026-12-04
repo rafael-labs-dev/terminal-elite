@@ -279,5 +279,33 @@ int main(void) {
     }
     pos(s,1,5);
     elite_screen_destroy(s);
+    /* Fragmentation of control sequences must not change the decision. */
+    const char *excursion="\033[A\033[B";
+    for(size_t split=0;split<=strlen(excursion);++split) {
+        s=elite_screen_create(32,48);assert(s);feed(s,real_prompt);
+        elite_screen_feed(s,(const uint8_t *)excursion,split);
+        feed(s,excursion+split);
+        s=resize(s,9,14);feed(s,"\r");feed(s,real_tail);
+        s=resize(s,32,48);feed(s,"\r");feed(s,real_tail);
+        p=elite_screen_cells(s);
+        for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i)
+            assert(p[i].codepoint==expected[i]);
+        pos(s,1,5);
+        elite_screen_destroy(s);
+    }
+    /* An edit on an older row is NOT a pure excursion. Its fixed-grid
+       semantics must remain conservative, including after returning. */
+    s=elite_screen_create(32,48);assert(s);feed(s,real_prompt);
+    feed(s,"\033[AX\033[B");
+    assert(elite_screen_row_info(s,0)==48);
+    s=resize(s,9,14);s=resize(s,32,48);
+    assert(elite_screen_row_info(s,0)==48);
+    elite_screen_destroy(s);
+    /* A resize in the middle of an excursion invalidates its proof:
+       old coordinates must never be used to revive discarded metadata. */
+    s=elite_screen_create(32,48);assert(s);feed(s,real_prompt);
+    feed(s,"\033[A");s=resize(s,9,14);feed(s,"\033[B");
+    assert(elite_screen_row_info(s,0)==14);
+    elite_screen_destroy(s);
     puts("Reflow: shrink/grow, history restoration, cursor, hard breaks, printed spaces, wide and combining glyphs, addressed/alternate fallback passed.");
 }
