@@ -78,6 +78,7 @@ public final class TerminalInput {
     }
     public enum PasteError { MODE_UNAVAILABLE, UNSAFE_CONTROL, INVALID_OR_TOO_LARGE }
     public static final class PasteException extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
         public final PasteError reason;
         PasteException(PasteError reason){super(reason.name());this.reason=reason;}
     }
