@@ -15,8 +15,8 @@ import java.nio.file.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class DebianUxInstrumentation extends Instrumentation {
-    private boolean reopen,gboard;
-    @Override public void onCreate(Bundle b){super.onCreate(b);reopen="true".equals(b.getString("reopen"));gboard="true".equals(b.getString("gboard"));start();}
+    private boolean reopen,gboard,zoomOnly;
+    @Override public void onCreate(Bundle b){super.onCreate(b);reopen="true".equals(b.getString("reopen"));gboard="true".equals(b.getString("gboard"));zoomOnly="true".equals(b.getString("zoomOnly"));start();}
     private void capture(DebianTestActivity activity,String filename)throws IOException,InterruptedException{
         waitForIdleSync();Thread.sleep(750);
         android.graphics.Bitmap bitmap=getUiAutomation().takeScreenshot();
@@ -62,6 +62,74 @@ public final class DebianUxInstrumentation extends Instrumentation {
         }
         MotionEvent e=MotionEvent.obtain(down,time,action,count,pp,pc,0,0,1,1,0,0,android.view.InputDevice.SOURCE_TOUCHSCREEN,0);
         try{v.onTouchEvent(e);}finally{e.recycle();}
+    }
+    /** Isolated audit variant only. Assert the logical text, not merely
+     * a smaller/larger number of columns. Never inspect personal sessions. */
+    private static boolean logicalContains(SessionController.Frame frame,String text){
+        if(frame==null)return false;
+        StringBuilder line=new StringBuilder();
+        for(int row=0;row<frame.rows();row++){
+            int info=frame.rowInfo(row);
+            int used=Math.min(frame.columns(),info&1023);
+            for(int col=0;col<used;col++)if(frame.width(row,col)!=0)
+                line.appendCodePoint(frame.codepoint(row,col));
+            if((info&1024)==0){
+                if(line.toString().contains(text))return true;
+                line.setLength(0);
+            }
+        }
+        return line.toString().contains(text);
+    }
+    private static void zoomGesture(TerminalView v,boolean enlarge){
+        long t=SystemClock.uptimeMillis();
+        float from=v.getWidth()*(enlarge?.16f:.88f);
+        float to=v.getWidth()*(enlarge?.88f:.16f);
+        pinch(v,t,t,MotionEvent.ACTION_DOWN,1,from);
+        pinch(v,t,t+10,MotionEvent.ACTION_POINTER_DOWN|(1<<MotionEvent.ACTION_POINTER_INDEX_SHIFT),2,from);
+        for(int i=1;i<=16;i++)
+            pinch(v,t,t+10+i*20,MotionEvent.ACTION_MOVE,2,from+(to-from)*i/16);
+        pinch(v,t,t+350,MotionEvent.ACTION_POINTER_UP|(1<<MotionEvent.ACTION_POINTER_INDEX_SHIFT),2,to);
+        pinch(v,t,t+370,MotionEvent.ACTION_UP,1,to);
+    }
+    private static boolean matchesGeometry(TerminalView v,SessionController.Frame f){
+        if(f==null)return false;
+        float w=(Float)field(v,"cellWidth"),h=(Float)field(v,"cellHeight");
+        int cols=Math.max(1,Math.min(512,(int)((v.getWidth()-v.getPaddingLeft()-v.getPaddingRight())/w)));
+        int rows=Math.max(1,Math.min(512,(int)((v.getHeight()-v.getPaddingTop()-v.getPaddingBottom())/h)));
+        return f.columns()==cols&&f.rows()==rows;
+    }
+    private void verifyZoom(TerminalView v,SessionController s)throws Exception{
+        final float original=v.textSizeSp();
+        final String prompt="Terminal Elite ◆ /root";
+        try{
+            runOnMainSync(()->v.setTextSizeSp(14f));
+            await(()->matchesGeometry(v,s.frame()),10000,"Initial zoom geometry mismatch");
+            long revision=s.frame().revision();
+            send(s,"clear\r");
+            await(()->s.frame()!=null&&s.frame().revision()>revision&&
+                s.frame().cursorRow()==1&&contains(s.frame(),prompt),10000,"Fresh prompt not complete");
+            final int normal=s.frame().columns();
+            for(int cycle=0;cycle<3;cycle++){
+                for(int i=0;i<3;i++){
+                    runOnMainSync(()->zoomGesture(v,true));
+                    await(()->matchesGeometry(v,s.frame()),10000,"Enlarged zoom geometry mismatch");
+                    Thread.sleep(250);
+                    check(logicalContains(s.frame(),prompt),"Prompt lost during pinch enlargement");
+                }
+                check(v.textSizeSp()>=40f&&s.frame().columns()<normal,"Extreme pinch enlargement not reached");
+                for(int i=0;i<3;i++){
+                    runOnMainSync(()->zoomGesture(v,false));
+                    await(()->matchesGeometry(v,s.frame()),10000,"Reduced zoom geometry mismatch");
+                    Thread.sleep(250);
+                    check(logicalContains(s.frame(),prompt),"Prompt lost during pinch reduction");
+                }
+                check(v.textSizeSp()<=14f&&s.frame().columns()>=normal,"Pinch reduction not reached");
+                check(contains(s.frame(),prompt),"Prompt remained split after pinch");
+                runOnMainSync(()->v.setTextSizeSp(14f));
+                await(()->matchesGeometry(v,s.frame())&&s.frame().columns()==normal,10000,"Restored zoom geometry mismatch");
+                check(contains(s.frame(),prompt)&&s.frame().cursorRow()==1,"Original prompt/cursor not restored");
+            }
+        }finally{runOnMainSync(()->v.setTextSizeSp(original));}
     }
     // Inspect only exact known fixture/toolbar labels in the IME window.
     // Never dump, copy or log any other keyboard history.
@@ -152,7 +220,11 @@ public final class DebianUxInstrumentation extends Instrumentation {
             TerminalView v=a.screen().terminal();
             SessionController s=owner.sessions().selected().controller();
             await(()->v.getWidth()>0&&v.getHeight()>0&&s.state()==SessionController.State.RUNNING&&s.frame()!=null,10000,"Session not running");
-            if(gboard){
+            if(zoomOnly){
+                phase="zoom-only";
+                verifyZoom(v,s);
+                out.putString("stream","ELITE_PINCH_CONTENT_GEOMETRY_OK\n");code=Activity.RESULT_OK;
+            }else if(gboard){
                 String status=verifyGboard(a,owner,v,s);
                 out.putString("stream",status+"\n");code=Activity.RESULT_OK;
             }else if(reopen){
