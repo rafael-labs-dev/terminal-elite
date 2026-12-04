@@ -89,6 +89,25 @@ public final class SessionRegistry implements AutoCloseable {
         return register(label, () -> new SessionController(executable, argv, environment, directory, rows, columns));
     }
 
+    /** Allocate the lowest unused display number atomically with creation.
+     * Controller IDs remain monotonic and are never recycled.
+     */
+    public synchronized Entry createNumbered(String executable, String[] argv,
+                                             String[] environment, String directory, int rows, int columns) {
+        checkCapacity();
+        int number = 1;
+        while (true) {
+            String label = "Sessão " + number;
+            boolean used = false;
+            for (Entry entry : sessions.values()) {
+                if (label.equals(entry.name())) { used = true; break; }
+            }
+            if (!used)
+                return register(label, () -> new SessionController(executable, argv, environment, directory, rows, columns));
+            number++;
+        }
+    }
+
     // Package-private deterministic driver seam; production sessions use native PTY.
     synchronized Entry create(String name, SessionController.Factory factory, int rows, int columns) {
         String label = validName(name);
