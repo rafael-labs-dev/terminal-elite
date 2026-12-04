@@ -65,7 +65,7 @@ public final class TerminalView extends View {
     // Normalized vector geometry, allocated once. The end is the mirror of
     // the start: both tips point upward and into the selected range.
     private static final int HANDLE_NEON=0xff32d3ff;
-    private static final float HANDLE_SIDE=1.16f,HANDLE_TOP=1.39f,HANDLE_BOTTOM=1.16f;
+    private static final float HANDLE_SIDE=1.20f,HANDLE_TOP=1.42f,HANDLE_BOTTOM=1.20f;
     private final Paint handlePaint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path handleTip=createHandleTip();
     private final RadialGradient handleBody=new RadialGradient(0f,0f,1f,
