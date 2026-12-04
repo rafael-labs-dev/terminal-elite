@@ -18,7 +18,7 @@ def safe(name):
     p=PurePosixPath(name)
     return not p.is_absolute() and ".." not in p.parts and "\\" not in name
 def unpack(source, output, manifest):
-    records=json.loads(Path("docs/evidencias/workmanager-dependencias-etapa14.json").read_text())
+    records=json.loads(Path("docs/insumos/workmanager-dependencias.json").read_text())
     output.mkdir()
     jars=output/"jars";jars.mkdir()
     res=output/"res";res.mkdir()

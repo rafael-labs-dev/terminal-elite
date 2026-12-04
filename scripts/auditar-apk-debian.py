@@ -179,7 +179,7 @@ def inventory(z):
             "Unexpected native ABI")
     require(all("assets/licencas/" + name in names for name in NOTICES), "Missing legal notice")
     require("assets/fonts/LICENSE-DejaVu.txt" in names, "Missing font notice")
-    security = json.loads((Path(__file__).resolve().parent.parent/"docs/evidencias/debian-security-debs-etapa11.json").read_text())
+    security = json.loads((Path(__file__).resolve().parent.parent/"docs/insumos/debian-security-debs.json").read_text())
     require(set(security)=={"libzstd1","login.defs","passwd"},"Security package set changed")
     expected_debs={"assets/security/"+n+".deb" for n in security}
     require({n for n in names if n.endswith(".deb")}==expected_debs,"Unexpected offline package")
