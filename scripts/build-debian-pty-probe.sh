@@ -2,7 +2,7 @@
 set -euo pipefail
 umask 077
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-# Pinned Debian bootstrap and Elite JNI; native compatibility rebuilt from verified upstream sources.
+# Pinned Debian bootstrap and compatibility inputs; official review rebuilds Elite JNI from the checked-out source.
 : "${ANDROID_SDK_ROOT:?}" "${ELITE_TEST_KEY_DIR:?}" "${ELITE_LAB:?}"
 input_mode="${ELITE_DEBIAN_INPUT_MODE:-pinned-apks}"
 [[ "$input_mode" == pinned-apks || "$input_mode" == source-audit ]]
@@ -28,22 +28,59 @@ printf '%s  %s\n' 4d43c1d1690988c6bbb86d661fbf023c7be692de2940b1ab1578a7f67780a6
 "$tools/apksigner" verify "$ELITE_DEBIAN_PROBE_APK"
 "$tools/apksigner" verify "$ELITE_TEST_BASE_APK"
 mkdir -p "$out/assets" "$out/stage/lib/arm64-v8a" "$out/classes" "$out/dex"
-python3 - "$ELITE_DEBIAN_PROBE_APK" "$ELITE_TEST_BASE_APK" "$out" <<'PY'
+python3 - "$ELITE_DEBIAN_PROBE_APK" "$ELITE_TEST_BASE_APK" "$out" "$variant" <<'PY'
 import sys,hashlib
 from zipfile import ZipFile
 from pathlib import Path
 p,j,out=Path(sys.argv[1]),Path(sys.argv[2]),Path(sys.argv[3])
+variant=sys.argv[4]
 items={
 "assets/rootfs.tar.gz":"f4174763674745d5aa978ea067da5da0c9d9bf0d9e780f3a5d12d6379f99de0a",
 "lib/arm64-v8a/libelite_jni.so":"4452244fc99c1d1b92b606039190879791ce310898258ed2b497d3731576db5f"}
 for name,sha in items.items():
+ if variant=="review" and name.endswith("/libelite_jni.so"): continue
  with ZipFile(j if name.endswith("/libelite_jni.so") else p) as z:
   assert z.namelist().count(name)==1
   data=z.read(name)
  assert hashlib.sha256(data).hexdigest()==sha,name
  (out/(name if name.startswith("assets/") else "stage/"+name)).write_bytes(data)
-print("PINNED_DEBIAN_BOOTSTRAP_JNI_OK")
+print("PINNED_DEBIAN_BOOTSTRAP_OK" if variant=="review" else "PINNED_DEBIAN_BOOTSTRAP_JNI_OK")
 PY
+fi
+# A production-shaped review must never use the historical JNI from an APK.
+# Reuse the official pinned NDK and CMake configuration already used in CI.
+if [[ "$variant" == review ]]; then
+    ndk="$ANDROID_SDK_ROOT/ndk/27.2.12479018"
+    if [[ ! -f "$ndk/build/cmake/android.toolchain.cmake" ]]; then
+        echo "Official review requires pinned NDK 27.2.12479018" >&2
+        exit 1
+    fi
+    grep -qx 'Pkg.Revision = 27.2.12479018' "$ndk/source.properties"
+    cmake -S . -B "$out/native" -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+        -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-21 \
+        -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON -DELITE_BUILD_JNI=ON -DBUILD_TESTING=OFF
+    cmake --build "$out/native" -j2
+    lib="$out/native/libelite_jni.so"
+    test -f "$lib"
+    python3 scripts/verificar-exportacoes-jni.py "$lib"
+    python3 - "$lib" <<'ELF'
+import re,subprocess,sys
+p=sys.argv[1]
+def read(*args):return subprocess.check_output(['readelf',*args,p],text=True)
+h=read('-h'); assert re.search(r'Class:\s+ELF64',h) and re.search(r'Machine:\s+AArch64',h)
+assert re.search(r'Type:\s+DYN',h)
+segments=[l.split() for l in read('-lW').splitlines() if l.strip().startswith('LOAD ')]
+assert segments
+for f in segments:
+ assert int(f[-1],16)>=16384 and int(f[1],16)%16384==int(f[2],16)%16384
+ assert not ('W' in ''.join(f[6:-1]) and 'E' in ''.join(f[6:-1]))
+assert '(TEXTREL)' not in read('-dW')
+print('ELITE_JNI_ARM64_16K_OK')
+ELF
+    install -m 644 "$lib" "$out/stage/lib/arm64-v8a/libelite_jni.so"
+    echo "JNI_SHA256=$(sha256sum "$lib" | cut -d' ' -f1)"
+    echo ELITE_JNI_SOURCE_BUILD_OK
 fi
 # Source-built compatibility components validated in the stage 11 audit.
 python3 - "$ELITE_DEBIAN_NATIVE_DIR" "$out/stage/lib/arm64-v8a" "$input_mode" <<'NATIVE'
@@ -135,8 +172,8 @@ assert original=='com.terminal.elite.debian.test'
 assert not root.findall('instrumentation')
 root.set('package','com.terminal.elite')
 root.set('{'+ns+'}sharedUserId','com.terminal.elite')
-root.set('{'+ns+'}versionCode','1056')
-root.set('{'+ns+'}versionName','1056-visual-review')
+root.set('{'+ns+'}versionCode','1057')
+root.set('{'+ns+'}versionName','1057-visual-review')
 for node in root.iter():
  name=node.get('{'+ns+'}name','')
  if node.tag in ('application','activity','service') and name.startswith('.'):
@@ -203,7 +240,7 @@ cp "$out"/dex/classes*.dex "$out/stage/"
 if [[ -d "$out/stage/META-INF" ]]; then (cd "$out/stage" && zip -q -r "$out/base.apk" META-INF); fi
 "$tools/zipalign" -P 16 -f 4 "$out/base.apk" "$out/aligned.apk"
 if [[ "$variant" == review ]]; then
-    apk="$out/Terminal-Elite-1056-visual-review-unsigned.apk"
+    apk="$out/Terminal-Elite-1057-visual-review-unsigned.apk"
     cp "$out/aligned.apk" "$apk"
     python3 scripts/verificar-identidade-produto.py unsigned "$apk" --aapt2 "$tools/aapt2"
 else
@@ -214,6 +251,20 @@ fi
 "$tools/zipalign" -c -P 16 4 "$apk"
 sha256sum "$apk"
 echo "APK=$apk"
+if [[ "$variant" == review ]]; then
+    python3 - "$apk" "$out/native/libelite_jni.so" <<'JNI'
+from zipfile import ZipFile
+from pathlib import Path
+import hashlib,sys
+with ZipFile(sys.argv[1]) as z:
+    name="lib/arm64-v8a/libelite_jni.so"
+    assert z.namelist().count(name)==1
+    actual=hashlib.sha256(z.read(name)).hexdigest()
+    assert actual==hashlib.sha256(Path(sys.argv[2]).read_bytes()).hexdigest()
+    assert actual!="4452244fc99c1d1b92b606039190879791ce310898258ed2b497d3731576db5f"
+    print("ELITE_PACKAGED_JNI_SOURCE_SHA256_OK",actual)
+JNI
+fi
 python3 - "$apk" <<'CHECK'
 import io,sys,tarfile
 from zipfile import ZipFile
