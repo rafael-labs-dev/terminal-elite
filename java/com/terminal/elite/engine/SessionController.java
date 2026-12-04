@@ -19,9 +19,12 @@ public final class SessionController implements AutoCloseable {
     private final Object lock = new Object();
     private static final class PendingInput {
         final byte[] bytes;
-        final boolean bracketRequired;
-        PendingInput(byte[] bytes,boolean bracketRequired) {
-            this.bytes=bytes; this.bracketRequired=bracketRequired;
+        final boolean paste,bracketRequired;
+        // A paste reserves its framed length until its first successful write.
+        // Once any bytes are sent, freeze the wire form until this item ends.
+        byte[] wire;
+        PendingInput(byte[] bytes,boolean paste,boolean bracketRequired) {
+            this.bytes=bytes; this.paste=paste; this.bracketRequired=bracketRequired;
         }
     }
     private final ArrayDeque<PendingInput> input = new ArrayDeque<>();
@@ -216,19 +219,23 @@ public final class SessionController implements AutoCloseable {
         return !closeRequested && (state == State.STARTING || state == State.RUNNING);
     }
     /** All-or-nothing enqueue; false means retry or session unavailable. */
-    public boolean send(byte[] bytes) { return enqueue(bytes,false); }
+    public boolean send(byte[] bytes) { return enqueue(bytes,false,false); }
     public long rejectedPastes() { return rejectedPastes; }
     public boolean sendPaste(CharSequence value) {
         Frame f=frame;
         boolean bracketed=f!=null && f.bracketedPaste();
-        return enqueue(TerminalInput.paste(value,bracketed),bracketed);
+        byte[] framed=TerminalInput.paste(value,true);
+        boolean required=false;
+        for(byte ch:framed) if(ch==10 || ch==9){required=true;break;}
+        if(required && !bracketed) throw new IllegalArgumentException("Multiline/tab paste requires bracketed mode");
+        return enqueue(framed,true,required);
     }
-    private boolean enqueue(byte[] bytes,boolean bracketRequired) {
+    private boolean enqueue(byte[] bytes,boolean paste,boolean bracketRequired) {
         Objects.requireNonNull(bytes);
         synchronized(lock) {
             if(!accepting() || bytes.length > INPUT_CAPACITY - queuedBytes) return false;
             if(bytes.length != 0) {
-                input.addLast(new PendingInput(bytes.clone(),bracketRequired));
+                input.addLast(new PendingInput(bytes.clone(),paste,bracketRequired));
                 queuedBytes += bytes.length;
                 lock.notifyAll();
             }
@@ -291,7 +298,7 @@ public final class SessionController implements AutoCloseable {
                 boolean dirty = false, eof = false, finalHistory = false;
                 long captured = 0;
                 for (;;) {
-                    byte[] chunk = null;
+                    byte[] chunk = null, wire = null;
                     int r = 0,c = 0;
                     synchronized(lock) {
                         if(closeRequested) break;
@@ -301,14 +308,17 @@ public final class SessionController implements AutoCloseable {
                         }
                         if(!eof && !input.isEmpty()) {
                             PendingInput first = input.peekFirst();
-                            if(headOffset==0 && first.bracketRequired &&
-                                (d.inputModes()&NativeSession.MODE_PASTE)==0) {
+                            boolean bracketed=(d.inputModes()&NativeSession.MODE_PASTE)!=0;
+                            if(first.wire==null && first.bracketRequired && !bracketed) {
                                 queuedBytes-=first.bytes.length;
                                 input.removeFirst();
                                 rejectedPastes++;
                             } else {
-                                chunk = Arrays.copyOfRange(first.bytes,headOffset,
-                                    Math.min(first.bytes.length,headOffset + WRITE_CHUNK));
+                                wire=first.wire;
+                                if(wire==null) wire=first.paste&&!bracketed
+                                    ? Arrays.copyOfRange(first.bytes,6,first.bytes.length-6) : first.bytes;
+                                chunk=Arrays.copyOfRange(wire,headOffset,
+                                    Math.min(wire.length,headOffset+WRITE_CHUNK));
                             }
                         }
                     }
@@ -322,9 +332,14 @@ public final class SessionController implements AutoCloseable {
                         synchronized(lock) {
                             if(closeRequested) break;
                             if(count > 0) {
+                                PendingInput first=input.peekFirst();
+                                if(first.wire==null){
+                                    first.wire=wire;
+                                    queuedBytes-=first.bytes.length-wire.length;
+                                }
                                 queuedBytes -= count;
                                 headOffset += count;
-                                if(headOffset == input.peekFirst().bytes.length) {
+                                if(headOffset == first.wire.length) {
                                     input.removeFirst(); headOffset = 0;
                                 }
                             }
