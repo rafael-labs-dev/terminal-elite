@@ -455,7 +455,7 @@ public final class DebianTestActivity extends Activity {
                 }catch(IOException|RuntimeException e){message("Gerenciador de pacotes",e.getMessage());}break;
             case STORAGE:storageAccess();break;
             case HELP:show(SecondaryScreens.debianHelp(this));break;
-            case ABOUT:message("Sobre o Terminal Elite","Debian 13.8 ARM64\nAmbiente Linux no Android • Black Neon\n\nVersão de avaliação técnica. APT/DPKG e centrais SSH/SFTP e comandos disponíveis; homologação definitiva pendente.");break;
+            case ABOUT:message("Sobre o Terminal Elite","Debian 13.8 ARM64\nAmbiente Linux no Android • Black Neon\n\nVersão de avaliação técnica. APT/DPKG e conexões SSH/SFTP disponíveis; homologação definitiva pendente.");break;
             default:throw new IllegalArgumentException();
         }
     }
