@@ -114,6 +114,37 @@ public final class DebianUxInstrumentation extends Instrumentation {
         int rows=Math.max(1,Math.min(512,(int)((v.getHeight()-v.getPaddingTop()-v.getPaddingBottom())/h)));
         return f.columns()==cols&&f.rows()==rows;
     }
+    private static String zoomFrame(TerminalView v,SessionController.Frame f){
+        if(f==null)return "no frame";
+        StringBuilder b=new StringBuilder();
+        b.append("sp=").append(v.textSizeSp()).append(" viewport=").append(v.getWidth()).append("x").append(v.getHeight())
+            .append(" grid=").append(f.rows()).append("x").append(f.columns()).append(" cursor=")
+            .append(f.cursorRow()).append(",").append(f.cursorColumn()).append(" history=").append(f.historyRows())
+            .append(" paste=").append(f.bracketedPaste()).append(" revision=").append(f.revision());
+        for(int row=0;row<Math.min(f.rows(),12);row++){
+            StringBuilder line=new StringBuilder();
+            for(int col=0;col<Math.min(f.columns(),120);col++)
+                if(f.width(row,col)!=0)line.appendCodePoint(f.codepoint(row,col));
+            b.append("\n").append(row).append(" info=").append(f.rowInfo(row)).append(" [").append(line.toString().stripTrailing()).append("]");
+        }
+        return b.toString();
+    }
+    private String zoomHistory(SessionController s)throws Exception{
+        long wanted=s.requestHistory();
+        if(wanted==0)return "history unavailable";
+        await(()->s.historyFrame()!=null&&s.historyFrame().request()==wanted,5000,"History snapshot timeout");
+        SessionController.HistoryFrame h=s.historyFrame();
+        StringBuilder b=new StringBuilder("history rows="+h.historyRows());
+        int back=Math.min(h.historyRows(),12);
+        for(int i=0;i<back;i++){
+            int offset=back-i;
+            StringBuilder line=new StringBuilder();
+            for(int c=0;c<Math.min(h.columns(),120);c++)
+                if(h.width(offset,0,c)!=0)line.appendCodePoint(h.codepoint(offset,0,c));
+            b.append("\n").append(i).append(" info=").append(h.rowInfo(offset,0)).append(" [").append(line.toString().stripTrailing()).append("]");
+        }
+        return b.toString();
+    }
     private void verifyZoom(TerminalView v,SessionController s)throws Exception{
         final float original=v.textSizeSp();
         final String prompt="Terminal Elite ◆ /root";
@@ -124,12 +155,17 @@ public final class DebianUxInstrumentation extends Instrumentation {
             // A clear would recover linear mode and hide resize regressions.
             await(()->s.frame()!=null&&contains(s.frame(),prompt),10000,"Existing prompt not complete");
             final int normal=s.frame().columns();
+            final String initial=zoomFrame(v,s.frame());
             for(int cycle=0;cycle<3;cycle++){
                 for(int i=0;i<3;i++){
                     zoomGesturePaced(v,true);
                     await(()->matchesGeometry(v,s.frame()),10000,"Enlarged zoom geometry mismatch");
                     Thread.sleep(250);
-                    check(logicalContains(s.frame(),prompt),"Prompt lost during pinch enlargement");
+                    if(!logicalContains(s.frame(),prompt)){
+                        String failed=zoomFrame(v,s.frame());
+                        String history=zoomHistory(s);
+                        throw new AssertionError("Prompt lost during pinch enlargement cycle="+cycle+" gesture="+i+"\nINITIAL "+initial+"\nFAILED "+failed+"\n"+history);
+                    }
                 }
                 check(v.textSizeSp()>=40f&&s.frame().columns()<normal,"Extreme pinch enlargement not reached");
                 for(int i=0;i<3;i++){
