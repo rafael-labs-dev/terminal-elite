@@ -271,7 +271,13 @@ public final class DebianUxInstrumentation extends Instrumentation {
             Path proof=owner.prepare().root().toPath().resolve("root/ime-fixture.txt");
             runOnMainSync(()->{
                 v.requestFocus();
-                InputConnection ic=v.onCreateInputConnection(new EditorInfo());
+                EditorInfo normalInfo=new EditorInfo();
+                InputConnection ic=v.onCreateInputConnection(normalInfo);
+                if((normalInfo.inputType & android.text.InputType.TYPE_MASK_CLASS)!=android.text.InputType.TYPE_CLASS_TEXT ||
+                    (normalInfo.inputType & android.text.InputType.TYPE_MASK_VARIATION)!=android.text.InputType.TYPE_TEXT_VARIATION_NORMAL ||
+                    (normalInfo.inputType & android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)==0 ||
+                    (normalInfo.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)!=0)
+                    throw new AssertionError("Terminal IME must use normal text without forced private mode");
                 if(!ic.commitText("printf '%s' '"+value+"' > /root/ime-fixture.txt",1))throw new AssertionError("IME text rejected");
                 if(!ic.commitText("\n",1))throw new AssertionError("IME Enter rejected");
             });
