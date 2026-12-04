@@ -84,7 +84,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
 
     /** Background removal uses the actual APT prompt; no unreviewed cascade or automatic cleanup. */
     public interface RemovalLog {void update(String stage,String output);}
-    private static boolean singleRemoval(String output,String name){
+    static boolean singleRemoval(String output,String name){
         java.util.regex.Matcher plan=java.util.regex.Pattern.compile(
             "(?m)^The following packages will be REMOVED:\\s*\\n((?:[ \\t]+[^\\n]+\\n)+)").matcher(output);
         if(!plan.find()||!plan.group(1).trim().equals(name)||plan.find())return false;
@@ -93,6 +93,8 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
     }
     public void removeInBackground(String name,char[] secret,RemovalLog log)throws IOException{
         Process process=null;byte[] password=null;
+        java.util.concurrent.ScheduledExecutorService deadline=java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
+        java.util.concurrent.atomic.AtomicBoolean decision=new java.util.concurrent.atomic.AtomicBoolean(false);
         try{
             require(validPackage(name),"Nome de pacote inválido");
             DebianAccount.Profile profile=account.current();
@@ -107,7 +109,8 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             if(personal){
                 Collections.addAll(command,"/usr/bin/sudo",profile.passwordless?"-n":"-S","-k","-p","","--");
                 if(!profile.passwordless){
-                    require(secret.length>0,"Informe a senha administrativa");
+                    require(secret.length>0&&secret.length<=1024,"Informe a senha administrativa");
+                    for(char c:secret)require(c!='\n'&&c!='\r'&&c!='\0',"Senha administrativa inválida");
                     java.nio.CharBuffer chars=java.nio.CharBuffer.allocate(secret.length+1);
                     chars.put(secret).put('\n').flip();
                     java.nio.ByteBuffer bytes=java.nio.charset.StandardCharsets.UTF_8.encode(chars);
@@ -123,6 +126,9 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             log.update("Aguardando plano real do APT","");
             process=account.command(personal?profile.uid+":"+profile.gid:"0:0",personal?profile.guestHome():"/root",
                 command.toArray(new String[0])).start();
+            final Process pending=process;
+            // Only expire the pre-confirmation phase; never kill a running DPKG transaction on a timer.
+            deadline.schedule(()->{if(decision.compareAndSet(false,true))pending.destroy();},60,java.util.concurrent.TimeUnit.SECONDS);
             boolean approved=false,answered=false;
             StringBuilder prefix=new StringBuilder(),chunk=new StringBuilder();
             try(java.io.OutputStream input=process.getOutputStream();
@@ -135,9 +141,10 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                     if(!answered){
                         if(prefix.length()<65536)prefix.append(c);
                         if(prefix.length()>=65536||(prefix.length()>=5&&prefix.substring(prefix.length()-5).equals("[Y/n]"))){
-                            approved=prefix.length()<65536&&singleRemoval(prefix.toString(),name);
+                            approved=decision.compareAndSet(false,true)&&prefix.length()<65536&&singleRemoval(prefix.toString(),name);
+                            deadline.shutdownNow();
                             answered=true;
-                            input.write((approved?"y\n":"n\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));input.flush();input.close();
+                            input.write((approved?"y\n":"n\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));input.flush();closeRemovalInput(input);
                             log.update(approved?"Removendo pacote":"Plano não autorizado; operação recusada","");
                         }
                     }
@@ -154,11 +161,12 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             log.update(null,account.root(30,"/usr/bin/apt-get","check")+"\n");
             require(!installed().containsKey(name),"O pacote ainda consta como instalado");
         }catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException("Remoção interrompida; verifique o DPKG",e);}
-        finally{Arrays.fill(secret,'\0');if(password!=null)Arrays.fill(password,(byte)0);
+        finally{deadline.shutdownNow();Arrays.fill(secret,'\0');if(password!=null)Arrays.fill(password,(byte)0);
             if(process!=null&&process.isAlive())process.destroy();
         }
     }
 
+    private static void closeRemovalInput(java.io.OutputStream input)throws IOException{input.close();}
     public boolean canManage()throws IOException{
         DebianAccount.Profile p=account.current();return p==null||!p.defaultUser||p.admin;
     }

@@ -37,9 +37,9 @@ public final class DebianTestApplication extends Application implements androidx
     private SessionRegistry.Entry packageOperation;
     public synchronized DebianPackages packages()throws IOException{return new DebianPackages(this,prepare(),account());}
     public synchronized String packageStatus(){
-        com.terminal.elite.product.PackageCatalogDialog.RemovalState removal=removalState();
+        com.terminal.elite.product.PackageCatalogDialog.RemovalState removal=removalState;
         if(removal!=null)return removal.stage;
-        if(packageOperation==null)return null;
+        if(packageOperation==null){removal=removalState();return removal==null?null:removal.stage;}
         com.terminal.elite.engine.SessionController c=packageOperation.controller();
         return c.isTerminated()?"Última operação: "+(c.exitCode()==null?"interrompida":c.exitCode()==0?"concluída (código 0)":"falha (código "+c.exitCode()+")"):"Operação APT em execução. Consulte a sessão.";
     }
@@ -103,11 +103,11 @@ public final class DebianTestApplication extends Application implements androidx
                     });
                     if(!getSharedPreferences("elite-package-removal",MODE_PRIVATE).edit().remove("pending").commit())
                         throw new IOException("Remoção executada, mas registro final não confirmado");
-                    removalState=new com.terminal.elite.product.PackageCatalogDialog.RemovalState(false,true,"Remoção validada",removalState.logs);
+                    synchronized(this){packagePreparing=false;removalState=new com.terminal.elite.product.PackageCatalogDialog.RemovalState(false,true,"Remoção validada",removalState.logs);}
                 }catch(IOException|RuntimeException e){
-                    removalState=new com.terminal.elite.product.PackageCatalogDialog.RemovalState(false,false,
-                        "Falha: "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage()),removalState.logs);
-                }finally{java.util.Arrays.fill(secret,'\0');synchronized(this){packagePreparing=false;}}
+                    synchronized(this){packagePreparing=false;removalState=new com.terminal.elite.product.PackageCatalogDialog.RemovalState(false,false,
+                        "Falha: "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage()),removalState.logs);}
+                }finally{java.util.Arrays.fill(secret,'\0');}
             },"elite-apt-removal").start();
         }catch(IOException|RuntimeException e){java.util.Arrays.fill(secret,'\0');throw e;}
     }
@@ -119,6 +119,7 @@ public final class DebianTestApplication extends Application implements androidx
             requireUnfrozen();
             if(packagePreparing||(packageOperation!=null&&!packageOperation.controller().isTerminated()))throw new IOException("Já existe uma operação APT nesta central");
             packagePreparing=true;
+            removalState=null;
         }
         try{
             DebianEnvironment r=prepare();DebianAccount.Profile profile=account().current();
