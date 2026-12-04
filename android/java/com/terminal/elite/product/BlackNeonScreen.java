@@ -103,6 +103,7 @@ public final class BlackNeonScreen extends LinearLayout {
         ImageButton create=headerIcon("ic_elite_add","Nova sessão",()->create(null));
         create.setOnLongClickListener(v->{nameDialog(null);return true;});
         titleRow.addView(create,headerActionParams());
+        titleRow.addView(headerIcon("ic_elite_github","Abrir repositório oficial no GitHub",this::openOfficialRepository),headerActionParams());
         titleRow.addView(headerIcon("ic_elite_keyboard","Teclado",this::toggleKeyboard),headerActionParams());
         header.addView(accentLine(),new LayoutParams(-1,dp(3)));
         main.addView(header,new LayoutParams(-1,-2));
@@ -240,6 +241,19 @@ public final class BlackNeonScreen extends LinearLayout {
     }
     private ImageButton headerIcon(String image,String name,Runnable run){
         ImageButton b=icon(image,name,run);b.setBackground(outlined(SURFACE,DIVIDER,8));b.setFocusable(true);return b;
+    }
+    private void openOfficialRepository(){
+        android.content.Intent intent=new android.content.Intent(android.content.Intent.ACTION_VIEW,
+            android.net.Uri.parse("https://github.com/rafael-labs-dev/terminal-elite"));
+        intent.addCategory(android.content.Intent.CATEGORY_BROWSABLE);
+        if(!(getContext() instanceof android.app.Activity))
+            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        try{getContext().startActivity(intent);}
+        catch(android.content.ActivityNotFoundException|SecurityException e){
+            EliteDialogs.builder(getContext()).setTitle("Repositório oficial")
+                .setMessage("Não foi possível abrir o GitHub. Acesse https://github.com/rafael-labs-dev/terminal-elite no navegador.")
+                .setPositiveButton("OK",null).show();
+        }
     }
     private void divider(LinearLayout parent){
         View v=new View(getContext());v.setBackgroundColor(DIVIDER);LayoutParams p=new LayoutParams(-1,dp(1));p.setMargins(0,dp(8),0,dp(8));parent.addView(v,p);
