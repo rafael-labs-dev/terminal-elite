@@ -1,5 +1,9 @@
 # Terminal Elite — continuidade operacional obrigatória
 
+## Checkpoint vigente — E27, paginação e teclas auxiliares (04/12/2026)
+
+Etapa 14 aberta, APK 1043-visual-review permanece instalado no Moto G73. Matriz E27 em `4fe843fedd96a86bf21dd974cd4bd05c083b8961`: 71 casos, 38 aprovados, 0 reprovados, 26 pendentes, 7 bloqueados. ESC, bloqueio de rolagem, PGUP e PGDN aprovados. F1/F2 em eventos Android simulados emitiram ESC OP/OQ; falta teclado físico. Repetição e rolagem por gesto validadas parcialmente em E14-046; falta pinça com restauração exata da fonte fracionária. Sessão 2 descartável encerrada, Sessão 1 preservada. Próximo: seleção, cópia e colagem em cenário controlado que preserve clipboard; pinça e tamanho da fonte sem perda do valor original; demais casos conforme matriz. E14-019 permanece inconclusivo. Nenhuma alteração funcional, APK ou gravação no servidor nesta bateria; etapa 15 não iniciada. Registros abaixo são históricos.
+
 ## Checkpoint vigente — E26, teclas auxiliares no Bash (04/12/2026)
 
 Etapa 14 aberta. APK 1043-visual-review instalado, botão GitHub validado em E24. Matriz E26 em `b3c0cb4058e72a29e1a3fcdced41a680b4a7c8cf`: 71 casos, 34 aprovados, 0 reprovados, 30 pendentes, 7 bloqueados. HOME, END, TAB e quatro setas comprovados no Bash real com marcadores sintéticos e capturas inspecionadas; sessão 2 de ensaio encerrada, sessão 1 preservada. Próximo: ESC, bloqueio de rolagem, PGUP/PGDN (apenas more disponível no ambiente observado), investigar F1/F2 e testar seleção, colagem, repetição e pinça preservando clipboard e fonte fracionária. E14-019 medição temporal inconclusiva em E25; E14-012 requer restauração exata da fonte 11.400722 sp. Demais pendências e bloqueios conforme matriz. Sem mudança funcional, APK, Release ou gravação no servidor; etapa 15 não iniciada. Registros abaixo são históricos.
