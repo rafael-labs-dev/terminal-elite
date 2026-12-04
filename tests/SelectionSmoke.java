@@ -202,7 +202,7 @@ public final class SelectionSmoke {
     private static void clipboardSensitivity() {
         String[] plain={"echo hello", "apt update", "ls /root", "Texto comum", "password", "password:", "printf 'one\\ntwo'", "sha256sum file", "https://example.org/file", "echo E92_FINISHED"};
         for(String value:plain)check(!ClipboardSensitivity.isSensitive(value),"ordinary clipboard classified as secret");
-        String[] sensitive={"PASSWORD=fixture-only", "Senha: fixture-only", "--password fixture-only", "Authorization: Bearer fixture-only", "https://user:fixture-only@example.invalid", "-----BEGIN OPENSSH PRIVATE KEY-----", "API_TOKEN=fixture-only", "ghp_"+"a".repeat(36)};
+        String[] sensitive={"PASSWORD=fixture-only", "Senha: fixture-only", "--password fixture-only", "Authorization: Bearer fixture-only", "https://user:fixture-only@example.invalid", "-----BEGIN OPENSSH PRIVATE KEY-----", "API_TOKEN=fixture-only", "ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "{\"password\": \"fixture-only\"}"};
         for(String value:sensitive)check(ClipboardSensitivity.isSensitive(value),"credential format missed");
         final String line="Senha: fixture-only";
         TerminalSelection.Cells cells=new TerminalSelection.Cells(){
