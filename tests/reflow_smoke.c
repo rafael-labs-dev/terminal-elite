@@ -228,5 +228,20 @@ int main(void) {
         pos(s,1,5);
         elite_screen_destroy(s);
     }
+    /* Readline horizontal editing of the active hard-break input line
+       must not turn the previously wrapped transcript into fixed rows. */
+    s=elite_screen_create(32,48);assert(s);feed(s,real_prompt);
+    s=resize(s,9,14);feed(s,"\r");feed(s,real_tail);
+    feed(s,"abc\b\033[K");
+    s=resize(s,32,48);p=elite_screen_cells(s);
+    for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i) {
+        if(p[i].codepoint!=expected[i]) {
+            fprintf(stderr,"tail edit reflow cell=%u got=%x expected=%x\n",i,p[i].codepoint,expected[i]);
+            assert(p[i].codepoint==expected[i]);
+        }
+    }
+    assert(p[48+5].codepoint=='a'&&p[48+6].codepoint=='b'&&p[48+7].codepoint==' ');
+    pos(s,1,7);
+    elite_screen_destroy(s);
     puts("Reflow: shrink/grow, history restoration, cursor, hard breaks, printed spaces, wide and combining glyphs, addressed/alternate fallback passed.");
 }
