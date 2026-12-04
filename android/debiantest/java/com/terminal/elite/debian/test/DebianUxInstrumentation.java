@@ -49,6 +49,40 @@ public final class DebianUxInstrumentation extends Instrumentation {
         }
         return false;
     }
+    private static float handleGeometry(TerminalView v,String method,Class<?>[] types,Object... args){
+        try{
+            java.lang.reflect.Method m=TerminalView.class.getDeclaredMethod(method,types);
+            m.setAccessible(true);return (Float)m.invoke(v,args);
+        }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+    }
+    private static float handleX(TerminalView v,int cell,boolean end,SessionController.Frame f){
+        return handleGeometry(v,"handleX",new Class<?>[]{int.class,boolean.class,SessionController.Frame.class},cell,end,f);
+    }
+    private static float handleY(TerminalView v,int cell,SessionController.Frame f){
+        return handleGeometry(v,"handleY",new Class<?>[]{int.class,SessionController.Frame.class},cell,f);
+    }
+    private static void checkHandleBounds(TerminalView v,SessionController.Frame f){
+        float w=(Float)field(v,"cellWidth"),h=(Float)field(v,"cellHeight");
+        float right=Math.min(f.columns(),(int)((v.getWidth()-v.getPaddingLeft()-v.getPaddingRight())/w))*w;
+        float bottom=Math.min(f.rows(),(int)((v.getHeight()-v.getPaddingTop()-v.getPaddingBottom())/h))*h;
+        int prior=v.selectionHandleSizeDp();
+        try{
+            for(int dp:new int[]{TerminalView.HANDLE_MIN_DP,TerminalView.HANDLE_DEFAULT_DP,TerminalView.HANDLE_MAX_DP}){
+                v.setSelectionHandleSizeDp(dp);
+                float radius=handleGeometry(v,"handleRadius",new Class<?>[]{SessionController.Frame.class},f);
+                if(!(radius>0))throw new AssertionError("Handle radius");
+                int last=f.rows()*f.columns()-1;
+                for(int cell:new int[]{0,f.columns()-1,last-f.columns()+1,last}){
+                    for(boolean end:new boolean[]{false,true}){
+                        float x=handleX(v,cell,end,f),y=handleY(v,cell,f);
+                        if(x-1.15f*radius<-.01f||x+1.15f*radius>right+.01f||
+                            y-1.38f*radius<-.01f||y+1.15f*radius>bottom+.01f)
+                            throw new AssertionError("Neon handle clipped at "+dp+" dp");
+                    }
+                }
+            }
+        }finally{v.setSelectionHandleSizeDp(prior);}
+    }
     private static void motion(TerminalView v,long down,long time,int action,float x,float y){
         MotionEvent e=MotionEvent.obtain(down,time,action,x,y,0);
         try{v.onTouchEvent(e);}finally{e.recycle();}
@@ -347,9 +381,12 @@ public final class DebianUxInstrumentation extends Instrumentation {
             runOnMainSync(()->{
                 float w=(Float)field(v,"cellWidth"),h=(Float)field(v,"cellHeight");
                 long now=SystemClock.uptimeMillis();
-                motion(v,now,now,MotionEvent.ACTION_DOWN,0,h);
-                motion(v,now,now+150,MotionEvent.ACTION_MOVE,w*3.5f,h);
-                motion(v,now,now+170,MotionEvent.ACTION_UP,w*3.5f,h);
+                SessionController.Frame f=(SessionController.Frame)field(v,"selectedFrame");
+                checkHandleBounds(v,f);
+                float hx=v.getPaddingLeft()+handleX(v,0,false,f),hy=v.getPaddingTop()+handleY(v,0,f);
+                motion(v,now,now,MotionEvent.ACTION_DOWN,hx,hy);
+                motion(v,now,now+150,MotionEvent.ACTION_MOVE,hx+w*3.5f,hy);
+                motion(v,now,now+170,MotionEvent.ACTION_UP,hx+w*3.5f,hy);
                 Object selection=field(v,"selection");
                 try{
                     java.lang.reflect.Method first=selection.getClass().getDeclaredMethod("first");first.setAccessible(true);
