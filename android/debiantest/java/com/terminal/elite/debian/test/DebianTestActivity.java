@@ -320,13 +320,26 @@ public final class DebianTestActivity extends Activity {
                 catch(IOException|RuntimeException e){runOnUiThread(()->{if(!isDestroyed())message("Conexão "+f.protocol(),e.getMessage());});}
             })).create());
     }
+    private String lastLocalCommand;
     private void commandFavorites(){
         try{
             java.util.List<DebianCommands.Favorite> items=owner.commands().list();
-            String[] rows=new String[items.size()+2];rows[0]="Executar comando local";rows[1]="Novo comando favorito";
-            for(int i=0;i<items.size();i++){DebianCommands.Favorite f=items.get(i);rows[i+2]=f.category+" • "+f.label;}
+            String recent=lastLocalCommand;
+            int firstFavorite=recent==null?2:3;
+            String[] rows=new String[items.size()+firstFavorite];
+            rows[0]="Executar comando local";
+            rows[1]="Novo comando favorito";
+            if(recent!=null)rows[2]="Favoritar último comando local";
+            for(int i=0;i<items.size();i++){
+                DebianCommands.Favorite f=items.get(i);
+                rows[i+firstFavorite]=f.category+" • "+f.label;
+            }
             show(EliteDialogs.builder(this).setTitle("Central de comandos").setItems(rows,(d,i)->{
-                if(i==0)commandEditor();else if(i==1)savedCommandEditor(null,false);else savedCommandActions(items.get(i-2));})
+                if(i==0)commandEditor();
+                else if(i==1)savedCommandEditor(null,false);
+                else if(i<firstFavorite)savedCommandEditor(null,false,recent);
+                else savedCommandActions(items.get(i-firstFavorite));
+            })
                 .setNegativeButton("Fechar",null).create());
         }catch(IOException e){message("Comandos favoritos",e.getMessage());}
     }
@@ -342,12 +355,15 @@ public final class DebianTestActivity extends Activity {
             }).setNegativeButton("Voltar",(d,w)->commandFavorites()).create());
     }
     private void savedCommandEditor(DebianCommands.Favorite previous,boolean duplicate){
+        savedCommandEditor(previous,duplicate,previous==null?"":previous.command);
+    }
+    private void savedCommandEditor(DebianCommands.Favorite previous,boolean duplicate,String command){
         android.widget.LinearLayout content=new android.widget.LinearLayout(this);content.setOrientation(android.widget.LinearLayout.VERTICAL);
         int inset=EliteDialogs.dp(this,16);content.setPadding(inset,0,inset,inset);
         int text=android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
         android.widget.EditText label=connectionField(content,"Nome",previous==null?"":previous.label+(duplicate?" (cópia)":""),text);
         android.widget.EditText category=connectionField(content,"Categoria",previous==null?"Geral":previous.category,text);
-        android.widget.EditText cmd=connectionField(content,"Comando Bash local",previous==null?"":previous.command,text);
+        android.widget.EditText cmd=connectionField(content,"Comando Bash local",command,text);
         cmd.setSingleLine(false);cmd.setMinLines(2);cmd.setMaxLines(6);
         android.widget.TextView note=new android.widget.TextView(this);note.setTextColor(EliteDialogs.SECONDARY);note.setText("Não salve senhas, tokens ou outros segredos nos comandos favoritos.");content.addView(note);
         android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(content);
@@ -381,10 +397,13 @@ public final class DebianTestActivity extends Activity {
             .setPositiveButton("Revisar",(d,w)->{
                 String command=cmd.getText().toString();
                 if(command.trim().isEmpty()||command.length()>4096||command.indexOf('\0')>=0){message("Comando local","Comando inválido ou muito longo.");return;}
-                confirmCommand(command);
+                confirmCommand(command,true);
             }).create());
     }
     private void confirmCommand(String command){
+        confirmCommand(command,false);
+    }
+    private void confirmCommand(String command,boolean keepForFavorite){
         try{
             DebianAccount.Profile profile=owner.account().current();
             String user=profile!=null&&profile.defaultUser?profile.name:"root (Debian)";
@@ -392,7 +411,15 @@ public final class DebianTestActivity extends Activity {
                 .setMessage("Usuário: "+user+"\nDiretório: "+(profile!=null&&profile.defaultUser?profile.guestHome():"/root")+
                     "\n\n"+command+"\n\nO comando será executado em uma nova sessão local, não na conexão remota selecionada. Ele pode alterar ou remover arquivos. Não inclua senhas ou tokens.")
                 .setNegativeButton("Cancelar",null).setPositiveButton("Executar",(d,w)->owner.remoteOperation(()->{
-                    try{owner.executeLocal(command,profile);runOnUiThread(()->{if(!isDestroyed()){screen.closeDrawer();owner.foreground();}});}
+                    try{
+                        owner.executeLocal(command,profile);
+                        runOnUiThread(()->{
+                            if(isDestroyed())return;
+                            if(keepForFavorite)lastLocalCommand=command;
+                            screen.closeDrawer();
+                            owner.foreground();
+                        });
+                    }
                     catch(IOException|RuntimeException e){runOnUiThread(()->{if(!isDestroyed())message("Comando local",e.getMessage());});}
                 })).create());
         }catch(IOException e){message("Comando local",e.getMessage());}
