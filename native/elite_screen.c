@@ -266,6 +266,30 @@ unsigned elite_screen_history_row_info(const struct elite_screen *s,size_t index
     if(!s || s->alternate_active || index>=s->history_count) return 0;
     return pack_row_info(s,s->history_meta[(s->history_start+index)%s->history_capacity]);
 }
+/* Copying completed primary rows need not serialize unwritten grid padding
+ * even when arbitrary addressing makes logical reflow unsafe. Keep explicit
+ * spaces, wide continuations, concealed glyphs and visible styled blanks.
+ * Do not infer logical wraps or alter full-width alternate-screen copying. */
+static unsigned selection_info(const struct elite_screen *s,const struct elite_cell *line,unsigned info) {
+    if(s->linear || s->alternate_active || !line) return info;
+    unsigned used=s->columns;
+    while(used) {
+        const struct elite_cell *cell=&line[used-1];
+        if(cell->written || cell->codepoint!=' ' || cell->mark_count ||
+           cell->width!=1 || cell->background!=ELITE_DEFAULT_COLOR ||
+           cell->attributes) break;
+        --used;
+    }
+    return info | (1U<<21) | (used<<11);
+}
+unsigned elite_screen_selection_row_info(const struct elite_screen *s,unsigned row) {
+    if(!s || row>=s->rows) return 0;
+    return selection_info(s,s->cells+(size_t)row*s->columns,elite_screen_row_info(s,row));
+}
+unsigned elite_screen_history_selection_row_info(const struct elite_screen *s,size_t index) {
+    const struct elite_cell *line=elite_screen_history_row(s,index);
+    return line?selection_info(s,line,elite_screen_history_row_info(s,index)):0;
+}
 static bool history_append(struct elite_screen *s, const struct elite_cell *line, struct row_meta meta) {
     if (!history_allocate(s)) return false;
     unsigned slot = (s->history_start + s->history_count) % s->history_capacity;
@@ -462,7 +486,7 @@ static bool promote_last(struct elite_screen *s) {
     cell.width=2;
     s->cells[offset]=cell;
     s->cells[offset+1]=(struct elite_cell){.foreground=cell.foreground,
-        .background=cell.background,.attributes=cell.attributes};
+        .background=cell.background,.attributes=cell.attributes,.written=cell.written};
     unsigned end=col+2;
     if(end>s->meta[s->row].used) s->meta[s->row].used=end;
     s->last_cell=offset;
@@ -578,9 +602,9 @@ static void put(struct elite_screen *s, uint32_t codepoint) {
     if (s->insert) edit_chars(s, width, true);
     erase(s,offset,offset+width);
     s->cells[offset] = (struct elite_cell){.codepoint=codepoint,.foreground=s->foreground,
-                                            .background=s->background,.attributes=s->attributes,.width=width};
+                                            .background=s->background,.attributes=s->attributes,.width=width,.written=1};
     if (width==2)
-        s->cells[offset+1]=(struct elite_cell){.foreground=s->foreground,.background=s->background,.attributes=s->attributes};
+        s->cells[offset+1]=(struct elite_cell){.foreground=s->foreground,.background=s->background,.attributes=s->attributes,.written=1};
     unsigned end=s->column+width;
     if(end>s->meta[s->row].used) s->meta[s->row].used=end;
     s->last_cell=offset;

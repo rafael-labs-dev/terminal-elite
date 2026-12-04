@@ -18,6 +18,7 @@ struct elite_cell {
     uint8_t attributes;
     uint8_t width; /* 0: continuation, 1: narrow, 2: wide lead */
     uint8_t mark_count;
+    uint8_t written; /* Explicit glyph, including printed spaces; fills existing padding. */
     uint32_t marks[ELITE_MARK_LIMIT];
 };
 
@@ -49,6 +50,10 @@ const struct elite_cell *elite_screen_history_row(const struct elite_screen *scr
  * Unknown/addressed layouts report full width and hard breaks. */
 unsigned elite_screen_row_info(const struct elite_screen *screen,unsigned row);
 unsigned elite_screen_history_row_info(const struct elite_screen *screen,size_t index);
+/* Snapshot-only copy extent: bit 21 valid; bits 11-20 occupied columns.
+ * Low row-info bits and conservative reflow semantics remain unchanged. */
+unsigned elite_screen_selection_row_info(const struct elite_screen *screen,unsigned row);
+unsigned elite_screen_history_selection_row_info(const struct elite_screen *screen,size_t index);
 unsigned elite_screen_input_modes(const struct elite_screen *screen);
 bool elite_screen_application_cursor(const struct elite_screen *screen);
 bool elite_screen_cursor_visible(const struct elite_screen *screen);

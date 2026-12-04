@@ -14,6 +14,7 @@ public final class NativeSession implements AutoCloseable {
     public static final int MODE_CURSOR=1, MODE_KEYPAD=2, MODE_PASTE=4;
     public static final int MARK_LIMIT = 9, CELL_FIELDS = 5 + MARK_LIMIT;
     public static final int ROW_USED_MASK = 1023, ROW_SOFT_WRAP = 1024;
+    public static final int ROW_COPY_SHIFT = 11, ROW_COPY_VALID = 1 << 21;
     static { System.loadLibrary("elite_jni"); }
     private long handle;
     private NativeSession(long handle) { this.handle = handle; }

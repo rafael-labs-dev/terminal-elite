@@ -72,9 +72,13 @@ final class TerminalSelection {
             if(i!=start && col==0 && (cells.rowInfo(row-1)&NativeSession.ROW_SOFT_WRAP)==0)
                 result.append('\n');
             int info=cells.rowInfo(row);
-            // Strip only unoccupied cells in completed physical rows. Written
-            // trailing spaces and unknown/addressed layouts retain their extent.
-            if(row<finish/columns && col>=(info&NativeSession.ROW_USED_MASK)) continue;
+            // Completed primary rows can expose a separate copy extent even
+            // when logical reflow is unsafe. Never trim explicit spaces or
+            // guess wraps; keep the selected final row and alternate grid.
+            int used=(info&NativeSession.ROW_COPY_VALID)!=0
+                ? (info>>>NativeSession.ROW_COPY_SHIFT)&NativeSession.ROW_USED_MASK
+                : info&NativeSession.ROW_USED_MASK;
+            if(row<finish/columns && col>=used) continue;
             if(cells.width(row,col)==0) continue;
             // Copy visible text, not SGR-concealed content.
             if((cells.attributes(row,col)&TerminalPalette.CONCEAL)!=0) {
