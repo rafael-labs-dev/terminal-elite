@@ -181,7 +181,7 @@ public final class BlackNeonScreen extends LinearLayout {
         LinearLayout handleRow=row();
         keysDock.addView(handleRow,new LayoutParams(-1,dp(30)));
         View beforeHandle=new View(context);handleRow.addView(beforeHandle,new LayoutParams(0,-1,64));
-        expandKeys=new AuxiliaryToggle(context);
+        expandKeys=new Button(context);
         expandKeys.setAllCaps(false);expandKeys.setTextSize(20);expandKeys.setTypeface(null,Typeface.BOLD);
         expandKeys.setMinWidth(0);expandKeys.setMinimumWidth(0);expandKeys.setMinHeight(0);expandKeys.setMinimumHeight(0);
         expandKeys.setPadding(0,0,0,0);expandKeys.setGravity(Gravity.CENTER);expandKeys.setSingleLine(true);
@@ -371,23 +371,6 @@ public final class BlackNeonScreen extends LinearLayout {
         @SuppressWarnings("deprecation")
         @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
     }
-    /** Dots are decorative; the real Button exposes only the expand/collapse action. */
-    private static final class AuxiliaryToggle extends Button {
-        private final android.graphics.Paint dots=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        AuxiliaryToggle(Context context){super(context);}
-        @Override protected void onDraw(android.graphics.Canvas canvas){
-            super.onDraw(canvas);
-            float d=getResources().getDisplayMetrics().density;
-            if(getWidth()<56*d)return;
-            dots.setColor(isSelected()?0xffb7efff:0xff25c7f5);
-            float cy=getHeight()/2f;
-            for(int side=0;side<2;side++){
-                float cx=side==0?11*d:getWidth()-11*d;
-                for(int col=-1;col<=1;col++)for(int row=-1;row<=0;row++)
-                    canvas.drawCircle(cx+col*3*d,cy+(row+.5f)*4*d,1*d,dots);
-            }
-        }
-    }
     private LinearLayout advancedRow(LinearLayout parent){
         LinearLayout r=row();parent.addView(r,new LayoutParams(-1,dp(38)));return r;
     }
@@ -405,6 +388,14 @@ public final class BlackNeonScreen extends LinearLayout {
         expandKeys.setSelected(keysExpanded);
         expandKeys.setTextColor(keysExpanded?0xfff2f6fa:KEY_PANEL_ACCENT);
         expandKeys.setBackground(outlined(keysExpanded?0xff165269:0xff0b2332,0xff319ab9,12));
+        Drawable left=getContext().getDrawable(res("drawable","ic_elite_key_grip")).mutate();
+        Drawable right=getContext().getDrawable(res("drawable","ic_elite_key_grip")).mutate();
+        int tint=keysExpanded?0xffb7efff:KEY_PANEL_ACCENT;
+        left.setTint(tint);right.setTint(tint);
+        left.setBounds(0,0,dp(14),dp(12));right.setBounds(0,0,dp(14),dp(12));
+        expandKeys.setPaddingRelative(dp(7),0,dp(7),0);
+        expandKeys.setCompoundDrawablePadding(dp(1));
+        expandKeys.setCompoundDrawablesRelative(left,null,right,null);
     }
     private void toggleExtraPanel(){
         if(preparing||!started||drawerOpen())return;
