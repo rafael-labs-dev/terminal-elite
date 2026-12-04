@@ -146,17 +146,22 @@ public final class PackageCatalogDialog {
             row.addView(left,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.leftMargin=dp(activity,8);row.addView(right,p);
         }
         void enabled(){find.setEnabled(!busy);updates.setEnabled(!busy);search.setEnabled(!busy);list.setEnabled(!busy);refresh.setEnabled(!busy&&admin);verify.setEnabled(!busy&&admin);recover.setEnabled(!busy&&admin);}
+        String operationContext(){
+            RemovalState latest=removal==null?null:removal.state();
+            if(latest==null)return initialStatus;
+            return "Última remoção: "+latest.stage+"\n"+(admin?"As alterações usam o APT real.":"Conta sem privilégios administrativos: somente consulta.");
+        }
         void load(String term,boolean onlyUpdates){
-            if(closed||busy)return;busy=true;enabled();summary.setText("Consultando APT e DPKG…");
+            if(closed||busy)return;busy=true;enabled();status.setText(operationContext());summary.setText("Consultando APT e DPKG…");
             worker.execute(()->{try{
                 List<Item> result=source.query(term,onlyUpdates);activity.runOnUiThread(()->{
                     if(closed)return;rows=result.size()>200?result.subList(0,200):result;adapter.notifyDataSetChanged();
-                    status.setText(removal!=null&&removal.state()!=null?removal.state().stage+"\n"+(admin?"As alterações usam o APT real.":"Somente consulta."):initialStatus);
+                    status.setText(operationContext());
                     summary.setText((onlyUpdates?"Atualizações disponíveis: ":term.isEmpty()?"Pacotes instalados: ":"Resultados: ")+result.size()+(result.size()>200?" (refine a busca; exibindo 200)":""));busy=false;enabled();
                 });
             }catch(IOException|RuntimeException e){failed(e);}});
         }
-        void failed(Exception e){activity.runOnUiThread(()->{if(closed)return;busy=false;rows=Collections.emptyList();adapter.notifyDataSetChanged();summary.setText("Consulta indisponível");status.setText("Falha: "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage()));enabled();});}
+        void failed(Exception e){activity.runOnUiThread(()->{if(closed)return;busy=false;rows=Collections.emptyList();adapter.notifyDataSetChanged();summary.setText("Consulta indisponível");status.setText("Falha: "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage())+"\n"+operationContext());enabled();});}
         void details(Item item){
             if(closed||busy)return;busy=true;enabled();
             worker.execute(()->{try{

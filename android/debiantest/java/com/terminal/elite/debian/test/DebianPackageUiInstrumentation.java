@@ -68,6 +68,26 @@ public final class DebianPackageUiInstrumentation extends Instrumentation {
         return false;
     }
     private void window(String text)throws Exception{until(()->clickWindow(text),15,"Confirmation control missing: "+text);}
+    private boolean hasText(View view,String value){
+        if(view instanceof TextView&&((TextView)view).getText().toString().contains(value))return true;
+        if(view instanceof ViewGroup){ViewGroup group=(ViewGroup)view;for(int i=0;i<group.getChildCount();i++)if(hasText(group.getChildAt(i),value))return true;}
+        return false;
+    }
+    private void queryRecovery(DebianTestActivity a)throws Exception{
+        runOnMainSync(()->((EditText)control(a,EditText.class,null)).setText("a"));
+        press(a,"Pesquisar");
+        java.util.concurrent.atomic.AtomicBoolean observed=new java.util.concurrent.atomic.AtomicBoolean();
+        until(()->{runOnMainSync(()->{
+            View root=((AlertDialog)field(a,"dialog")).getWindow().getDecorView();
+            observed.set(hasText(root,"Consulta indisponível")&&hasText(root,"Use pelo menos dois caracteres"));
+        });return observed.get();},30,"Invalid query did not report error");
+        runOnMainSync(()->((EditText)control(a,EditText.class,null)).setText("apt"));
+        press(a,"Pesquisar");
+        until(()->{runOnMainSync(()->{
+            View root=((AlertDialog)field(a,"dialog")).getWindow().getDecorView();
+            observed.set(hasText(root,"Resultados:")&&!hasText(root,"Use pelo menos dois caracteres")&&!hasText(root,"Consulta indisponível")&&hasText(root,"As alterações usam o APT real."));
+        });return observed.get();},30,"Stale query error or missing administrative context");
+    }
     private void queryTree(DebianTestActivity a)throws Exception{
         runOnMainSync(()->((EditText)control(a,EditText.class,null)).setText("tree"));
         press(a,"Pesquisar");
@@ -111,6 +131,7 @@ public final class DebianPackageUiInstrumentation extends Instrumentation {
             a=(DebianTestActivity)startActivitySync(new Intent(owner,DebianTestActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             final DebianTestActivity screen=a;
             until(()->screen.screen()!=null&&owner.sessions().selected()!=null,45,"Terminal unavailable");
+            phase="query recovery";open(a);queryRecovery(a);window("Fechar");
             phase="refresh";open(a);long previous=owner.sessions().selectedId();press(a,"Atualizar lista");window("Abrir no terminal");complete(owner,previous);
             phase="cancel";open(a);queryTree(a);window("Instalar");window("Cancelar");
             check(owner.packages().detail("tree").installed==null,"Cancellation changed package state");

@@ -285,6 +285,11 @@ public final class DebianTestApplication extends Application implements androidx
             if("/mnt/elite-shared".equals(path(entry)))registry.remove(entry.id());
         }
     }
+    synchronized void endSessionsFromNotification()throws IOException{
+        // Do not interrupt the new background APT transaction or close its only progress UI.
+        if(packagePreparing)throw new IOException("Aguarde a conclusão da operação APT antes de encerrar.");
+        endSessions();
+    }
     public synchronized void endSessions(){
         for(SessionRegistry.Entry entry:registry.entries())registry.remove(entry.id());
         paths.clear();sessionKinds.clear();shellSessions.clear();initialized=false;stopRemote();

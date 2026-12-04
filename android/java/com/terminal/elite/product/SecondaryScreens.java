@@ -145,7 +145,7 @@ public final class SecondaryScreens {
         heading(a,root,"Dúvidas e solução de problemas");
         paragraph(a,root,"Sem internet? Confira a rede Android e repita a consulta APT. Sem permissão? Verifique a conta Debian ou a autorização de armazenamento correspondente. Conexão SSH recusada? Confira porta, rede, serviço e identidade do servidor. Em caso de falha, preserve os projetos e não apague os dados do aplicativo para tentar reparar.");
         heading(a,root,"Atualizações e dados");
-        paragraph(a,root,"A central de atualizações automáticas ainda não está disponível nesta versão de avaliação. O ambiente Debian e os arquivos devem ser preservados; não desinstale para resolver problemas. A homologação completa de dispositivos e atualizações ocorrerá antes da distribuição.");
+        paragraph(a,root,"No menu Atualizações e novidades, consulte a versão instalada, o histórico e use Verificar agora. As opções Verificar automaticamente e Notificar novas versões controlam as consultas e avisos; dependem da rede, das permissões e das condições do Android. A atualização do APK exige verificação de integridade, assinatura e confirmação do instalador Android. Encerre seus trabalhos antes de instalar. Preserve o ambiente Debian e os arquivos; não desinstale para resolver problemas. A homologação completa ainda está em andamento.");
         return dialog(a,"Ajuda e documentação",root);
     }
     public static AlertDialog help(Activity a){

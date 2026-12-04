@@ -415,7 +415,15 @@ public final class DebianTestActivity extends Activity {
         if(owner.sessions().activeWorkers()==0)return;
         show(EliteDialogs.builder(this).setTitle("Encerrar Terminal Elite?")
             .setMessage("Todas as sessões serão encerradas e os comandos em execução serão interrompidos. Seus arquivos serão preservados.")
-            .setNegativeButton("Cancelar",null).setPositiveButton("Encerrar",(d,w)->{owner.endSessions();finish();}).create());
+            .setNegativeButton("Cancelar",null).setPositiveButton("Encerrar",(d,w)->endFromNotification()).create());
+    }
+    private void endFromNotification(){
+        try{owner.endSessionsFromNotification();}
+        catch(IOException|RuntimeException e){message("Encerrar Terminal Elite",e.getMessage()==null?"Não foi possível encerrar as sessões.":e.getMessage());return;}
+        setupHandler.removeCallbacks(observeUpdates);
+        // Finish the application task rather than only its current Activity.
+        // Leave the Android process lifecycle to the system.
+        if(isTaskRoot())finishAndRemoveTask();else finishAffinity();
     }
     private void requestNotificationPermission(){
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -600,7 +608,7 @@ public final class DebianTestActivity extends Activity {
     }
     @Override protected void onDestroy(){setupHandler.removeCallbacks(observePreparation);setupHandler.removeCallbacks(observeAccount);setupHandler.removeCallbacks(observeUpdates);if(accountPanel!=null)accountPanel.clearSecrets();super.onDestroy();}
     @Override protected void onStart(){super.onStart();visible=true;if(screen!=null){screen.start();startUpdateObservation();}}
-    @Override protected void onResume(){super.onResume();if(screen!=null){owner.recheckSharedAccess();owner.foreground();}}
+    @Override protected void onResume(){super.onResume();if(!isFinishing()&&screen!=null){owner.recheckSharedAccess();owner.foreground();}}
     @Override protected void onStop(){visible=false;updateCenterOpen=false;setupHandler.removeCallbacks(observeUpdates);if(picker!=null){picker.close();picker=null;}if(dialog!=null)dialog.dismiss();if(screen!=null)screen.stop();super.onStop();}
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed(){if(accountPanel!=null&&accountPanel.working())return;if(screen!=null&&screen.drawerOpen())screen.closeDrawer();else super.onBackPressed();}

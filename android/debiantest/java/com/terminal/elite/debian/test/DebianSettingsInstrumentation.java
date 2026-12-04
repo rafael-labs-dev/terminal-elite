@@ -160,6 +160,7 @@ public final class DebianSettingsInstrumentation extends Instrumentation {
                 View root=dialog(target).getWindow().getDecorView();
                 for(String section:new String[]{"Primeiros passos","Pacotes Debian","SSH/SFTP","Atualizações e dados"})
                     if(find(root,section,false)==null)throw new AssertionError("Missing help section "+section);
+                if(find(root,"No menu Atualizações e novidades, consulte a versão instalada, o histórico e use Verificar agora. As opções Verificar automaticamente e Notificar novas versões controlam as consultas e avisos; dependem da rede, das permissões e das condições do Android. A atualização do APK exige verificação de integridade, assinatura e confirmação do instalador Android. Encerre seus trabalhos antes de instalar. Preserve o ambiente Debian e os arquivos; não desinstale para resolver problemas. A homologação completa ainda está em andamento.",false)==null)throw new AssertionError("Current updater help missing");
                 if(find(root,"Central de comandos",false)!=null)
                     throw new AssertionError("Removed command center in help");
             });
