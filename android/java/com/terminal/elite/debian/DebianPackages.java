@@ -81,6 +81,84 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         }
         return new PackageCatalogDialog.Detail(current,candidate,policy,present!=null&&present.protectedPackage,upgradable);
     }
+
+    /** Background removal uses the actual APT prompt; no unreviewed cascade or automatic cleanup. */
+    public interface RemovalLog {void update(String stage,String output);}
+    private static boolean singleRemoval(String output,String name){
+        java.util.regex.Matcher plan=java.util.regex.Pattern.compile(
+            "(?m)^The following packages will be REMOVED:\\s*\\n((?:[ \\t]+[^\\n]+\\n)+)").matcher(output);
+        if(!plan.find()||!plan.group(1).trim().equals(name)||plan.find())return false;
+        return java.util.regex.Pattern.compile("(?m)^0 upgraded, 0 newly installed, 1 to remove and [0-9]+ not upgraded\\.$").matcher(output).find()
+            &&!output.contains("WARNING:")&&!output.contains("essential packages");
+    }
+    public void removeInBackground(String name,char[] secret,RemovalLog log)throws IOException{
+        Process process=null;byte[] password=null;
+        try{
+            require(validPackage(name),"Nome de pacote inválido");
+            DebianAccount.Profile profile=account.current();
+            require(profile==null||!profile.defaultUser||profile.admin,"A conta atual não possui privilégios administrativos");
+            PackageCatalogDialog.Detail d=detail(name);
+            require(d.installed!=null&&!d.protectedPackage,"Pacote não instalado ou protegido");
+            require(!("sudo".equals(name)&&profile!=null&&profile.admin),"O sudo é necessário para a conta administrativa");
+            require(account.root(30,"/usr/bin/dpkg","--audit").trim().isEmpty(),"DPKG requer recuperação antes da remoção");
+            account.root(30,"/usr/bin/apt-get","check");
+            List<String> command=new ArrayList<>();
+            boolean personal=profile!=null&&profile.defaultUser;
+            if(personal){
+                Collections.addAll(command,"/usr/bin/sudo",profile.passwordless?"-n":"-S","-k","-p","","--");
+                if(!profile.passwordless){
+                    require(secret.length>0,"Informe a senha administrativa");
+                    java.nio.CharBuffer chars=java.nio.CharBuffer.allocate(secret.length+1);
+                    chars.put(secret).put('\n').flip();
+                    java.nio.ByteBuffer bytes=java.nio.charset.StandardCharsets.UTF_8.encode(chars);
+                    password=new byte[bytes.remaining()];bytes.get(password);
+                    Arrays.fill(chars.array(),'\0');if(bytes.hasArray())Arrays.fill(bytes.array(),(byte)0);
+                }
+            }
+            Collections.addAll(command,"/usr/bin/env","LC_ALL=C","DEBIAN_FRONTEND=noninteractive","/usr/bin/apt-get",
+                "-o","Dpkg::Use-Pty=0","-o","APT::Color=0","-o","APT::Get::Assume-Yes=false",
+                "-o","APT::Get::Assume-No=false","-o","APT::Get::AutomaticRemove=false",
+                "-o","APT::Get::Allow-Remove-Essential=false","-o","APT::Get::Allow-Change-Held-Packages=false",
+                "remove","--",name+"-");
+            log.update("Aguardando plano real do APT","");
+            process=account.command(personal?profile.uid+":"+profile.gid:"0:0",personal?profile.guestHome():"/root",
+                command.toArray(new String[0])).start();
+            boolean approved=false,answered=false;
+            StringBuilder prefix=new StringBuilder(),chunk=new StringBuilder();
+            try(java.io.OutputStream input=process.getOutputStream();
+                java.io.Reader output=new java.io.InputStreamReader(process.getInputStream(),java.nio.charset.StandardCharsets.UTF_8)){
+                if(password!=null){input.write(password);input.flush();Arrays.fill(password,(byte)0);}
+                for(int ch;(ch=output.read())!=-1;){
+                    char c=(char)ch;if(c=='\r')c='\n';
+                    if(c!='\n'&&c!='\t'&&Character.isISOControl(c))continue;
+                    chunk.append(c);
+                    if(!answered){
+                        if(prefix.length()<65536)prefix.append(c);
+                        if(prefix.length()>=65536||(prefix.length()>=5&&prefix.substring(prefix.length()-5).equals("[Y/n]"))){
+                            approved=prefix.length()<65536&&singleRemoval(prefix.toString(),name);
+                            answered=true;
+                            input.write((approved?"y\n":"n\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));input.flush();input.close();
+                            log.update(approved?"Removendo pacote":"Plano não autorizado; operação recusada","");
+                        }
+                    }
+                    if(c=='\n'||chunk.length()>=256||answered&&chunk.toString().endsWith("[Y/n]")){
+                        log.update(null,chunk.toString());chunk.setLength(0);
+                    }
+                }
+                if(chunk.length()>0)log.update(null,chunk.toString());
+            }
+            int code=process.waitFor();
+            require(approved&&code==0,"Remoção não confirmada pelo APT (código "+code+"). Nenhuma remoção em cascata é autorizada.");
+            log.update("Validando DPKG e dependências","");
+            require(account.root(30,"/usr/bin/dpkg","--audit").trim().isEmpty(),"DPKG requer recuperação após remoção");
+            log.update(null,account.root(30,"/usr/bin/apt-get","check")+"\n");
+            require(!installed().containsKey(name),"O pacote ainda consta como instalado");
+        }catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException("Remoção interrompida; verifique o DPKG",e);}
+        finally{Arrays.fill(secret,'\0');if(password!=null)Arrays.fill(password,(byte)0);
+            if(process!=null&&process.isAlive())process.destroy();
+        }
+    }
+
     public boolean canManage()throws IOException{
         DebianAccount.Profile p=account.current();return p==null||!p.defaultUser||p.admin;
     }

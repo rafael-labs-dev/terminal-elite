@@ -116,9 +116,15 @@ public final class DebianPackageUiInstrumentation extends Instrumentation {
             check(owner.packages().detail("tree").installed==null,"Cancellation changed package state");
             phase="install";queryTree(a);window("Instalar");previous=owner.sessions().selectedId();window("Abrir no terminal");complete(owner,previous);
             check(owner.packages().detail("tree").installed!=null,"Install not reflected");
-            phase="remove";open(a);queryTree(a);window("Remover");previous=owner.sessions().selectedId();window("Abrir no terminal");complete(owner,previous);
+            phase="remove";open(a);queryTree(a);window("Remover");window("Cancelar");
+            check(owner.packages().detail("tree").installed!=null,"Removal cancellation altered package");
+            queryTree(a);window("Remover");previous=owner.sessions().selectedId();int count=owner.sessions().entries().size();window("Confirmar remoção");
+            until(()->owner.removalState()!=null&&!owner.removalState().running,180,"Background removal did not finish");
+            check(owner.removalState().success,"Background removal failed: "+owner.removalState().stage+" "+owner.removalState().logs);
+            check(owner.sessions().selectedId()==previous&&owner.sessions().entries().size()==count,"Removal created or selected a terminal session");
             check(owner.packages().detail("tree").installed==null,"Removal not reflected");
-            phase="check";open(a);previous=owner.sessions().selectedId();press(a,"Verificar");complete(owner,previous);
+            window("Fechar");
+            phase="check";previous=owner.sessions().selectedId();press(a,"Verificar");complete(owner,previous);
             out.putString("ui","ELITE_APT_DRAWER_SEARCH_CONFIRM_CANCEL_INSTALL_REMOVE_CHECK_OK");
             code=Activity.RESULT_OK;
         }catch(Exception|AssertionError e){out.putString("failure",phase+": "+e);}

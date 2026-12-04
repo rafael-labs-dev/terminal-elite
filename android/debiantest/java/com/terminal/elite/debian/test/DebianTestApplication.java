@@ -37,6 +37,8 @@ public final class DebianTestApplication extends Application implements androidx
     private SessionRegistry.Entry packageOperation;
     public synchronized DebianPackages packages()throws IOException{return new DebianPackages(this,prepare(),account());}
     public synchronized String packageStatus(){
+        com.terminal.elite.product.PackageCatalogDialog.RemovalState removal=removalState();
+        if(removal!=null)return removal.stage;
         if(packageOperation==null)return null;
         com.terminal.elite.engine.SessionController c=packageOperation.controller();
         return c.isTerminated()?"Última operação: "+(c.exitCode()==null?"interrompida":c.exitCode()==0?"concluída (código 0)":"falha (código "+c.exitCode()+")"):"Operação APT em execução. Consulte a sessão.";
@@ -70,8 +72,49 @@ public final class DebianTestApplication extends Application implements androidx
         }
     }
     public synchronized void releaseUpdateFreeze(){updateFrozen=false;autoAttempted=false;}
+
+    private volatile com.terminal.elite.product.PackageCatalogDialog.RemovalState removalState;
+    public com.terminal.elite.product.PackageCatalogDialog.RemovalState removalState(){
+        com.terminal.elite.product.PackageCatalogDialog.RemovalState current=removalState;
+        if(current==null&&getSharedPreferences("elite-package-removal",MODE_PRIVATE).getBoolean("pending",false))
+            return new com.terminal.elite.product.PackageCatalogDialog.RemovalState(false,false,
+                "Operação anterior interrompida. Verifique o DPKG antes de tentar novamente.","");
+        return current;
+    }
+    public boolean removalPasswordRequired()throws IOException{
+        DebianAccount.Profile p=account().current();return p!=null&&p.defaultUser&&!p.passwordless;
+    }
+    public synchronized void startBackgroundRemoval(String name,char[] secret)throws IOException{
+        try{
+            requireUnfrozen();
+            if(packagePreparing||(packageOperation!=null&&!packageOperation.controller().isTerminated()))
+                throw new IOException("Já existe uma operação APT nesta central");
+            if(!getSharedPreferences("elite-package-removal",MODE_PRIVATE).edit().putBoolean("pending",true).commit())
+                throw new IOException("Não foi possível registrar a operação");
+            packagePreparing=true;
+            removalState=new com.terminal.elite.product.PackageCatalogDialog.RemovalState(true,false,"Preparando remoção de "+name,"");
+            new Thread(()->{
+                try{
+                    packages().removeInBackground(name,secret,(stage,output)->{
+                        com.terminal.elite.product.PackageCatalogDialog.RemovalState previous=removalState;
+                        String logs=previous.logs+output;
+                        if(logs.length()>32768)logs=logs.substring(logs.length()-32768);
+                        removalState=new com.terminal.elite.product.PackageCatalogDialog.RemovalState(true,false,stage==null?previous.stage:stage,logs);
+                    });
+                    if(!getSharedPreferences("elite-package-removal",MODE_PRIVATE).edit().remove("pending").commit())
+                        throw new IOException("Remoção executada, mas registro final não confirmado");
+                    removalState=new com.terminal.elite.product.PackageCatalogDialog.RemovalState(false,true,"Remoção validada",removalState.logs);
+                }catch(IOException|RuntimeException e){
+                    removalState=new com.terminal.elite.product.PackageCatalogDialog.RemovalState(false,false,
+                        "Falha: "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage()),removalState.logs);
+                }finally{java.util.Arrays.fill(secret,'\0');synchronized(this){packagePreparing=false;}}
+            },"elite-apt-removal").start();
+        }catch(IOException|RuntimeException e){java.util.Arrays.fill(secret,'\0');throw e;}
+    }
+
     private boolean packagePreparing;
     public void startPackageOperation(String action,String name)throws IOException{
+        if("remove".equals(action))throw new IOException("Use a remoção em segundo plano da central");
         synchronized(this){
             requireUnfrozen();
             if(packagePreparing||(packageOperation!=null&&!packageOperation.controller().isTerminated()))throw new IOException("Já existe uma operação APT nesta central");

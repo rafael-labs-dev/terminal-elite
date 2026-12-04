@@ -451,7 +451,10 @@ public final class DebianTestActivity extends Activity {
                     show(PackageCatalogDialog.connected(this,packages,(action,name)->{
                         owner.startPackageOperation(action,name);
                         runOnUiThread(()->{if(!isDestroyed()){screen.closeDrawer();owner.foreground();}});
-                    },packages.canManage(),owner.packageStatus()));
+                    },packages.canManage(),owner.packageStatus(),new PackageCatalogDialog.Removal(){
+                        public void start(String name,char[] password)throws IOException{owner.startBackgroundRemoval(name,password);}
+                        public PackageCatalogDialog.RemovalState state(){return owner.removalState();}
+                    },owner.removalPasswordRequired()));
                 }catch(IOException|RuntimeException e){message("Gerenciador de pacotes",e.getMessage());}break;
             case STORAGE:storageAccess();break;
             case HELP:show(SecondaryScreens.debianHelp(this));break;
