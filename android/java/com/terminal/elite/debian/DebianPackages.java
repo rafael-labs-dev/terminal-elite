@@ -95,6 +95,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         Process process=null;byte[] password=null;
         java.util.concurrent.ScheduledExecutorService deadline=java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
         java.util.concurrent.atomic.AtomicBoolean decision=new java.util.concurrent.atomic.AtomicBoolean(false);
+        java.util.concurrent.atomic.AtomicBoolean expired=new java.util.concurrent.atomic.AtomicBoolean(false);
         try{
             require(validPackage(name),"Nome de pacote inválido");
             DebianAccount.Profile profile=account.current();
@@ -106,8 +107,9 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             account.root(30,"/usr/bin/apt-get","check");
             List<String> command=new ArrayList<>();
             boolean personal=profile!=null&&profile.defaultUser;
+            final String authPrompt="ELITE_SUDO_AUTH:";
             if(personal){
-                Collections.addAll(command,"/usr/bin/sudo",profile.passwordless?"-n":"-S","-k","-p","","--");
+                Collections.addAll(command,"/usr/bin/env","LC_ALL=C","/usr/bin/sudo",profile.passwordless?"-n":"-S","-k","-p",authPrompt,"--");
                 if(!profile.passwordless){
                     require(secret.length>0&&secret.length<=1024,"Informe a senha administrativa");
                     for(char c:secret)require(c!='\n'&&c!='\r'&&c!='\0',"Senha administrativa inválida");
@@ -123,13 +125,14 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                 "-o","APT::Get::Assume-No=false","-o","APT::Get::AutomaticRemove=false",
                 "-o","APT::Get::Allow-Remove-Essential=false","-o","APT::Get::Allow-Change-Held-Packages=false",
                 "remove","--",name+"-");
-            log.update("Aguardando plano real do APT","");
+            log.update(password!=null?"Autenticando conta administrativa":"Aguardando plano real do APT","");
             process=account.command(personal?profile.uid+":"+profile.gid:"0:0",personal?profile.guestHome():"/root",
                 command.toArray(new String[0])).start();
             final Process pending=process;
             // Only expire the pre-confirmation phase; never kill a running DPKG transaction on a timer.
-            deadline.schedule(()->{if(decision.compareAndSet(false,true))pending.destroy();},60,java.util.concurrent.TimeUnit.SECONDS);
+            deadline.schedule(()->{if(decision.compareAndSet(false,true)){expired.set(true);pending.destroy();}},60,java.util.concurrent.TimeUnit.SECONDS);
             boolean approved=false,answered=false;
+            int authPrompts=0;
             StringBuilder prefix=new StringBuilder(),chunk=new StringBuilder();
             try(java.io.OutputStream input=process.getOutputStream();
                 java.io.Reader output=new java.io.InputStreamReader(process.getInputStream(),java.nio.charset.StandardCharsets.UTF_8)){
@@ -140,6 +143,22 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                     chunk.append(c);
                     if(!answered){
                         if(prefix.length()<65536)prefix.append(c);
+                        if(password!=null&&!expired.get()){
+                            int n=prefix.length();
+                            if(c==':'&&n>=authPrompt.length()&&prefix.substring(n-authPrompt.length()).equals(authPrompt)){
+                                if(++authPrompts>1){
+                                    decision.set(true);deadline.shutdownNow();
+                                    log.update(null,"Senha recusada pelo sudo.\n");
+                                    throw new IOException("Senha administrativa incorreta. Tente novamente.");
+                                }
+                                chunk.setLength(0);
+                            }
+                            if(c=='\n'&&n>=18&&prefix.substring(Math.max(0,n-32)).contains("Sorry, try again.")){
+                                decision.set(true);deadline.shutdownNow();
+                                log.update(null,"Senha recusada pelo sudo.\n");
+                                throw new IOException("Senha administrativa incorreta. Tente novamente.");
+                            }
+                        }
                         if(prefix.length()>=65536||(prefix.length()>=5&&prefix.substring(prefix.length()-5).equals("[Y/n]"))){
                             approved=decision.compareAndSet(false,true)&&prefix.length()<65536&&singleRemoval(prefix.toString(),name);
                             deadline.shutdownNow();
@@ -155,12 +174,14 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                 if(chunk.length()>0)log.update(null,chunk.toString());
             }
             int code=process.waitFor();
+            require(!expired.get(),"Tempo limite antes da confirmação do APT. Nenhuma remoção foi autorizada.");
             require(approved&&code==0,"Remoção não confirmada pelo APT (código "+code+"). Nenhuma remoção em cascata é autorizada.");
             log.update("Validando DPKG e dependências","");
             require(account.root(30,"/usr/bin/dpkg","--audit").trim().isEmpty(),"DPKG requer recuperação após remoção");
             log.update(null,account.root(30,"/usr/bin/apt-get","check")+"\n");
             require(!installed().containsKey(name),"O pacote ainda consta como instalado");
         }catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException("Remoção interrompida; verifique o DPKG",e);}
+        catch(IOException e){if(expired.get())throw new IOException("Tempo limite antes da confirmação do APT. Nenhuma remoção foi autorizada.",e);throw e;}
         finally{deadline.shutdownNow();Arrays.fill(secret,'\0');if(password!=null)Arrays.fill(password,(byte)0);
             if(process!=null&&process.isAlive())process.destroy();
         }
