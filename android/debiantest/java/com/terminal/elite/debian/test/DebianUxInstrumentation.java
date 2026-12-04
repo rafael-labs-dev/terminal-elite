@@ -207,6 +207,12 @@ public final class DebianUxInstrumentation extends Instrumentation {
             });
         }
     }
+    // Propagate assertion failures to the instrumentation thread, not the Activity.
+    private void clipboardMain(Runnable task){
+        java.util.concurrent.atomic.AtomicReference<Throwable> failure=new java.util.concurrent.atomic.AtomicReference<>();
+        runOnMainSync(()->{try{task.run();}catch(AssertionError|RuntimeException e){failure.set(e);}});
+        if(failure.get()!=null)throw new AssertionError(failure.get().getMessage(),failure.get());
+    }
     private static String selectedText(TerminalView v){
         Object selection=field(v,"selection");
         if(selection==null)throw new AssertionError("Selection missing");
@@ -223,12 +229,12 @@ public final class DebianUxInstrumentation extends Instrumentation {
     }
     private void selectFixture(TerminalView v,boolean multi)throws Exception{
         final long down=SystemClock.uptimeMillis();
-        runOnMainSync(()->{
+        clipboardMain(()->{
             float w=(Float)field(v,"cellWidth"),h=(Float)field(v,"cellHeight");
             motion(v,down,down,MotionEvent.ACTION_DOWN,v.getPaddingLeft()+w*3.5f,v.getPaddingTop()+h*.5f);
         });
         Thread.sleep(android.view.ViewConfiguration.getLongPressTimeout()+200L);
-        runOnMainSync(()->{
+        clipboardMain(()->{
             float w=(Float)field(v,"cellWidth"),h=(Float)field(v,"cellHeight");
             float x=v.getPaddingLeft()+w*(multi?9.5f:3.5f),y=v.getPaddingTop()+h*(multi?1.5f:.5f);
             if(multi)motion(v,down,SystemClock.uptimeMillis(),MotionEvent.ACTION_MOVE,x,y);
@@ -236,17 +242,29 @@ public final class DebianUxInstrumentation extends Instrumentation {
         });
     }
     private void selectionFixture(TerminalView v,SessionController s)throws Exception{
-        send(s,"printf '\\033[2J\\033[H%s\\n%s\\n' SELECT_ONE SELECT_TWO\r");
+        send(s,"printf '\\033[H\\033[2J\\033[3J%s\\n%s\\n' SELECT_ONE SELECT_TWO\r");
         await(()->contains(s.frame(),"SELECT_ONE")&&contains(s.frame(),"SELECT_TWO")&&s.frame().cursorRow()>=3,10000,"Fixture unavailable");
         Thread.sleep(300);
     }
     private String verifyClipboard(DebianTestActivity a,DebianTestApplication owner,TerminalView v,SessionController s,Bundle out)throws Exception{
         final android.content.ClipboardManager cb=a.getSystemService(android.content.ClipboardManager.class);
         final AtomicBoolean empty=new AtomicBoolean();
-        runOnMainSync(()->{v.requestFocus();empty.set(cb!=null&&!cb.hasPrimaryClip());});
+        clipboardMain(()->{
+            v.requestFocus();
+            // Clean only the exact fixture left by the prior crashed audit,
+            // with the original timestamp window; never clear unrelated clips.
+            if(cb!=null&&cb.hasPrimaryClip()){
+                android.content.ClipDescription d=cb.getPrimaryClipDescription();
+                if(d!=null&&"Terminal Elite".contentEquals(d.getLabel())&&Math.abs(d.getTimestamp()-1796416153000L)<10000L){
+                    android.content.ClipData previous=cb.getPrimaryClip();
+                    if(previous!=null&&previous.getItemCount()==1&&"SELECT_ONE".contentEquals(previous.getItemAt(0).getText()))cb.clearPrimaryClip();
+                }
+            }
+            empty.set(cb!=null&&!cb.hasPrimaryClip());
+        });
         selectionFixture(v,s);
         selectFixture(v,true);
-        runOnMainSync(()->{
+        clipboardMain(()->{
             String got=selectedText(v);
             if(!got.contains("SELECT_ONE")||!got.contains("SELECT_TWO"))throw new AssertionError("Multiline selection incomplete");
             selectionAction(v,2);
@@ -264,7 +282,7 @@ public final class DebianUxInstrumentation extends Instrumentation {
         final Path single=root.resolve("e14-clipboard-single"),bad=root.resolve("e14-clipboard-cancel"),good=root.resolve("e14-clipboard-multi");
         try{
             selectFixture(v,false);
-            runOnMainSync(()->{
+            clipboardMain(()->{
                 if(cb.hasPrimaryClip())throw new AssertionError("Clipboard changed before copy; preserved");
                 if(!one.equals(selectedText(v)))throw new AssertionError("Single selection differs");
                 selectionAction(v,0);
@@ -272,22 +290,24 @@ public final class DebianUxInstrumentation extends Instrumentation {
             });
             out.putString("copySingle","ELITE_COPY_SINGLE_EXACT_OK");
             selectFixture(v,true);
-            runOnMainSync(()->{
+            clipboardMain(()->{
                 if(!one.equals(cb.getPrimaryClip().getItemAt(0).getText().toString()))throw new AssertionError("Clipboard changed before second copy");
-                if(!multi.equals(selectedText(v)))throw new AssertionError("Multiline selection differs from expected hard break");
+                String actual=selectedText(v);
+                if(!multi.equals(actual))throw new AssertionError("Synthetic multiline mismatch length="+actual.length()+" row0info="+s.frame().rowInfo(0)+" row1info="+s.frame().rowInfo(1)+" text="+actual.replace(" ",".").replace("\n","|"));
                 selectionAction(v,0);
                 if(!multi.equals(cb.getPrimaryClip().getItemAt(0).getText().toString()))throw new AssertionError("Multiline clipboard mismatch");
                 cb.setPrimaryClip(android.content.ClipData.newPlainText(label,simple));
             });
             out.putString("copyMulti","ELITE_COPY_MULTILINE_EXACT_OK");
             selectFixture(v,false);
-            runOnMainSync(()->{selectionAction(v,1);if(!v.sendKey(TerminalInput.Key.ENTER))throw new AssertionError("Enter rejected");});
+            clipboardMain(()->{selectionAction(v,1);if(!v.sendKey(TerminalInput.Key.ENTER))throw new AssertionError("Enter rejected");});
             await(()->Files.exists(single),8000,"Single clipboard command missing");
             check("SINGLE".equals(new String(Files.readAllBytes(single),StandardCharsets.UTF_8)),"Single clipboard duplication or loss");
             out.putString("pasteSingle","ELITE_CONTEXT_PASTE_SINGLE_EXACT_OK");
             selectionFixture(v,s);
             selectFixture(v,false);
-            runOnMainSync(()->{
+            clipboardMain(()->{
+                if(!simple.contentEquals(cb.getPrimaryClip().getItemAt(0).getText()))throw new AssertionError("Clipboard changed before cancel test");
                 cb.setPrimaryClip(android.content.ClipData.newPlainText(label,cancel));
                 selectionAction(v,1);
                 android.app.AlertDialog d=(android.app.AlertDialog)field(v,"pendingPaste");
@@ -297,7 +317,8 @@ public final class DebianUxInstrumentation extends Instrumentation {
             Thread.sleep(400);
             check(!Files.exists(bad),"Canceled clipboard executed");
             selectFixture(v,false);
-            runOnMainSync(()->{
+            clipboardMain(()->{
+                if(!cancel.contentEquals(cb.getPrimaryClip().getItemAt(0).getText()))throw new AssertionError("Clipboard changed before confirm test");
                 cb.setPrimaryClip(android.content.ClipData.newPlainText(label,confirmed));
                 selectionAction(v,1);
                 android.app.AlertDialog d=(android.app.AlertDialog)field(v,"pendingPaste");
@@ -305,12 +326,12 @@ public final class DebianUxInstrumentation extends Instrumentation {
                 d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
             });
             Thread.sleep(400);check(!Files.exists(good),"Clipboard executed without Enter");
-            runOnMainSync(()->{if(!v.sendKey(TerminalInput.Key.ENTER))throw new AssertionError("Multiline Enter rejected");});
+            clipboardMain(()->{if(!v.sendKey(TerminalInput.Key.ENTER))throw new AssertionError("Multiline Enter rejected");});
             await(()->Files.exists(good),8000,"Confirmed clipboard did not reach shell");
             check("MULTI".equals(new String(Files.readAllBytes(good),StandardCharsets.UTF_8))&&!Files.exists(bad),"Multiline clipboard duplicate/loss or canceled execution");
             return "ELITE_CLIPBOARD_SINGLE_MULTI_CANCEL_CONFIRM_OK";
         }finally{
-            runOnMainSync(()->{
+            clipboardMain(()->{
                 if(cb.hasPrimaryClip()){
                     android.content.ClipDescription d=cb.getPrimaryClipDescription();
                     if(d!=null&&(label.contentEquals(d.getLabel())||"Terminal Elite".contentEquals(d.getLabel()))){
