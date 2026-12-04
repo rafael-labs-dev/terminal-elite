@@ -8,6 +8,56 @@
 #include <sys/wait.h>
 #include <time.h>
 
+/* Real Bash/Readline on an owned PTY. No user startup files or history.
+ * Check the whole prompt and soft wrap across actual SIGWINCH events. */
+static void drain(struct elite_session *s) {
+    unsigned idle=0;
+    for(unsigned i=0;i<100 && idle<3;++i) {
+        enum elite_session_event e=elite_session_poll(s,20);
+        assert(e==ELITE_SESSION_IDLE||e==ELITE_SESSION_OUTPUT);
+        idle=e==ELITE_SESSION_IDLE?idle+1:0;
+    }
+    assert(idle==3);
+}
+static void check_prompt(struct elite_session *s,unsigned step) {
+    const struct elite_screen *screen=elite_session_screen(s);
+    const struct elite_cell *cells=elite_screen_cells(screen);
+    const uint32_t expected[]={0x256d,0x2500,' ','T','e','r','m','i','n','a','l',' ',
+        'E','l','i','t','e',' ',0x25c6,' ','/','r','o','o','t'};
+    for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i) {
+        if(cells[i].codepoint!=expected[i]) {
+            fprintf(stderr,"bash zoom step=%u cell=%u got=%x expected=%x rowinfo=%u\n",
+                step,i,cells[i].codepoint,expected[i],elite_screen_row_info(screen,0));
+            assert(cells[i].codepoint==expected[i]);
+        }
+    }
+    unsigned row,col;elite_screen_cursor(screen,&row,&col);
+    assert(row==1&&col==5);
+}
+static void bash_zoom(void) {
+    char *const args[]={"bash","--noprofile","--norc","-i",NULL};
+    char *const env[]={"PATH=/usr/bin:/bin","HOME=/","HISTFILE=/dev/null",
+        "LANG=C.UTF-8","TERM=xterm-256color","COLORTERM=truecolor",
+        "PS1=\\[\\e[96m\\]╭─ \\[\\e[1;97m\\]Terminal Elite \\[\\e[96m\\]◆ \\[\\e[94m\\]/root\\[\\e[0m\\]\\n\\[\\e[96m\\]╰─ ⟫\\[\\e[0m\\] ",NULL};
+    struct elite_session *s=elite_session_start("/bin/bash",args,env,"/",24,80);
+    assert(s);drain(s);
+    assert(elite_session_resize(s,32,48)==0);drain(s);check_prompt(s,0);
+    const unsigned widths[]={40,32,24,18,14,10,14,18,24,32,40,48};
+    for(unsigned cycle=0;cycle<2;++cycle) {
+        for(unsigned i=0;i<sizeof(widths)/sizeof(widths[0]);++i) {
+            assert(elite_session_resize(s,9+widths[i]/2,widths[i])==0);
+            if(!cycle)drain(s);
+            else {
+                enum elite_session_event e=elite_session_poll(s,0);
+                assert(e==ELITE_SESSION_IDLE||e==ELITE_SESSION_OUTPUT);
+            }
+        }
+        drain(s);check_prompt(s,cycle+1);
+    }
+    elite_session_destroy(s);
+    puts("Bash PTY zoom: complete prompt and cursor restored.");
+}
+
 int main(void) {
     char *const env[] = {"PATH=/usr/bin:/bin", "TERM=xterm", NULL};
     char *const args[] = {
@@ -97,6 +147,7 @@ int main(void) {
     assert(elite_session_poll(session,0)==ELITE_SESSION_EOF);
     assert(cells[2].codepoint==' ');
     elite_session_destroy(session);
+    bash_zoom();
     puts("Sessão: PTY e tela redimensionados e tamanho do kernel conferido.");
     puts("Sessão: entrada, ANSI, saída final, status e encerramento verificados.");
 }
