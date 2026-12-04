@@ -95,6 +95,28 @@ public final class DebianSettingsInstrumentation extends Instrumentation {
             BlackNeonScreen.Appearance def=BlackNeonScreen.Appearance.read(app);
             check(def.font==14&&def.margin==3&&def.keyboard==0&&def.block&&def.keys&&def.panel&&def.wallpaper&&!def.systemFont&&!def.reducedMotion,"Defaults not restored");
             out.putString("reset","ELITE_SETTINGS_RESTORE_DEFAULTS_OK");
+            phase="expandable keys";
+            final DebianTestActivity keyActivity=a;
+            runOnMainSync(()->{
+                BlackNeonScreen screen=keyActivity.screen();
+                screen.applyAppearance(new BlackNeonScreen.Appearance(14,3,0,true,true,true,true,false,true));
+                View toggle=find(screen,"Expandir teclas auxiliares",true);
+                View panel=(View)field(screen,"extraPanel");
+                if(toggle==null||panel.getVisibility()!=View.GONE||toggle.isSelected())
+                    throw new AssertionError("Expandable keys initial state");
+                if(!toggle.performClick()||panel.getVisibility()!=View.VISIBLE||!toggle.isSelected())
+                    throw new AssertionError("Expandable keys open");
+                if(find(panel,"F1",false)==null||find(panel,"F12",false)==null||find(panel,"|",false)==null)
+                    throw new AssertionError("Advanced key catalog");
+                if(!toggle.performClick()||panel.getVisibility()!=View.GONE||toggle.isSelected())
+                    throw new AssertionError("Expandable keys close");
+                screen.applyAppearance(new BlackNeonScreen.Appearance(14,3,0,true,false,true,true,false,true));
+                if(panel.getVisibility()!=View.GONE||((View)field(screen,"extraTop")).getVisibility()!=View.GONE)
+                    throw new AssertionError("Hide all keys");
+                screen.applyAppearance(def);
+            });
+            check(app.sessions().get(entry.id())!=null&&!entry.controller().isTerminated(),"Expansion killed session");
+            out.putString("expandable_keys","ELITE_AUX_PANEL_OPEN_CLOSE_HIDE_OK");
             phase="catalog";
             final DebianTestActivity catalog=a;
             runOnMainSync(()->{

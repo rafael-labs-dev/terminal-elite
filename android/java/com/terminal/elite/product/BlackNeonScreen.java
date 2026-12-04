@@ -64,6 +64,11 @@ public final class BlackNeonScreen extends LinearLayout {
     private final TextView active,directory,shell,status,updateBanner;
     private final Button ctrl,alt,scroll;
     private final LinearLayout extraTop,extraBottom;
+    private final ScrollView extraPanel;
+    private final Button expandKeys;
+    private boolean keysExpanded;
+    private int panelHeight;
+    private static final int KEY_PANEL_ACCENT=0xff25c7f5;
     private boolean showEnvironment=true,reduceMotion=false;
     private long bound, dismissed;
     private boolean started;
@@ -177,6 +182,9 @@ public final class BlackNeonScreen extends LinearLayout {
         scroll.setContentDescription("Bloquear rolagem automática");
         key(top,"HOME",TerminalInput.Key.HOME);key(top,"↑",TerminalInput.Key.UP);
         key(top,"END",TerminalInput.Key.END);key(top,"PGUP",TerminalInput.Key.PAGE_UP);
+        expandKeys=keyButton(top,"+",this::toggleExtraPanel);
+        expandKeys.setTextSize(18);expandKeys.setTypeface(null,Typeface.BOLD);
+        updateExpandButton();
         key(bottom,"TAB",TerminalInput.Key.TAB);
         ctrl=keyButton(bottom,"CTRL",()->{terminal.requestFocus();terminal.setAuxiliaryModifiers(!terminal.auxiliaryCtrl(),terminal.auxiliaryAlt());refreshModifiers();});
         alt=keyButton(bottom,"ALT",()->{terminal.requestFocus();terminal.setAuxiliaryModifiers(terminal.auxiliaryCtrl(),!terminal.auxiliaryAlt());refreshModifiers();});
@@ -184,6 +192,31 @@ public final class BlackNeonScreen extends LinearLayout {
         alt.setOnLongClickListener(v->{terminal.requestFocus();terminal.lockAuxiliary(false);refreshModifiers();return true;});
         key(bottom,"←",TerminalInput.Key.LEFT);key(bottom,"↓",TerminalInput.Key.DOWN);
         key(bottom,"→",TerminalInput.Key.RIGHT);key(bottom,"PGDN",TerminalInput.Key.PAGE_DOWN);
+        extraPanel=new ScrollView(context);
+        extraPanel.setBackgroundColor(Color.BLACK);extraPanel.setFillViewport(false);
+        extraPanel.setVerticalScrollBarEnabled(true);
+        extraPanel.setContentDescription("Painel de teclas avançadas");
+        extraPanel.setVisibility(GONE);
+        extraPanel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        addView(extraPanel,new LayoutParams(-1,dp(114)));
+        LinearLayout advanced=column();
+        extraPanel.addView(advanced,new ScrollView.LayoutParams(-1,-2));
+        symbolRow(advanced,"~","-","|","\\","_","$","+");
+        symbolRow(advanced,"*","&",">","<",";","=","!");
+        symbolRow(advanced,"(",")","[","]","{","}",":");
+        symbolRow(advanced,"#","'","\"","`","?","@","%");
+        advancedKeyRow(advanced,TerminalInput.Key.F1,TerminalInput.Key.F2,TerminalInput.Key.F3,TerminalInput.Key.F4,TerminalInput.Key.F5,TerminalInput.Key.F6);
+        advancedKeyRow(advanced,TerminalInput.Key.F7,TerminalInput.Key.F8,TerminalInput.Key.F9,TerminalInput.Key.F10,TerminalInput.Key.F11,TerminalInput.Key.F12);
+        LinearLayout edit=advancedRow(advanced);
+        keyButton(edit,"DEL",()->{if(keysExpanded)terminal.sendKey(TerminalInput.Key.DELETE);});
+        keyButton(edit,"INS",()->{if(keysExpanded)terminal.sendKey(TerminalInput.Key.INSERT);});
+        for(String letters:new String[]{"CAL","DRZ","E"}) {
+            LinearLayout controls=advancedRow(advanced);
+            for(char letter:letters.toCharArray()){
+                final int code=letter;
+                keyButton(controls,"CTRL+"+letter,()->{if(keysExpanded)terminal.sendControl(code);});
+            }
+        }
         if(host.connectionCenters())applyAppearance(Appearance.read(context));
         refresh();
     }
@@ -284,6 +317,58 @@ public final class BlackNeonScreen extends LinearLayout {
                 bindRepeat(b,key);break;
             default:break;
         }
+    }
+    private LinearLayout advancedRow(LinearLayout parent){
+        LinearLayout r=row();parent.addView(r,new LayoutParams(-1,dp(38)));return r;
+    }
+    private void symbolRow(LinearLayout parent,String... symbols){
+        LinearLayout r=advancedRow(parent);
+        for(String symbol:symbols)keyButton(r,symbol,()->{if(keysExpanded)terminal.sendText(symbol);});
+    }
+    private void advancedKeyRow(LinearLayout parent,TerminalInput.Key... keys){
+        LinearLayout r=advancedRow(parent);
+        for(TerminalInput.Key k:keys)keyButton(r,k.name(),()->{if(keysExpanded)terminal.sendKey(k);});
+    }
+    private void updateExpandButton(){
+        expandKeys.setText(keysExpanded?"−":"+");
+        expandKeys.setContentDescription(keysExpanded?"Recolher teclas auxiliares":"Expandir teclas auxiliares");
+        expandKeys.setSelected(keysExpanded);
+        expandKeys.setTextColor(keysExpanded?GRAPHITE:KEY_PANEL_ACCENT);
+        expandKeys.setBackground(outlined(keysExpanded?KEY_PANEL_ACCENT:0xff102b3b,KEY_PANEL_ACCENT,6));
+    }
+    private void toggleExtraPanel(){
+        if(preparing||!started||drawerOpen())return;
+        if(!keysExpanded&&panelHeight<dp(38)){
+            notice("Espaço insuficiente. Oculte o teclado ou o painel do ambiente.");return;
+        }
+        setKeysExpanded(!keysExpanded,true);
+    }
+    private void setKeysExpanded(boolean expanded,boolean animate){
+        cancelHeldKey();extraPanel.animate().cancel();
+        keysExpanded=expanded;updateExpandButton();
+        boolean motion=animate&&!reduceMotion&&android.animation.ValueAnimator.areAnimatorsEnabled();
+        extraPanel.setImportantForAccessibility(expanded?View.IMPORTANT_FOR_ACCESSIBILITY_AUTO:View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        if(expanded){
+            extraPanel.scrollTo(0,0);extraPanel.setAlpha(motion?0.25f:1f);extraPanel.setVisibility(VISIBLE);
+            if(motion)extraPanel.animate().alpha(1f).setDuration(140).start();
+        }else if(motion&&extraPanel.getVisibility()==VISIBLE){
+            // Hidden actions are gated by keysExpanded, including during the closing fade.
+            extraPanel.animate().alpha(0f).setDuration(140).withEndAction(()->{
+                if(!keysExpanded){extraPanel.setVisibility(GONE);extraPanel.setAlpha(1f);}
+            }).start();
+        }else{extraPanel.setVisibility(GONE);extraPanel.setAlpha(1f);}
+    }
+    @Override protected void onMeasure(int widthSpec,int heightSpec){
+        // Reserve room for the original controls and the terminal; scroll excess keys,
+        // rather than repeatedly resizing the PTY during the animation.
+        if(extraPanel!=null){
+            int height=View.MeasureSpec.getSize(heightSpec);
+            int reserve=dp(showEnvironment?210:110)+dp(75);
+            panelHeight=Math.min(dp(114),Math.max(0,height-reserve));
+            extraPanel.getLayoutParams().height=Math.max(dp(38),panelHeight);
+            if(keysExpanded&&panelHeight<dp(38))setKeysExpanded(false,false);
+        }
+        super.onMeasure(widthSpec,heightSpec);
     }
     private void cancelHeldKey(){
         if(heldRepeat!=null)removeCallbacks(heldRepeat);
@@ -538,14 +623,14 @@ public final class BlackNeonScreen extends LinearLayout {
         if(p.wallpaper)terminal.setBackgroundResource(res("drawable","elite_terminal_wallpaper"));else terminal.setBackgroundColor(Color.BLACK);
         terminal.setTerminalMargin(p.margin);terminal.setBlockCursor(p.block);terminal.setKeyboardMode(p.keyboard);
         extraTop.setVisibility(p.keys?VISIBLE:GONE);extraBottom.setVisibility(p.keys?VISIBLE:GONE);
-        if(!p.keys){cancelHeldKey();terminal.setAuxiliaryModifiers(false,false);}
+        if(!p.keys){setKeysExpanded(false,false);terminal.setAuxiliaryModifiers(false,false);}
         showEnvironment=p.panel;reduceMotion=p.reducedMotion;dismissed=0;
         if(!preparing)refresh();
     }
     public TerminalView terminal(){return terminal;}
     public void start(){if(started||preparing)return;started=true;bound=0;refresh();ticker.run();}
     public void stop(){
-        started=false;removeCallbacks(ticker);cancelHeldKey();edgeCandidate=edgeClaimed=false;
+        started=false;removeCallbacks(ticker);setKeysExpanded(false,false);edgeCandidate=edgeClaimed=false;
         if(sessionDialog!=null)sessionDialog.dismiss();
         terminal.setSession(null);bound=0;closeDrawer();
     }
