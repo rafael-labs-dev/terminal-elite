@@ -63,7 +63,7 @@ public final class BlackNeonScreen extends LinearLayout {
     private final LinearLayout drawer,sessionRows,welcome;
     private final TextView active,directory,shell,status,updateBanner;
     private final Button ctrl,alt,scroll;
-    private final LinearLayout extraTop,extraBottom;
+    private final LinearLayout extraTop,extraBottom,keysDock;
     private final ScrollView extraPanel;
     private final Button expandKeys;
     private boolean keysExpanded;
@@ -173,8 +173,25 @@ public final class BlackNeonScreen extends LinearLayout {
         }
         divider(actions);
         menu(actions,"Fechar janela do terminal","ic_elite_exit",Action.EXIT);
-        LinearLayout top=row(),bottom=row();extraTop=top;extraBottom=bottom;top.setBackgroundColor(Color.BLACK);bottom.setBackgroundColor(Color.BLACK);
-        addView(top,new LayoutParams(-1,dp(38)));addView(bottom,new LayoutParams(-1,dp(37)));
+        keysDock=column();
+        keysDock.setPadding(dp(4),0,dp(4),dp(4));
+        keysDock.setBackground(new AuxiliaryDockFrame(getResources().getDisplayMetrics().density));
+        LayoutParams dockParams=new LayoutParams(-1,-2);
+        dockParams.setMargins(dp(3),0,dp(3),dp(3));addView(keysDock,dockParams);
+        LinearLayout handleRow=row();
+        keysDock.addView(handleRow,new LayoutParams(-1,dp(30)));
+        View beforeHandle=new View(context);handleRow.addView(beforeHandle,new LayoutParams(0,-1,64));
+        expandKeys=new AuxiliaryToggle(context);
+        expandKeys.setAllCaps(false);expandKeys.setTextSize(20);expandKeys.setTypeface(null,Typeface.BOLD);
+        expandKeys.setMinWidth(0);expandKeys.setMinimumWidth(0);expandKeys.setMinHeight(0);expandKeys.setMinimumHeight(0);
+        expandKeys.setPadding(0,0,0,0);expandKeys.setGravity(Gravity.CENTER);expandKeys.setSingleLine(true);
+        expandKeys.setOnClickListener(v->toggleExtraPanel());
+        LayoutParams handleParams=new LayoutParams(0,dp(26),20);
+        handleRow.addView(expandKeys,handleParams);
+        View afterHandle=new View(context);handleRow.addView(afterHandle,new LayoutParams(0,-1,16));
+        updateExpandButton();
+        LinearLayout top=row(),bottom=row();extraTop=top;extraBottom=bottom;
+        keysDock.addView(top,new LayoutParams(-1,dp(38)));keysDock.addView(bottom,new LayoutParams(-1,dp(38)));
         key(top,"ESC",TerminalInput.Key.ESCAPE);
         Button slash=keyButton(top,"/",()->terminal.sendText("/"));
         bindPasteGesture(slash);
@@ -182,9 +199,6 @@ public final class BlackNeonScreen extends LinearLayout {
         scroll.setContentDescription("Bloquear rolagem automática");
         key(top,"HOME",TerminalInput.Key.HOME);key(top,"↑",TerminalInput.Key.UP);
         key(top,"END",TerminalInput.Key.END);key(top,"PGUP",TerminalInput.Key.PAGE_UP);
-        expandKeys=keyButton(top,"+",this::toggleExtraPanel);
-        expandKeys.setTextSize(18);expandKeys.setTypeface(null,Typeface.BOLD);
-        updateExpandButton();
         key(bottom,"TAB",TerminalInput.Key.TAB);
         ctrl=keyButton(bottom,"CTRL",()->{terminal.requestFocus();terminal.setAuxiliaryModifiers(!terminal.auxiliaryCtrl(),terminal.auxiliaryAlt());refreshModifiers();});
         alt=keyButton(bottom,"ALT",()->{terminal.requestFocus();terminal.setAuxiliaryModifiers(terminal.auxiliaryCtrl(),!terminal.auxiliaryAlt());refreshModifiers();});
@@ -193,12 +207,12 @@ public final class BlackNeonScreen extends LinearLayout {
         key(bottom,"←",TerminalInput.Key.LEFT);key(bottom,"↓",TerminalInput.Key.DOWN);
         key(bottom,"→",TerminalInput.Key.RIGHT);key(bottom,"PGDN",TerminalInput.Key.PAGE_DOWN);
         extraPanel=new ScrollView(context);
-        extraPanel.setBackgroundColor(Color.BLACK);extraPanel.setFillViewport(false);
+        extraPanel.setFillViewport(false);
         extraPanel.setVerticalScrollBarEnabled(true);
         extraPanel.setContentDescription("Painel de teclas avançadas");
         extraPanel.setVisibility(GONE);
         extraPanel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        addView(extraPanel,new LayoutParams(-1,dp(114)));
+        keysDock.addView(extraPanel,new LayoutParams(-1,dp(114)));
         LinearLayout advanced=column();
         extraPanel.addView(advanced,new ScrollView.LayoutParams(-1,-2));
         symbolRow(advanced,"~","-","|","\\","_","$","+");
@@ -305,9 +319,9 @@ public final class BlackNeonScreen extends LinearLayout {
         Button b=new Button(getContext());b.setAllCaps(false);b.setText(name);b.setTextSize(12);
         b.setTextColor(TEXT);b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(0);b.setMinimumHeight(0);
         b.setPadding(0,0,0,0);b.setGravity(Gravity.CENTER);b.setFocusable(false);
-        b.setBackground(outlined(SURFACE,0xff2787a7,6));
+        b.setBackground(outlined(0xff111b25,0xff319ab9,7));
         b.setOnClickListener(v->{action.run();refreshModifiers();});
-        LayoutParams p=new LayoutParams(0,-1,1);p.setMargins(dp(1),dp(2),dp(1),dp(2));
+        LayoutParams p=new LayoutParams(0,-1,1);p.setMargins(dp(2),dp(2),dp(2),dp(2));
         parent.addView(b,p);return b;
     }
     private void key(LinearLayout parent,String label,TerminalInput.Key key){
@@ -316,6 +330,62 @@ public final class BlackNeonScreen extends LinearLayout {
             case UP:case DOWN:case LEFT:case RIGHT:case PAGE_UP:case PAGE_DOWN:
                 bindRepeat(b,key);break;
             default:break;
+        }
+    }
+    /** Responsive native outline; no bitmap, no layout or paint allocation per frame. */
+    private static final class AuxiliaryDockFrame extends Drawable {
+        private final float density;
+        private final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path path=new android.graphics.Path();
+        private android.graphics.Shader fill;
+        AuxiliaryDockFrame(float density){this.density=density;}
+        @Override protected void onBoundsChange(android.graphics.Rect bounds){
+            super.onBoundsChange(bounds);
+            float d=density,l=bounds.left+1.5f*d,r=bounds.right-1.5f*d,t=bounds.top+2*d,
+                y=bounds.top+30*d,b=bounds.bottom-1.5f*d,corner=11*d;
+            float contentLeft=bounds.left+4*d,contentWidth=bounds.width()-8*d;
+            float a=contentLeft+contentWidth*.64f,z=contentLeft+contentWidth*.84f;
+            float shoulder=Math.min(8*d,Math.max(0,(r-z-corner)/2));
+            path.reset();
+            if(b<=y+corner||z<=a)return;
+            path.moveTo(l+corner,y);path.lineTo(a-shoulder,y);
+            path.cubicTo(a,y,a,y-5*d,a,y-12*d);
+            path.quadTo(a,t,a+12*d,t);path.lineTo(z-12*d,t);
+            path.quadTo(z,t,z,y-12*d);path.cubicTo(z,y-5*d,z,y,z+shoulder,y);
+            path.lineTo(r-corner,y);path.quadTo(r,y,r,y+corner);
+            path.lineTo(r,b-corner);path.quadTo(r,b,r-corner,b);
+            path.lineTo(l+corner,b);path.quadTo(l,b,l,b-corner);
+            path.lineTo(l,y+corner);path.quadTo(l,y,l+corner,y);path.close();
+            fill=new android.graphics.LinearGradient(0,t,0,b,0xff112634,0xff07131f,android.graphics.Shader.TileMode.CLAMP);
+        }
+        @Override public void draw(android.graphics.Canvas canvas){
+            if(fill==null||path.isEmpty())return;
+            paint.setShader(fill);paint.setStyle(android.graphics.Paint.Style.FILL);canvas.drawPath(path,paint);
+            paint.setShader(null);paint.setStyle(android.graphics.Paint.Style.STROKE);
+            paint.setStrokeWidth(4*density);paint.setColor(0x2825c7f5);canvas.drawPath(path,paint);
+            paint.setStrokeWidth(2.4f*density);paint.setColor(0x5534bfe6);canvas.drawPath(path,paint);
+            paint.setStrokeWidth(1.2f*density);paint.setColor(0xff25c7f5);canvas.drawPath(path,paint);
+        }
+        @Override public void setAlpha(int alpha){paint.setAlpha(alpha);invalidateSelf();}
+        @Override public void setColorFilter(android.graphics.ColorFilter filter){paint.setColorFilter(filter);invalidateSelf();}
+        @SuppressWarnings("deprecation")
+        @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
+    }
+    /** Dots are decorative; the real Button exposes only the expand/collapse action. */
+    private static final class AuxiliaryToggle extends Button {
+        private final android.graphics.Paint dots=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        AuxiliaryToggle(Context context){super(context);}
+        @Override protected void onDraw(android.graphics.Canvas canvas){
+            super.onDraw(canvas);
+            float d=getResources().getDisplayMetrics().density;
+            if(getWidth()<56*d)return;
+            dots.setColor(isSelected()?0xffb7efff:0xff25c7f5);
+            float cy=getHeight()/2f;
+            for(int side=0;side<2;side++){
+                float cx=side==0?11*d:getWidth()-11*d;
+                for(int col=-1;col<=1;col++)for(int row=-1;row<=0;row++)
+                    canvas.drawCircle(cx+col*3*d,cy+(row+.5f)*4*d,1*d,dots);
+            }
         }
     }
     private LinearLayout advancedRow(LinearLayout parent){
@@ -333,8 +403,8 @@ public final class BlackNeonScreen extends LinearLayout {
         expandKeys.setText(keysExpanded?"−":"+");
         expandKeys.setContentDescription(keysExpanded?"Recolher teclas auxiliares":"Expandir teclas auxiliares");
         expandKeys.setSelected(keysExpanded);
-        expandKeys.setTextColor(keysExpanded?GRAPHITE:KEY_PANEL_ACCENT);
-        expandKeys.setBackground(outlined(keysExpanded?KEY_PANEL_ACCENT:0xff102b3b,KEY_PANEL_ACCENT,6));
+        expandKeys.setTextColor(keysExpanded?0xfff2f6fa:KEY_PANEL_ACCENT);
+        expandKeys.setBackground(outlined(keysExpanded?0xff165269:0xff0b2332,0xff319ab9,12));
     }
     private void toggleExtraPanel(){
         if(preparing||!started||drawerOpen())return;
@@ -363,7 +433,7 @@ public final class BlackNeonScreen extends LinearLayout {
         // rather than repeatedly resizing the PTY during the animation.
         if(extraPanel!=null){
             int height=View.MeasureSpec.getSize(heightSpec);
-            int reserve=dp(showEnvironment?210:110)+dp(75);
+            int reserve=dp(showEnvironment?210:110)+dp(114);
             panelHeight=Math.min(dp(114),Math.max(0,height-reserve));
             extraPanel.getLayoutParams().height=Math.max(dp(38),panelHeight);
             if(keysExpanded&&panelHeight<dp(38))setKeysExpanded(false,false);
@@ -622,6 +692,7 @@ public final class BlackNeonScreen extends LinearLayout {
         terminal.setTerminalTypeface(p.systemFont?Typeface.MONOSPACE:Typeface.createFromAsset(getContext().getAssets(),"fonts/DejaVuSansMono.ttf"),p.font);
         if(p.wallpaper)terminal.setBackgroundResource(res("drawable","elite_terminal_wallpaper"));else terminal.setBackgroundColor(Color.BLACK);
         terminal.setTerminalMargin(p.margin);terminal.setBlockCursor(p.block);terminal.setKeyboardMode(p.keyboard);
+        keysDock.setVisibility(p.keys?VISIBLE:GONE);
         extraTop.setVisibility(p.keys?VISIBLE:GONE);extraBottom.setVisibility(p.keys?VISIBLE:GONE);
         if(!p.keys){setKeysExpanded(false,false);terminal.setAuxiliaryModifiers(false,false);}
         showEnvironment=p.panel;reduceMotion=p.reducedMotion;dismissed=0;

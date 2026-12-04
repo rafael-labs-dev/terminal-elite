@@ -102,6 +102,11 @@ public final class DebianSettingsInstrumentation extends Instrumentation {
                 screen.applyAppearance(new BlackNeonScreen.Appearance(14,3,0,true,true,true,true,false,true));
                 View toggle=find(screen,"Expandir teclas auxiliares",true);
                 View panel=(View)field(screen,"extraPanel");
+                LinearLayout dock=(LinearLayout)field(screen,"keysDock");
+                LinearLayout top=(LinearLayout)field(screen,"extraTop"),bottom=(LinearLayout)field(screen,"extraBottom");
+                if(top.getChildCount()!=7||bottom.getChildCount()!=7||toggle.getParent()==top||
+                    top.getParent()!=dock||bottom.getParent()!=dock||panel.getParent()!=dock)
+                    throw new AssertionError("Reference dock structure");
                 if(toggle==null||panel.getVisibility()!=View.GONE||toggle.isSelected())
                     throw new AssertionError("Expandable keys initial state");
                 if(!toggle.performClick()||panel.getVisibility()!=View.VISIBLE||!toggle.isSelected())
