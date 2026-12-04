@@ -14,6 +14,9 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.util.AttributeSet;
 import android.view.KeyEvent;
@@ -59,6 +62,46 @@ public final class TerminalView extends View {
     public static final String HANDLE_SIZE_PREF="selection_handle_dp";
     private static final int HANDLE_TOUCH_RADIUS_DP=30;
     private int handleSizeDp=HANDLE_DEFAULT_DP;
+    // Normalized vector geometry, allocated once. The end is the mirror of
+    // the start: both tips point upward and into the selected range.
+    private static final int HANDLE_NEON=0xff32d3ff;
+    private static final float HANDLE_SIDE=1.16f,HANDLE_TOP=1.39f,HANDLE_BOTTOM=1.16f;
+    private final Paint handlePaint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path handleTip=createHandleTip();
+    private final RadialGradient handleBody=new RadialGradient(0f,0f,1f,
+        new int[]{0xff05090e,0xff07121c,0xff0a263b},new float[]{0f,.72f,1f},Shader.TileMode.CLAMP);
+    private static Path createHandleTip(){
+        Path p=new Path();
+        p.moveTo(.22f,-.94f);
+        p.cubicTo(.43f,-.98f,.70f,-1.19f,.87f,-1.22f);
+        p.cubicTo(1.03f,-1.25f,1.03f,-1.10f,.99f,-.97f);
+        p.cubicTo(.93f,-.76f,.91f,-.56f,.91f,-.36f);
+        p.close();
+        return p;
+    }
+    private void drawSelectionHandle(Canvas canvas,float x,float y,float radius,boolean end){
+        if(radius<=0f)return;
+        int saved=canvas.save();
+        canvas.translate(x,y);canvas.scale(end?-radius:radius,radius);
+        Paint p=handlePaint;p.setShader(null);p.setStrokeJoin(Paint.Join.ROUND);
+        p.setStrokeCap(Paint.Cap.ROUND);p.setStyle(Paint.Style.STROKE);
+        // Layered vector strokes produce a bounded neon halo on hardware
+        // canvases without a bitmap, software layer or blur allocation.
+        p.setColor(0x1232d3ff);p.setStrokeWidth(.30f);
+        canvas.drawPath(handleTip,p);canvas.drawCircle(0,0,1,p);
+        p.setColor(0x2632d3ff);p.setStrokeWidth(.17f);
+        canvas.drawPath(handleTip,p);canvas.drawCircle(0,0,1,p);
+        p.setStyle(Paint.Style.FILL);p.setColor(0xff10354d);
+        canvas.drawPath(handleTip,p);
+        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.067f);p.setColor(HANDLE_NEON);
+        canvas.drawPath(handleTip,p);
+        p.setStyle(Paint.Style.FILL);p.setShader(handleBody);
+        canvas.drawCircle(0,0,1,p);
+        p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setColor(HANDLE_NEON);
+        canvas.drawCircle(0,0,1,p);
+        p.setStyle(Paint.Style.FILL);
+        canvas.restoreToCount(saved);
+    }
     public int selectionHandleSizeDp(){return handleSizeDp;}
     public void setSelectionHandleSizeDp(int value){
         if(value<HANDLE_MIN_DP||value>HANDLE_MAX_DP)throw new IllegalArgumentException("Invalid selection handle size");
@@ -419,25 +462,31 @@ public final class TerminalView extends View {
         int row=selection.first()/selectedFrame.columns();
         int x=location[0]+Math.max(0,(getWidth()-bar.getMeasuredWidth())/2);
         int y=location[1]+getPaddingTop()+Math.round(row*cellHeight)-bar.getMeasuredHeight()-dp(6);
-        if(y<location[1])y=location[1]+getPaddingTop()+Math.round((selection.last()/selectedFrame.columns()+1)*cellHeight)+dp(Math.max(12,handleSizeDp/2+4));
+        if(y<location[1]){
+            float lowest=Math.max(handleY(selection.first(),selectedFrame),handleY(selection.last(),selectedFrame));
+            y=location[1]+getPaddingTop()+Math.round(lowest+HANDLE_BOTTOM*handleRadius(selectedFrame))+dp(6);
+        }
         y=Math.min(y,location[1]+Math.max(0,getHeight()-bar.getMeasuredHeight()));
         selectionMenu=popup;popup.showAtLocation(this,Gravity.TOP|Gravity.LEFT,x,y);
     }
     public boolean selectingText(){return selectionValid();}
     private float handleRadius(SessionController.Frame frame){
         return Math.max(0,Math.min(dp(handleSizeDp)/2f,
-            Math.min(visibleCols(frame)*cellWidth,visibleRows(frame)*cellHeight)/2f));
+            Math.min(visibleCols(frame)*cellWidth/(2*HANDLE_SIDE),
+                visibleRows(frame)*cellHeight/(HANDLE_TOP+HANDLE_BOTTOM))));
     }
     private float handleX(int cell,boolean end,SessionController.Frame frame){
         float right=visibleCols(frame)*cellWidth;
         float radius=handleRadius(frame);
         float boundary=(cell%frame.columns()+(end?1:0))*cellWidth;
-        return Math.max(radius,Math.min(right-radius,boundary));
+        float center=boundary+(end?.88f:-.88f)*radius;
+        return Math.max(HANDLE_SIDE*radius,Math.min(right-HANDLE_SIDE*radius,center));
     }
     private float handleY(int cell,SessionController.Frame frame){
         float bottom=visibleRows(frame)*cellHeight;
         float radius=handleRadius(frame);
-        return Math.min(bottom-radius,(cell/frame.columns()+1)*cellHeight);
+        float center=(cell/frame.columns()+1)*cellHeight+1.20f*radius;
+        return Math.max(HANDLE_TOP*radius,Math.min(bottom-HANDLE_BOTTOM*radius,center));
     }
     private int nearestHandle(float x,float y){
         if(!selectionValid())return 0;
@@ -649,14 +698,10 @@ public final class TerminalView extends View {
             paint.setStyle(Paint.Style.FILL);
         }
         if(selecting){
-            int first=selection.first(),last=selection.last(),count=frame.columns();
-            paint.setColor(0xff32d3ff);
-            for(int i=0;i<2;i++){
-                int index=i==0?first:last;float x=(index%count+i)*cellWidth,y=(index/count+1)*cellHeight;
-                float cx=handleX(index,i==1,frame),cy=handleY(index,frame);
-                canvas.drawRect(x-dp(1),Math.max(0,y-cellHeight),x+dp(1),cy,paint);
-                canvas.drawCircle(cx,cy,handleRadius(frame),paint);
-            }
+            int first=selection.first(),last=selection.last();
+            float radius=handleRadius(frame);
+            drawSelectionHandle(canvas,handleX(first,false,frame),handleY(first,frame),radius,false);
+            drawSelectionHandle(canvas,handleX(last,true,frame),handleY(last,frame),radius,true);
         }
         canvas.restoreToCount(save);
     }
