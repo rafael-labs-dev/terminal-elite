@@ -1,5 +1,9 @@
 # Terminal Elite — continuidade operacional obrigatória
 
+## Checkpoint vigente da auditoria funcional — 04/12/2026
+
+Etapa 14 aberta na branch `etapa-14-validacao-atualizador`. A [matriz funcional](docs/etapa-14-matriz-funcional.md) é o registro vigente de resultados E1–E17: 16 aprovados, 1 reprovado, 46 pendentes e 7 bloqueados. APK 1040-visual-review assinado e instalado no Moto G73, appId 10433 preservado; tela Sobre corrigida e validada. O defeito de numeração automática foi confirmado e corrigido na fonte: reutilizar menor número livre, preservar IDs internos monotônicos e nomes existentes. Candidato 1041 em `98d5f6ed2e76b2b0fc686466665edc90e0372b4b`; [build assinado privado](https://github.com/rafael-labs-dev/terminal-elite-engine/actions/runs/47267123999), [regressão](https://github.com/rafael-labs-dev/terminal-elite/actions/runs/47267127430). Próximo: conferir conclusões dos workflows, verificar artefato e certificado, preservar sessões/dados antes da atualização autorizada, instalar sem desinstalar e retestar E14-003 via menu/cabeçalho, fechamento e reutilização de lacuna. Prosseguir pela suíte de teclas e demais pendentes, sem iniciar etapa 15. Nenhuma gravação no servidor. Sessão 4 de origem não confirmada não foi encerrada. Os registros abaixo são históricos; não substituir o checkpoint vigente por eles.
+
 ## Retomada pelo GitHub — etapa 14 (03/12/2026)
 
 Laboratório local removido integralmente após autorização expressa e verificação de recuperação. Inventário de 178 linhas consultado, limpeza restrita à raiz autorizada e ausência da raiz verificada. Espaço disponível no filesystem passou de 46.217.314.304 para 76.878.041.088 bytes, uma diferença de 30.660.726.784 bytes. O servidor fica como ponte de acesso. Todo desenvolvimento futuro segue pelo GitHub.
