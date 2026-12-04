@@ -125,7 +125,7 @@ public final class DebianUxInstrumentation extends Instrumentation {
             StringBuilder line=new StringBuilder();
             for(int col=0;col<Math.min(f.columns(),120);col++)
                 if(f.width(row,col)!=0)line.appendCodePoint(f.codepoint(row,col));
-            b.append("\n").append(row).append(" info=").append(f.rowInfo(row)).append(" [").append(line.toString().stripTrailing()).append("]");
+            b.append("\n").append(row).append(" info=").append(f.rowInfo(row)).append(" [").append(line.toString().replaceFirst(" +$", "")).append("]");
         }
         return b.toString();
     }
@@ -141,7 +141,7 @@ public final class DebianUxInstrumentation extends Instrumentation {
             StringBuilder line=new StringBuilder();
             for(int c=0;c<Math.min(h.columns(),120);c++)
                 if(h.width(offset,0,c)!=0)line.appendCodePoint(h.codepoint(offset,0,c));
-            b.append("\n").append(i).append(" info=").append(h.rowInfo(offset,0)).append(" [").append(line.toString().stripTrailing()).append("]");
+            b.append("\n").append(i).append(" info=").append(h.rowInfo(offset,0)).append(" [").append(line.toString().replaceFirst(" +$", "")).append("]");
         }
         return b.toString();
     }
