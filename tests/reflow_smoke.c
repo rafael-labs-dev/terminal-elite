@@ -132,5 +132,29 @@ int main(void) {
     assert(elite_screen_history_row(s,0)[2].width==1 &&
         elite_screen_history_row(s,0)[2].codepoint==' ');
     elite_screen_destroy(s);
+    /* Bash/Readline emits an initial identical CR redraw, then EL on
+       SIGWINCH. Preserve the first prompt line and earlier logical output
+       through repeated narrow/wide cycles, including SGR attributes. */
+    s=elite_screen_create(30,48);assert(s);
+    feed(s,"previous output retained\r\n"
+           "\033[?2004h\033[96m>  \033[1;97mTerminal Elite \033[96m* "
+           "\033[94m/root\033[0m\r\r\n"
+           "\033[96m> \033[0m \r\033[96m> \033[0m ");
+    const char *redraw="\r\033[K\r\033[96m> \033[0m \r\033[96m> \033[0m ";
+    for(unsigned cycle=0;cycle<4;++cycle) {
+        s=resize(s,12,11);feed(s,redraw);
+        s=resize(s,30,48);feed(s,redraw);
+        p=elite_screen_cells(s);
+        const char *first="previous output retained";
+        const char *prompt=">  Terminal Elite * /root";
+        for(unsigned i=0;first[i];++i) assert(p[i].codepoint==(unsigned char)first[i]);
+        for(unsigned i=0;prompt[i];++i) assert(p[48+i].codepoint==(unsigned char)prompt[i]);
+        assert(p[48+3].attributes&ELITE_BOLD);
+        assert(p[96].codepoint=='>' && p[97].codepoint==' ');pos(s,2,3);
+    }
+    elite_screen_destroy(s);
+    /* A tail erase must not resurrect old characters on reflow. */
+    s=elite_screen_create(4,8);assert(s);feed(s,"keep\r\nabcdef\r\033[Knew");
+    s=resize(s,4,12);row(s,0,"keep        ");row(s,1,"new         ");pos(s,1,3);elite_screen_destroy(s);
     puts("Reflow: shrink/grow, history restoration, cursor, hard breaks, printed spaces, wide and combining glyphs, addressed/alternate fallback passed.");
 }

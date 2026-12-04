@@ -538,9 +538,22 @@ static void put(struct elite_screen *s, uint32_t codepoint) {
         s->column = 0;
         advance_line(s,true);
     }
-    if (s->column<s->meta[s->row].used) s->linear=false;
-    if (s->insert) edit_chars(s, width, true);
     size_t offset = (size_t)s->row * s->columns + s->column;
+    if (s->column<s->meta[s->row].used) {
+        /* Readline commonly emits CR followed by an identical prompt
+         * redraw. Replacing the same complete glyph is not addressed
+         * layout; keep logical rows and their reflow metadata intact.
+         * Real edits, split wide glyphs and marked cells remain conservative. */
+        const struct elite_cell *previous=&s->cells[offset];
+        bool identical=!s->insert && !s->meta[s->row].soft &&
+            previous->width==width && previous->codepoint==codepoint &&
+            !previous->mark_count && previous->foreground==s->foreground &&
+            previous->background==s->background && previous->attributes==s->attributes &&
+            s->column+width<=s->meta[s->row].used &&
+            (width==1 || s->cells[offset+1].width==0);
+        if(!identical) s->linear=false;
+    }
+    if (s->insert) edit_chars(s, width, true);
     erase(s,offset,offset+width);
     s->cells[offset] = (struct elite_cell){.codepoint=codepoint,.foreground=s->foreground,
                                             .background=s->background,.attributes=s->attributes,.width=width};
@@ -914,7 +927,14 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
     size_t count = (size_t)s->rows * s->columns;
     /* Addressed editing may make physical layout significant. Keep the
      * existing clip policy rather than guessing a logical flow. */
-    if (command!='m' && !(command=='J' && mode==3)) s->linear=false;
+    /* Erase-to-end on the current terminal tail is a normal Readline
+     * refresh (CR, EL, CR, prompt). It cannot invalidate preceding
+     * logical lines when the erased suffix is a default blank region. */
+    bool tail_erase=command=='K' && mode==0 && s->linear &&
+        !s->alternate_active && !s->origin && !s->insert && s->autowrap &&
+        s->top==0 && s->bottom==s->rows-1 && !s->meta[s->row].soft &&
+        s->background==ELITE_DEFAULT_COLOR && !(s->attributes&ELITE_INVERSE);
+    if (command!='m' && !(command=='J' && mode==3) && !tail_erase) s->linear=false;
     switch (command) {
         case 'A': case 'F': {
             unsigned top = s->row >= s->top ? s->top : 0;
@@ -984,7 +1004,12 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
             if (mode == 3 && !s->alternate_active) history_clear(s);
             break;
         case 'K':
-            if (mode == 0) erase(s, cursor, line + s->columns);
+            if (mode == 0) {
+                unsigned retained=s->column;
+                if(retained && s->cells[cursor].width==0) --retained;
+                erase(s, cursor, line + s->columns);
+                if(tail_erase) s->meta[s->row].used=min(s->meta[s->row].used,retained);
+            }
             if (mode == 1) erase(s, line, cursor + 1);
             if (mode == 2) erase(s, line, line + s->columns);
             break;
