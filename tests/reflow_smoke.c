@@ -326,5 +326,16 @@ int main(void) {
         }
     }
     pos(s,1,5);elite_screen_destroy(s);
+    /* Repeated pinch geometry between the two CR bytes and LF. */
+    for(unsigned narrow=10;narrow<=20;++narrow) {
+        s=elite_screen_create(32,48);assert(s);feed(s,header);feed(s,"\r");
+        s=resize(s,9,narrow);feed(s,"\r");
+        s=resize(s,20,27);s=resize(s,9,narrow);
+        feed(s,"\n\033[96m╰─ ⟫\033[0m ");
+        s=resize(s,32,48);p=elite_screen_cells(s);
+        for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i)
+            assert(p[i].codepoint==expected[i]);
+        pos(s,1,5);elite_screen_destroy(s);
+    }
     puts("Reflow: shrink/grow, history restoration, cursor, hard breaks, printed spaces, wide and combining glyphs, addressed/alternate fallback passed.");
 }
