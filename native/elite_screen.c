@@ -71,6 +71,10 @@ struct elite_screen {
     unsigned history_capacity, history_count, history_start;
     uint32_t history_epoch;
     bool linear, primary_linear;
+    /* A pure relative cursor excursion can return to the logical tail.
+     * Any intervening edit, mode change or resize cancels this proof. */
+    bool cursor_excursion;
+    unsigned excursion_row, excursion_column;
     struct row_meta meta[DIMENSION_LIMIT], primary_meta[DIMENSION_LIMIT];
     struct row_meta history_meta[1000];
     struct elite_cell cells[];
@@ -699,6 +703,7 @@ struct elite_screen *elite_screen_resize_copy(const struct elite_screen *old,
     next->history_capacity = next->history_count = next->history_start = 0;
     next->history_epoch++;
     next->last_valid=next->pending_joiner=false;
+    next->cursor_excursion=false;
     next->rows = rows;
     next->columns = columns;
     next->row = min(old->row, rows - 1);
@@ -977,6 +982,15 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
      * occupied extent. All vertical/addressed edits stay conservative. */
     bool tail_motion=readline_tail(s) &&
         (command=='C' || command=='a' || command=='D' || command=='G' || command=='`');
+    /* Relative vertical motion alone does not edit any row. Preserve the
+     * proof only while the cursor makes an unmodified excursion from the
+     * independent Readline tail; all other addressed layouts stay fixed. */
+    if(command=='A' && s->parameter_count==1 && readline_tail(s) &&
+       !s->wrap && s->row>0) {
+        s->cursor_excursion=true;
+        s->excursion_row=s->row;
+        s->excursion_column=s->column;
+    }
     if (command!='m' && !(command=='J' && mode==3) && !tail_erase && !tail_motion) s->linear=false;
     switch (command) {
         case 'A': case 'F': {
@@ -1086,6 +1100,12 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
     }
     if(tail_motion && s->cells[(size_t)s->row*s->columns+s->column].width==0)
         s->linear=false;
+    if(s->cursor_excursion && (command=='A' || command=='B')) {
+        if(s->row==s->excursion_row && s->column==s->excursion_column) {
+            s->linear=true;
+            s->cursor_excursion=false;
+        } else if(s->row>s->excursion_row) s->cursor_excursion=false;
+    }
     s->wrap = false;
 }
 
@@ -1184,6 +1204,16 @@ static bool parse_escape(struct elite_screen *s, uint8_t byte) {
 }
 
 static void feed_byte(struct elite_screen *s, uint8_t byte) {
+    /* Only complete, ordinary CSI A/B sequences may extend an excursion.
+     * Reject everything else before parsing, including partial UTF-8,
+     * mode changes, edits, CR, other ESC commands and private CSI. */
+    if(s->cursor_excursion) {
+        bool motion=(s->state==TEXT && byte==0x1b) ||
+            (s->state==ESCAPE && byte=='[') ||
+            (s->state==CSI && !s->ignore_csi && !s->private_csi &&
+             s->parameter_count==1 && ((byte>='0' && byte<='9') || byte=='A' || byte=='B'));
+        if(!motion || s->continuation) s->cursor_excursion=false;
+    }
     if (s->continuation) {
         if (byte >= s->continuation_low && byte <= s->continuation_high) {
             s->unicode = (s->unicode << 6) | (byte & 0x3f);
@@ -1232,6 +1262,7 @@ void elite_screen_feed(struct elite_screen *s, const uint8_t *bytes, size_t leng
  * Incomplete escape/control strings are discarded, never printed or replayed. */
 void elite_screen_finish(struct elite_screen *s) {
     if (!s) return;
+    s->cursor_excursion=false;
     if (s->continuation) {
         s->continuation=0;
         put(s,0xfffd);
