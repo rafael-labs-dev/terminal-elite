@@ -732,7 +732,8 @@ public final class BlackNeonScreen extends LinearLayout {
         welcome.setVisibility(showEnvironment&&e!=null && dismissed!=id?VISIBLE:GONE);
         if(e!=null){
             directory.setText("Diretório inicial: "+host.initialDirectory(e));shell.setText("Shell: "+host.shell(e));
-            String value=live?"Pronto para uso":e.controller().isTerminated()?"Sessão encerrada":"Iniciando…";
+            Integer exit=e.controller().exitCode();
+            String value=live?"Pronto para uso":e.controller().isTerminated()?(exit!=null&&exit!=0?"Sessão encerrada (código "+exit+")":"Sessão encerrada"):"Iniciando…";
             SpannableString text=new SpannableString("Status: "+value);
             text.setSpan(new ForegroundColorSpan(live?0xff39e268:0xffffc46b),8,text.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);status.setText(text);
         }

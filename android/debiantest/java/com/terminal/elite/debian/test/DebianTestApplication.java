@@ -277,7 +277,12 @@ public final class DebianTestApplication extends Application implements androidx
         shellSessions.removeIf(id->registry.get(id)==null);
         shellSessions.add(entry.id());
     }
-    public synchronized boolean closesExitedShell(SessionRegistry.Entry entry){return shellSessions.contains(entry.id());}
+    public synchronized boolean closesExitedShell(SessionRegistry.Entry entry){
+        if(!shellSessions.contains(entry.id()))return false;
+        // A failed SSH/SFTP client must retain its terminal output for diagnosis.
+        // Normal local shells and successful remote exits keep the existing policy.
+        return !sessionKinds.containsKey(entry.id())||Integer.valueOf(0).equals(entry.controller().exitCode());
+    }
     public synchronized String path(SessionRegistry.Entry e){return paths.getOrDefault(e.id(),"/root");}
     public void recheckSharedAccess(){
         if(com.terminal.elite.product.StorageLocations.sharedGranted(this))return;

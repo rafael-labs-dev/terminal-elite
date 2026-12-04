@@ -42,6 +42,8 @@ public final class RemoteClientInstrumentation extends Instrumentation {
     private static void end(SessionRegistry.Entry e,DebianTestApplication app,int expected)throws Exception{
         check(e.controller().awaitTermination(30000),"PTY exit not observed");
         check(Integer.valueOf(expected).equals(e.controller().exitCode()),"Unexpected exit "+e.controller().exitCode()+"; screen="+screen(e.controller()).trim());
+        check(app.closesExitedShell(e)==(expected==0),"Remote exit retention policy mismatch: "+expected);
+        check(app.sessions().get(e.id())!=null,"Remote session output unavailable before explicit close");
         app.sessions().remove(e.id());
     }
     private static void bad(String host,String user,String key)throws Exception{
