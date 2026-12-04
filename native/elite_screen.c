@@ -583,6 +583,9 @@ struct reflow {
     size_t total, first_live;
     unsigned used;
     bool emit;
+    bool cursor_seen, cursor_wrap;
+    size_t cursor_row;
+    unsigned cursor_column;
 };
 static bool reflow_line(struct reflow *r,bool soft) {
     unsigned cols=r->out->columns;
@@ -628,6 +631,16 @@ static bool reflow_pass(const struct elite_screen *old,struct reflow *r) {
             unsigned width=cell.width;
             if(width<1 || width>2 || c+width>used || width>cols) return false;
             if(r->used+width>cols && !reflow_line(r,true)) return false;
+            /* A resize can arrive between CR and the rest of a Readline
+             * redraw. Map the real cursor instead of truncating the grid
+             * just because the cursor is temporarily inside its tail. */
+            if(i+1==limit && !old->wrap && old->column>=c &&
+               old->column<c+width) {
+                r->cursor_seen=true;
+                r->cursor_row=r->total;
+                r->cursor_column=r->used+old->column-c;
+                r->cursor_wrap=false;
+            }
             if(r->emit) {
                 memcpy(r->line+r->used,line+c,width*sizeof(cell));
                 if(old->last_valid && i>=old->history_count &&
@@ -642,11 +655,11 @@ static bool reflow_pass(const struct elite_screen *old,struct reflow *r) {
             c+=width;
         }
         if(!meta.soft || i+1==limit) {
-            if(i+1==limit && r->emit) {
-                size_t row=r->total-r->first_live;
-                r->out->row=(unsigned)row;
-                r->out->column=min(r->used,cols-1);
-                r->out->wrap=r->used==cols && r->out->autowrap;
+            if(i+1==limit && !r->cursor_seen) {
+                r->cursor_seen=true;
+                r->cursor_row=r->total;
+                r->cursor_column=min(r->used,cols-1);
+                r->cursor_wrap=r->used==cols && r->out->autowrap;
             }
             if(!reflow_line(r,false)) return false;
         }
@@ -688,18 +701,26 @@ struct elite_screen *elite_screen_resize_copy(const struct elite_screen *old,
     size_t count = (size_t)rows * columns;
     /* A cursor at the logical end is unambiguous; arbitrary addressed
      * layouts and one-column wide-glyph clipping retain the grid policy. */
-    if(old->linear && !old->alternate_active && columns>=2 &&
-       (old->wrap || old->column>=old->meta[old->row].used)) {
+    if(old->linear && !old->alternate_active && columns>=2) {
         struct reflow r={.out=next};
-        if(reflow_pass(old,&r)) {
+        /* A temporarily repositioned cursor is safe when the tail still
+         * fits on its final physical row. Otherwise retain the conservative
+         * grid policy: later content cannot be discarded by reflow_pass
+         * on a subsequent resize. */
+        if(reflow_pass(old,&r) && r.cursor_seen &&
+           r.cursor_row+1==r.total) {
             size_t first=r.total>rows?r.total-rows:0;
             memset(next->meta,0,sizeof(next->meta));
             blank_range(next,0,count);
             r=(struct reflow){.out=next,.first_live=first,.emit=true};
-            if(!reflow_pass(old,&r)) {
+            if(!reflow_pass(old,&r) || !r.cursor_seen ||
+               r.cursor_row<first || r.cursor_row+1!=r.total) {
                 elite_screen_destroy(next);
                 return NULL;
             }
+            next->row=(unsigned)(r.cursor_row-first);
+            next->column=r.cursor_column;
+            next->wrap=r.cursor_wrap;
             return next;
         }
     }
@@ -1001,7 +1022,32 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
                    !(s->attributes&ELITE_INVERSE))
                     s->linear=true;
             }
-            if (mode == 3 && !s->alternate_active) history_clear(s);
+            if (mode == 3 && !s->alternate_active) {
+                history_clear(s);
+                /* ncurses clear emits CUP, ED2, ED3. ED2 could not restore
+                 * linear mode while old history existed. ED3 completes
+                 * that reset only if the primary viewport is actually
+                 * blank and the cursor/modes describe a fresh screen. */
+                if(!s->linear && !s->row && !s->column && !s->origin &&
+                   !s->insert && s->autowrap && !s->top &&
+                   s->bottom==s->rows-1 && s->background==ELITE_DEFAULT_COLOR &&
+                   !(s->attributes&ELITE_INVERSE)) {
+                    bool empty=true;
+                    for(size_t i=0;i<count;++i) {
+                        const struct elite_cell *cell=&s->cells[i];
+                        if(cell->codepoint!=' ' || cell->width!=1 || cell->mark_count ||
+                           cell->background!=ELITE_DEFAULT_COLOR || cell->attributes) {
+                            empty=false;
+                            break;
+                        }
+                    }
+                    if(empty) {
+                        memset(s->meta,0,sizeof(s->meta));
+                        s->linear=true;
+                        s->last_valid=s->pending_joiner=false;
+                    }
+                }
+            }
             break;
         case 'K':
             if (mode == 0) {

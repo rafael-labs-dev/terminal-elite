@@ -191,5 +191,19 @@ int main(void) {
     p=elite_screen_cells(s);
     for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i)assert(p[i].codepoint==expected[i]);
     elite_screen_destroy(s);
+    /* ED3 alone must not reinterpret a nonblank addressed viewport. */
+    s=elite_screen_create(3,8);assert(s);
+    feed(s,"ABCDEFGH\033[1;1H\033[3J");
+    s=resize(s,3,4);row(s,0,"ABCD");pos(s,0,0);
+    elite_screen_destroy(s);
+    /* Cursor inside an intact tail maps to the correct position;
+       the older wrapped prompt survives even before EL arrives. */
+    s=elite_screen_create(32,48);assert(s);feed(s,real_prompt);
+    feed(s,"\r");s=resize(s,9,14);pos(s,2,0);
+    feed(s,real_tail);feed(s,"\r");s=resize(s,32,48);pos(s,1,0);
+    feed(s,real_tail);pos(s,1,5);
+    p=elite_screen_cells(s);
+    for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i)assert(p[i].codepoint==expected[i]);
+    elite_screen_destroy(s);
     puts("Reflow: shrink/grow, history restoration, cursor, hard breaks, printed spaces, wide and combining glyphs, addressed/alternate fallback passed.");
 }
