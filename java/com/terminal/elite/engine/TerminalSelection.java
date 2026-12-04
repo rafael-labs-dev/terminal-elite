@@ -64,9 +64,18 @@ final class TerminalSelection {
         int i=row*cells.columns()+col;
         return i>=first() && i<=last();
     }
-    String text() {
+    String text() { return text(first(),last()); }
+    boolean isSensitive(String selectedText) {
+        if(ClipboardSensitivity.isSensitive(selectedText))return true;
+        // Inspect only visible text on selected rows, not unrelated history or hidden cells.
+        int columns=cells.columns(), start=(first()/columns)*columns, finish=(last()/columns+1)*columns-1;
+        // Fail closed if the bounded contextual scan would be too large.
+        if(finish-start+1>65536)return true;
+        return ClipboardSensitivity.isSensitive(text(start,finish));
+    }
+    private String text(int start,int finish) {
         StringBuilder result=new StringBuilder();
-        int columns=cells.columns(), start=first(), finish=last();
+        int columns=cells.columns();
         for(int i=start;i<=finish;i++) {
             int row=i/columns,col=i%columns;
             if(i!=start && col==0 && (cells.rowInfo(row-1)&NativeSession.ROW_SOFT_WRAP)==0)

@@ -409,7 +409,8 @@ public final class TerminalView extends View {
         return false;
     }
     /** Clipboard writes require an explicit copy action; never log selected text. */
-    public boolean copySelection() {
+    public boolean copySelection() { return copySelection(false); }
+    private boolean copySelection(boolean protectedCopy) {
         if(!selectionValid()) { clearSelection(); return copyUnavailable(); }
         ClipboardManager manager=(ClipboardManager)getContext().getSystemService(Context.CLIPBOARD_SERVICE);
         if(manager==null) return copyUnavailable();
@@ -419,7 +420,7 @@ public final class TerminalView extends View {
             return false;
         }
         ClipData clip=ClipData.newPlainText("Terminal Elite",text);
-        if(Build.VERSION.SDK_INT>=24) {
+        if(Build.VERSION.SDK_INT>=24 && (protectedCopy || selection.isSensitive(text))) {
             PersistableBundle extras=new PersistableBundle();
             // The literal is understood on API 33+; older platforms ignore it.
             extras.putBoolean("android.content.extra.IS_SENSITIVE",true);
@@ -450,6 +451,11 @@ public final class TerminalView extends View {
             GradientDrawable item=new GradientDrawable();item.setColor(0xff101d29);item.setCornerRadius(dp(7));
             button.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x5058b8ff),item,null));
             bar.addView(button,new LinearLayout.LayoutParams(-2,dp(48)));
+            if(action==0){
+                // Explicit fallback for secrets without a recognizable format.
+                button.setContentDescription("Copiar. Mantenha pressionado para copiar como conteúdo sensível.");
+                button.setOnLongClickListener(v->{copySelection(true);return true;});
+            }
             button.setOnClickListener(v->{
                 // Keep the current selection/menu on a failed copy.
                 // A successful copy clears it itself.

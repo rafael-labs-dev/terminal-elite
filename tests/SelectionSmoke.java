@@ -199,8 +199,25 @@ public final class SelectionSmoke {
             check(s.text().equals("A       \nB"),"alternate physical grid preserved");
         } finally {c.close();}
     }
+    private static void clipboardSensitivity() {
+        String[] plain={"echo hello", "apt update", "ls /root", "Texto comum", "password", "password:", "printf 'one\\ntwo'", "sha256sum file", "https://example.org/file", "echo E92_FINISHED"};
+        for(String value:plain)check(!ClipboardSensitivity.isSensitive(value),"ordinary clipboard classified as secret");
+        String[] sensitive={"PASSWORD=fixture-only", "Senha: fixture-only", "--password fixture-only", "Authorization: Bearer fixture-only", "https://user:fixture-only@example.invalid", "-----BEGIN OPENSSH PRIVATE KEY-----", "API_TOKEN=fixture-only", "ghp_"+"a".repeat(36)};
+        for(String value:sensitive)check(ClipboardSensitivity.isSensitive(value),"credential format missed");
+        final String line="Senha: fixture-only";
+        TerminalSelection.Cells cells=new TerminalSelection.Cells(){
+            public int rows(){return 1;}
+            public int columns(){return line.length();}
+            public int width(int row,int col){return 1;}
+            public int codepoint(int row,int col){return line.charAt(col);}
+            public int mark(int row,int col,int index){return 0;}
+        };
+        TerminalSelection s=new TerminalSelection(cells,0,7);
+        s.extend(0,line.length()-1);
+        check(s.text().equals("fixture-only")&&s.isSensitive(s.text()),"credential context and exact payload");
+    }
     public static void main(String[] args) throws Exception {
-        fixture();token();realPty();wrappedPty();concealedPty();emojiPty();flagPty();keycapPty();presentationPty();longEmojiPty();addressedCopyPty();
+        clipboardSensitivity();fixture();token();realPty();wrappedPty();concealedPty();emojiPty();flagPty();keycapPty();presentationPty();longEmojiPty();addressedCopyPty();
         System.out.println("Selection: complete wide glyphs, combining marks, surrogate pairs, reverse ranges, physical line breaks, bounds and real history passed.");
     }
 }
