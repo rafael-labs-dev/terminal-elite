@@ -91,6 +91,22 @@ public final class DebianUxInstrumentation extends Instrumentation {
         pinch(v,t,t+350,MotionEvent.ACTION_POINTER_UP|(1<<MotionEvent.ACTION_POINTER_INDEX_SHIFT),2,to);
         pinch(v,t,t+370,MotionEvent.ACTION_UP,1,to);
     }
+    /** Dispatch one motion at a time, allowing the real worker to consume
+     * intermediate PTY sizes instead of coalescing a whole gesture. */
+    private void zoomGesturePaced(TerminalView v,boolean enlarge)throws Exception{
+        long down=SystemClock.uptimeMillis();
+        float from=v.getWidth()*(enlarge?.16f:.88f);
+        float to=v.getWidth()*(enlarge?.88f:.16f);
+        runOnMainSync(()->pinch(v,down,SystemClock.uptimeMillis(),MotionEvent.ACTION_DOWN,1,from));
+        runOnMainSync(()->pinch(v,down,SystemClock.uptimeMillis(),MotionEvent.ACTION_POINTER_DOWN|(1<<MotionEvent.ACTION_POINTER_INDEX_SHIFT),2,from));
+        for(int i=1;i<=16;i++){
+            final float span=from+(to-from)*i/16;
+            Thread.sleep(35);
+            runOnMainSync(()->pinch(v,down,SystemClock.uptimeMillis(),MotionEvent.ACTION_MOVE,2,span));
+        }
+        runOnMainSync(()->pinch(v,down,SystemClock.uptimeMillis(),MotionEvent.ACTION_POINTER_UP|(1<<MotionEvent.ACTION_POINTER_INDEX_SHIFT),2,to));
+        runOnMainSync(()->pinch(v,down,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,1,to));
+    }
     private static boolean matchesGeometry(TerminalView v,SessionController.Frame f){
         if(f==null)return false;
         float w=(Float)field(v,"cellWidth"),h=(Float)field(v,"cellHeight");
@@ -104,21 +120,20 @@ public final class DebianUxInstrumentation extends Instrumentation {
         try{
             runOnMainSync(()->v.setTextSizeSp(14f));
             await(()->matchesGeometry(v,s.frame()),10000,"Initial zoom geometry mismatch");
-            long revision=s.frame().revision();
-            send(s,"clear\r");
-            await(()->s.frame()!=null&&s.frame().revision()>revision&&
-                s.frame().cursorRow()==1&&contains(s.frame(),prompt),10000,"Fresh prompt not complete");
+            // Keep the real session's existing buffer and startup state.
+            // A clear would recover linear mode and hide resize regressions.
+            await(()->s.frame()!=null&&contains(s.frame(),prompt),10000,"Existing prompt not complete");
             final int normal=s.frame().columns();
             for(int cycle=0;cycle<3;cycle++){
                 for(int i=0;i<3;i++){
-                    runOnMainSync(()->zoomGesture(v,true));
+                    zoomGesturePaced(v,true);
                     await(()->matchesGeometry(v,s.frame()),10000,"Enlarged zoom geometry mismatch");
                     Thread.sleep(250);
                     check(logicalContains(s.frame(),prompt),"Prompt lost during pinch enlargement");
                 }
                 check(v.textSizeSp()>=40f&&s.frame().columns()<normal,"Extreme pinch enlargement not reached");
                 for(int i=0;i<3;i++){
-                    runOnMainSync(()->zoomGesture(v,false));
+                    zoomGesturePaced(v,false);
                     await(()->matchesGeometry(v,s.frame()),10000,"Reduced zoom geometry mismatch");
                     Thread.sleep(250);
                     check(logicalContains(s.frame(),prompt),"Prompt lost during pinch reduction");
