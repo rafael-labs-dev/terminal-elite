@@ -420,16 +420,37 @@ public final class BlackNeonScreen extends LinearLayout {
         }else{extraPanel.setVisibility(GONE);extraPanel.setAlpha(1f);}
     }
     @Override protected void onMeasure(int widthSpec,int heightSpec){
-        // Reserve room for the original controls and the terminal; scroll excess keys,
-        // rather than repeatedly resizing the PTY during the animation.
-        if(extraPanel!=null){
-            int height=View.MeasureSpec.getSize(heightSpec);
-            int reserve=dp(showEnvironment?210:110)+dp(114);
-            panelHeight=Math.min(dp(114),Math.max(0,height-reserve));
-            extraPanel.getLayoutParams().height=Math.max(dp(38),panelHeight);
-            if(keysExpanded&&panelHeight<dp(38))setKeysExpanded(false,false);
-        }
         super.onMeasure(widthSpec,heightSpec);
+        if(extraPanel==null||terminal.getVisibility()==GONE)return;
+        // Derive the collapsed terminal budget from measured children, including
+        // banner/welcome margins, font scaling, IME and current window insets.
+        int available=main.getMeasuredHeight()-main.getPaddingTop()-main.getPaddingBottom();
+        for(int i=0;i<main.getChildCount();i++){
+            View child=main.getChildAt(i);
+            if(child==terminal||child.getVisibility()==GONE)continue;
+            available-=child.getMeasuredHeight();
+            android.view.ViewGroup.LayoutParams lp=child.getLayoutParams();
+            if(lp instanceof android.view.ViewGroup.MarginLayoutParams){
+                android.view.ViewGroup.MarginLayoutParams m=(android.view.ViewGroup.MarginLayoutParams)lp;
+                available-=m.topMargin+m.bottomMargin;
+            }
+        }
+        if(extraPanel.getVisibility()!=GONE)available+=extraPanel.getMeasuredHeight();
+        int minimum=Math.max(dp(80),terminal.minimumViewportHeight(4));
+        panelHeight=Math.min(dp(114),Math.max(0,available-minimum));
+        int desired=Math.max(dp(38),panelHeight);
+        boolean visible=extraPanel.getVisibility()!=GONE;
+        boolean remeasure=false;
+        if(visible&&panelHeight<dp(38)){
+            setKeysExpanded(false,false);remeasure=true;
+        }
+        if(extraPanel.getLayoutParams().height!=desired){
+            extraPanel.getLayoutParams().height=desired;
+            if(visible){extraPanel.forceLayout();keysDock.forceLayout();remeasure=true;}
+        }
+        // Only remeasure if the visible panel size/state changed. The terminal
+        // receives final bounds once at layout, not on every animation frame.
+        if(remeasure)super.onMeasure(widthSpec,heightSpec);
     }
     private void cancelHeldKey(){
         if(heldRepeat!=null)removeCallbacks(heldRepeat);

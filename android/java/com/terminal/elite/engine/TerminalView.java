@@ -61,6 +61,10 @@ public final class TerminalView extends View {
     private boolean restoringSize;
     private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
     public float textSizeSp(){return textSp;}
+    /** Pixel height required for the requested number of complete text rows. */
+    public int minimumViewportHeight(int rows){
+        return getPaddingTop()+getPaddingBottom()+(int)Math.ceil(Math.max(1,rows)*cellHeight);
+    }
     private void saveSize(){appearance.edit().putFloat("font_sp",textSp).apply();}
 
     private boolean touchDragging;
