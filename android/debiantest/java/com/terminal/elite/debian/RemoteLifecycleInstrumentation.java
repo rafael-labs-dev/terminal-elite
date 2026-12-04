@@ -129,6 +129,11 @@ public final class RemoteLifecycleInstrumentation extends Instrumentation {
             check("elitefixture".equals(account.root(25,ssh.toArray(new String[0])).trim()),"Remaining authorized key failed");
             remote.stop();
             out.putString("key_management","ELITE_REMOTE_KEYS_REVOCATION_OK");
+            phase="disable clears authorization";
+            remote.configure(p,new DebianRemote.Options(false,port,true,false,true,""));
+            check(!remote.running()&&!remote.options().enabled&&remote.options().publicKey.isEmpty(),"Disable failed");
+            check(Files.size(env.root().toPath().resolve("etc/ssh/elite_authorized_keys"))==0,"Disabled server retained authorized keys");
+            out.putString("disabled_keys","ELITE_REMOTE_DISABLED_KEYS_CLEARED_OK");
             phase="password authentication";
             remote.configure(p,new DebianRemote.Options(true,port,false,false,true,""));
             remote.start(p);

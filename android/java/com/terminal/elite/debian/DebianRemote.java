@@ -132,6 +132,11 @@ public final class DebianRemote {
         // Disable before modifications so an interruption never auto-starts a partial config.
         require(prefs.edit().putBoolean("enabled",false).putBoolean("autostart",false).commit(),"Falha ao salvar estado SSH");
         if(!o.enabled){
+            // Disabled access must not leave previously authorized keys on disk.
+            // Do not create SSH configuration on devices without OpenSSH.
+            Path authorization=env.root().toPath().resolve("etc/ssh/elite_authorized_keys");
+            if(!Files.notExists(authorization,LinkOption.NOFOLLOW_LINKS))
+                write(target("etc/ssh/elite_authorized_keys"),"","0600");
             require(prefs.edit().putInt("port",o.port).putBoolean("keyOnly",o.keyOnly).putBoolean("local",o.local).putString("publicKey",o.publicKey).commit(),"Falha ao salvar SSH");
             return;
         }
