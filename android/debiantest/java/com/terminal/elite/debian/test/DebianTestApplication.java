@@ -160,7 +160,6 @@ public final class DebianTestApplication extends Application implements androidx
     public void stopRemote(){
         autoAttempted=false;DebianRemote r=remote;if(r!=null)remoteOperation(()->{try{r.stop();}catch(IllegalStateException e){android.util.Log.w("EliteDebian","Encerramento SSH não confirmado");}});
     }
-    private long next=1;
     private boolean initialized;
     private boolean instrumentationMode;
     void setInstrumentationMode(){instrumentationMode=true;}
@@ -222,8 +221,9 @@ public final class DebianTestApplication extends Application implements androidx
         requireUnfrozen();
         DebianEnvironment r=prepare();
         DebianEnvironment.Launch launch=r.interactive(this,directory,account().current());
-        SessionRegistry.Entry e=registry.create(name==null?"Sessão "+next++:name,r.executable(),
-            launch.argv,r.environment(),r.work().getPath(),24,80);
+        SessionRegistry.Entry e=name==null
+            ?registry.createNumbered(r.executable(),launch.argv,r.environment(),r.work().getPath(),24,80)
+            :registry.create(name,r.executable(),launch.argv,r.environment(),r.work().getPath(),24,80);
         paths.keySet().removeIf(id->registry.get(id)==null);
         paths.put(e.id(),launch.cwd);
         trackShell(e);
