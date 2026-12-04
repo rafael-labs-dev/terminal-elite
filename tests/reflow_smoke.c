@@ -262,5 +262,22 @@ int main(void) {
     feed(s,"\033[?2004hABCDEFGH\033[1;2HZ\b\033[K");
     s=resize(s,4,4);row(s,0,"A   ");pos(s,0,1);
     elite_screen_destroy(s);
+    /* A read-only cursor excursion on a live primary screen must not
+       destroy completed logical lines when the cursor returns to its
+       original position before a narrow/wide resize. */
+    s=elite_screen_create(32,48);assert(s);feed(s,real_prompt);
+    feed(s,"\033[A\033[B");
+    s=resize(s,9,14);feed(s,"\r");feed(s,real_tail);
+    s=resize(s,32,48);feed(s,"\r");feed(s,real_tail);
+    p=elite_screen_cells(s);
+    for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i) {
+        if(p[i].codepoint!=expected[i]) {
+            fprintf(stderr,"cursor excursion reflow cell=%u got=%x expected=%x rowinfo=%u\n",
+                    i,p[i].codepoint,expected[i],elite_screen_row_info(s,0));
+            assert(p[i].codepoint==expected[i]);
+        }
+    }
+    pos(s,1,5);
+    elite_screen_destroy(s);
     puts("Reflow: shrink/grow, history restoration, cursor, hard breaks, printed spaces, wide and combining glyphs, addressed/alternate fallback passed.");
 }
