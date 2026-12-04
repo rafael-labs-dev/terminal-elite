@@ -17,7 +17,7 @@
 </p>
 <p align="center"><strong>Distribuição oficial pelo GitHub Releases.</strong> Consulte o indicador de versão e a página de Releases para saber se há um APK estável disponível.</p>
 
-<p align="center"><a href="#recursos">Recursos</a> · <a href="#interface">Interface</a> · <a href="#compatibilidade">Compatibilidade</a> · <a href="#instalação-e-atualização">Instalação</a> · <a href="#suporte-e-licença">Suporte</a></p>
+<p align="center"><a href="#recursos">Recursos</a> · <a href="#compatibilidade">Compatibilidade</a> · <a href="#instalação-e-atualização">Instalação</a> · <a href="#suporte-e-licença">Suporte</a></p>
 
 O Terminal Elite é um terminal de código aberto para Android, com ambiente Debian 13.8 (Trixie), Bash e identidade visual Black Neon. Ele reúne ferramentas Linux e uma interface projetada para facilitar o trabalho no celular, sem exigir root do Android nem a instalação do Termux.
 
@@ -32,24 +32,6 @@ O Terminal Elite é um terminal de código aberto para Android, com ambiente Deb
 | **Teclado e armazenamento** | Teclas auxiliares de terminal e acesso às pastas autorizadas pelo Android. |
 | **Notificação persistente** | Consulte sessões ativas e acesse os controles do terminal na notificação. |
 | **Atualizações e novidades** | Central integrada para consultar versões e novidades oficiais. |
-
-## Interface
-
-<p align="center">
-  <a href=".github/media/terminal.jpg"><img src=".github/media/terminal.jpg" width="45%" alt="Captura real: terminal Debian e teclado auxiliar"></a>
-  <a href=".github/media/menu.jpg"><img src=".github/media/menu.jpg" width="45%" alt="Captura real: menu lateral, sessões e funcionalidades"></a>
-</p>
-<p align="center"><strong>Terminal principal · Menu lateral</strong></p>
-<p align="center">
-  <a href=".github/media/notificacao.jpg"><img src=".github/media/notificacao.jpg" width="600" alt="Captura real: notificação persistente com sessão ativa e controles"></a>
-</p>
-<p align="center"><strong>Notificação persistente</strong></p>
-
-<details>
-<summary>Ver apresentação animada da interface</summary>
-<p align="center"><img src=".github/media/interface.gif" width="300" alt="Sequência animada de três capturas reais: terminal, menu e notificação"></p>
-<p>Sequência de capturas reais da interface atual; não é uma gravação de interação. A aparência pode variar entre versões e dispositivos.</p>
-</details>
 
 ## Compatibilidade
 
