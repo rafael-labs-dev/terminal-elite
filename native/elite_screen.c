@@ -35,6 +35,15 @@ struct cursor_save {
  * whether the next row continues this logical line. Fixed, bounded storage. */
 struct row_meta { unsigned used; bool soft; };
 
+/* A temporary one-row footer (e.g. package-manager progress) can
+ * reserve the bottom row, paint it using saved cursor excursions and
+ * release it. Only the verified sequence may restore logical reflow. */
+enum footer_phase {
+    FOOTER_NONE, FOOTER_PREPARE, FOOTER_ENTER, FOOTER_ENTER_RETURN,
+    FOOTER_OUTPUT, FOOTER_SAVED, FOOTER_PAINT,
+    FOOTER_RELEASE, FOOTER_RELEASE_RETURN, FOOTER_RELEASE_UP
+};
+
 struct elite_screen {
     unsigned rows, columns, row, column;
     uint32_t foreground, background;
@@ -71,6 +80,7 @@ struct elite_screen {
     unsigned history_capacity, history_count, history_start;
     uint32_t history_epoch;
     bool linear, primary_linear;
+    enum footer_phase footer;
     /* A pure relative cursor excursion can return to the logical tail.
      * Any intervening edit, mode change or resize cancels this proof. */
     bool cursor_excursion;
@@ -155,6 +165,7 @@ static void alternate_screen(struct elite_screen *s, bool enter) {
     size_t count = (size_t)s->rows * s->columns;
     size_t bytes = count * sizeof(s->cells[0]);
     struct elite_cell *snapshot = s->cells + count;
+    s->footer=FOOTER_NONE;
     if (enter) {
         if (s->alternate_active) return;
         memcpy(snapshot, s->cells, bytes);
@@ -337,7 +348,9 @@ static void advance_line(struct elite_screen *s, bool soft) {
     s->last_valid = s->pending_joiner = false;
     s->wrap = false;
     if (s->row == s->bottom) {
-        if (!s->alternate_active && s->top == 0 && s->bottom == s->rows - 1)
+        if (!s->alternate_active && s->top == 0 &&
+            (s->bottom == s->rows - 1 ||
+             (s->footer==FOOTER_OUTPUT && s->bottom+2==s->rows)))
             (void)history_append(s, s->cells,s->meta[0]);
         scroll(s, s->top, s->bottom, 1, false);
     }
@@ -383,7 +396,22 @@ static bool readline_tail(const struct elite_screen *s) {
     return s->bracketed_paste && independent_tail(s);
 }
 
+/* During a reserved footer, the transcript excludes the last row.
+ * A rewrite is safe only on its independent final physical line. */
+static bool footer_tail(const struct elite_screen *s) {
+    if(s->footer!=FOOTER_OUTPUT || s->row>s->bottom ||
+       s->meta[s->row].soft || (s->row && s->meta[s->row-1].soft)) return false;
+    if(!s->row && s->history_count &&
+       s->history_meta[(s->history_start+s->history_count-1)%s->history_capacity].soft)
+        return false;
+    for(unsigned r=s->row+1;r<=s->bottom;++r)
+        if(s->meta[r].used || s->meta[r].soft)return false;
+    return true;
+}
+
 static void line_feed(struct elite_screen *s) {
+    if(s->footer!=FOOTER_NONE && (s->footer!=FOOTER_OUTPUT || s->column!=0))
+        s->footer=FOOTER_NONE;
     if(s->column!=0) s->linear=false;
     advance_line(s,false);
 }
@@ -420,6 +448,12 @@ static void edit_chars(struct elite_screen *s, unsigned n, bool insert) {
 }
 
 static void save_cursor(struct elite_screen *s) {
+    if(s->footer==FOOTER_OUTPUT && footer_tail(s) && !s->column && !s->wrap)
+        s->footer=FOOTER_SAVED;
+    else if(independent_tail(s) && !s->column && !s->wrap &&
+            s->rows>=3 && !s->meta[s->rows-1].used)
+        s->footer=FOOTER_PREPARE;
+    else s->footer=FOOTER_NONE;
     s->linear=false;
     s->saved = (struct cursor_save){.row=s->row,.column=s->column,.foreground=s->foreground,
         .background=s->background,.attributes=s->attributes,.wrap=s->wrap,.origin=s->origin,
@@ -427,6 +461,10 @@ static void save_cursor(struct elite_screen *s) {
 }
 
 static void restore_cursor(struct elite_screen *s) {
+    if(s->footer==FOOTER_ENTER)s->footer=FOOTER_ENTER_RETURN;
+    else if(s->footer==FOOTER_PAINT)s->footer=FOOTER_OUTPUT;
+    else if(s->footer==FOOTER_RELEASE)s->footer=FOOTER_RELEASE_RETURN;
+    else s->footer=FOOTER_NONE;
     s->linear=false;
     s->origin = s->saved.origin;
     s->row = min(s->saved.row, s->rows - 1);
@@ -601,6 +639,13 @@ static void put(struct elite_screen *s, uint32_t codepoint) {
         width=1;
         codepoint=0xfffd;
     }
+    if(s->footer==FOOTER_PAINT) {
+        if(s->row!=s->rows-1 || s->wrap || s->column+width>s->columns)
+            s->footer=FOOTER_NONE;
+    } else if(s->footer==FOOTER_OUTPUT) {
+        if(s->row>s->bottom || (s->column<s->meta[s->row].used && !footer_tail(s)))
+            s->footer=FOOTER_NONE;
+    } else if(s->footer!=FOOTER_NONE)s->footer=FOOTER_NONE;
     if (s->wrap || (width==2 && s->column+1==s->columns)) {
         s->column = 0;
         advance_line(s,true);
@@ -618,7 +663,9 @@ static void put(struct elite_screen *s, uint32_t codepoint) {
             previous->background==s->background && previous->attributes==s->attributes &&
             s->column+width<=s->meta[s->row].used &&
             (width==1 || s->cells[offset+1].width==0);
-        bool tail_replace=readline_tail(s) && previous->width==width &&
+        /* CR-based progress updates use the same independent physical
+         * tail as Readline, including when bracketed paste is disabled. */
+        bool tail_replace=(independent_tail(s) || footer_tail(s)) && previous->width==width &&
             s->column+width<=s->meta[s->row].used &&
             (width==1 || s->cells[offset+1].width==0);
         /* Readline forces autowrap with a space and CR at the margin.
@@ -627,7 +674,10 @@ static void put(struct elite_screen *s, uint32_t codepoint) {
             s->column==0 && s->meta[s->row].used==1 &&
             previous->codepoint==' ' && previous->width==1 &&
             previous->written && !previous->mark_count;
-        if(!identical && !tail_replace && !wrap_placeholder) s->linear=false;
+        if(!identical && !tail_replace && !wrap_placeholder) {
+            s->linear=false;
+            if(s->footer==FOOTER_OUTPUT)s->footer=FOOTER_NONE;
+        }
     }
     if (s->insert) edit_chars(s, width, true);
     erase(s,offset,offset+width);
@@ -761,6 +811,7 @@ struct elite_screen *elite_screen_resize_copy(const struct elite_screen *old,
     next->history_epoch++;
     next->last_valid=next->pending_joiner=false;
     next->cursor_excursion=false;
+    next->footer=FOOTER_NONE;
     next->rows = rows;
     next->columns = columns;
     next->row = min(old->row, rows - 1);
@@ -979,7 +1030,7 @@ static void move_tabs(struct elite_screen *s,unsigned count,bool backward) {
     s->wrap=false;
 }
 static void dispatch_csi(struct elite_screen *s, uint8_t command) {
-    if (s->ignore_csi) return;
+    if (s->ignore_csi) {s->footer=FOOTER_NONE;return;}
     /* Queries do not edit the screen or invalidate logical reflow. */
     if(command=='n') {
         if(s->parameter_count!=1) return;
@@ -1002,6 +1053,7 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
         return;
     }
     if (s->private_csi) {
+        s->footer=FOOTER_NONE;
         if (command != 'h' && command != 'l') return;
         bool enable = command == 'h';
         for (unsigned i = 0; i < s->parameter_count; i++) {
@@ -1017,6 +1069,34 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
     }
     unsigned mode = s->parameters[0];
     unsigned distance = mode ? mode : 1;
+    /* Recognize only the reversible one-row reservation protocol.
+     * Any other addressed mutation abandons the proof; alternate/TUI
+     * screens retain their existing physical grid semantics. */
+    bool footer_erase=false;
+    if(s->footer!=FOOTER_NONE && command!='m') {
+        enum footer_phase phase=s->footer;
+        if(phase==FOOTER_PREPARE && command=='r' &&
+           distance==1 && s->parameters[1]==s->rows-1)
+            s->footer=FOOTER_ENTER;
+        else if(phase==FOOTER_ENTER_RETURN && command=='A' &&
+                distance==1 && s->row>0 && !s->column)
+            s->footer=FOOTER_OUTPUT;
+        else if(phase==FOOTER_SAVED && (command=='H'||command=='f') &&
+                distance==s->rows && s->parameters[1]<=1)
+            s->footer=FOOTER_PAINT;
+        else if(phase==FOOTER_SAVED && command=='r' &&
+                distance==1 && (!s->parameters[1]||s->parameters[1]==s->rows))
+            s->footer=FOOTER_RELEASE;
+        else if(phase==FOOTER_RELEASE_RETURN && command=='A' &&
+                distance==1 && s->row>0 && !s->column)
+            s->footer=FOOTER_RELEASE_UP;
+        else if(phase==FOOTER_RELEASE_UP && command=='J' && mode==0 &&
+                !s->column && s->top==0 && s->bottom==s->rows-1 &&
+                !s->origin && !s->insert && s->autowrap &&
+                s->background==ELITE_DEFAULT_COLOR && !(s->attributes&ELITE_INVERSE))
+            footer_erase=true;
+        else if(command!='s' && command!='u')s->footer=FOOTER_NONE;
+    }
     if(command=='g') {
         if(mode==0) s->tab_stops[s->column]=false;
         else if(mode==3) memset(s->tab_stops,0,sizeof(s->tab_stops));
@@ -1106,7 +1186,15 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
                 if (s->parameters[i] == 4) s->insert = command == 'h';
             return;
         case 'J':
-            if (mode == 0) erase(s, cursor, count);
+            if (mode == 0) {
+                erase(s, cursor, count);
+                if(footer_erase) {
+                    memset(s->meta+s->row,0,(s->rows-s->row)*sizeof(s->meta[0]));
+                    if(s->row)s->meta[s->row-1].soft=false;
+                    s->linear=true;
+                    s->footer=FOOTER_NONE;
+                }
+            }
             if (mode == 1) erase(s, 0, cursor + 1);
             if (mode == 2) {
                 erase(s,0,count);
@@ -1175,6 +1263,9 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
 
 static void control(struct elite_screen *s, uint8_t byte) {
     s->last_valid=s->pending_joiner=false;
+    if(s->footer!=FOOTER_NONE && byte!=0x1b &&
+       !(s->footer==FOOTER_OUTPUT && (byte=='\r'||byte=='\n')))
+        s->footer=FOOTER_NONE;
     switch (byte) {
         case 0x1b: s->state = ESCAPE; break;
         case '\r': s->column = 0; s->wrap = false; break;
@@ -1211,6 +1302,7 @@ static bool parse_escape(struct elite_screen *s, uint8_t byte) {
             } else if (byte == 0x18 || byte == 0x1a) s->state = TEXT;
             else if (byte < 0x20) control(s, byte);
             else {
+                if(byte!='7' && byte!='8')s->footer=FOOTER_NONE;
                 if (byte == 'D') line_feed(s);
                 else if (byte == 'E') { s->column = 0; line_feed(s); }
                 else if (byte == 'M') reverse_index(s);
