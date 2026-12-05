@@ -1,7 +1,8 @@
 name: Validar motor Terminal Elite
 on:
   push:
-    branches: [main]
+    branches: [main, candidato-v1.0.0]
+    paths: ['native/**', 'java/**', 'tests/**', 'CMakeLists.txt', '.github/workflows/validar-motor.yml']
   pull_request:
     branches: [main]
   workflow_dispatch:
