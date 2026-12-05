@@ -50,11 +50,10 @@ jobs:
             -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-29 \
             -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON -DELITE_BUILD_JNI=ON -DBUILD_TESTING=OFF
           cmake --build "$out/native" -j2
-          # The regression host does not include the production update service or its AndroidX dependencies.
-          # Compile the actual UI, registry, controller and JNI without modifying those sources.
-          mapfile -t sources < <(find java android/java -name '*.java' ! -name 'UpdateArtifact.java' ! -name 'UpdateCoordinator.java' ! -name 'UpdateScheduler.java' ! -name 'UpdateWorker.java' -print | sort)
-          javac --release 8 -encoding UTF-8 -cp "$platform" -d "$out/classes" \
-            "${sources[@]}" tests/android/ZoomLifecycleInstrumentation.java
+          # javac resolves the actual source dependency graph; unrelated updater
+          # services are not part of this instrumentation host.
+          javac --release 8 -encoding UTF-8 -cp "$platform" -sourcepath java:android/java \
+            -d "$out/classes" tests/android/ZoomLifecycleInstrumentation.java
           mapfile -t classes < <(find "$out/classes" -name '*.class' -print | sort)
           "$tools/d8" --release --min-api 29 --lib "$platform" --output "$out/dex" "${classes[@]}"
           cat > "$out/manifest.xml" <<'XML'
