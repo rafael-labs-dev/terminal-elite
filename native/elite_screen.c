@@ -347,20 +347,30 @@ static void advance_line(struct elite_screen *s, bool soft) {
 /* Horizontal editing by Readline on its single physical input row.
  * The earlier transcript is still sequential. Do not extend this to
  * wrapped input, arbitrary addressed layouts, or alternate screens. */
-static bool readline_tail_row(const struct elite_screen *s) {
-    return s->linear && s->bracketed_paste && !s->alternate_active &&
+static bool sequential_tail_row(const struct elite_screen *s) {
+    return s->linear && !s->alternate_active &&
            !s->origin && !s->insert && s->autowrap && !s->top &&
            s->bottom==s->rows-1 && !s->meta[s->row].soft;
 }
 
-static bool readline_tail(const struct elite_screen *s) {
-    if(!readline_tail_row(s)) return false;
+static bool readline_tail_row(const struct elite_screen *s) {
+    return s->bracketed_paste && sequential_tail_row(s);
+}
+
+/* The independent final physical row can be cleared by ordinary shell
+ * output (e.g. progress indicators) even without bracketed paste. */
+static bool independent_tail(const struct elite_screen *s) {
+    if(!sequential_tail_row(s)) return false;
     if(s->row) return !s->meta[s->row-1].soft;
     if(s->history_count) {
         size_t last=(s->history_start+s->history_count-1)%s->history_capacity;
         return !s->history_meta[last].soft;
     }
     return true;
+}
+
+static bool readline_tail(const struct elite_screen *s) {
+    return s->bracketed_paste && independent_tail(s);
 }
 
 static void line_feed(struct elite_screen *s) {
@@ -1008,14 +1018,15 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
     /* Erase-to-end on the current terminal tail is a normal Readline
      * refresh (CR, EL, CR, prompt). It cannot invalidate preceding
      * logical lines when the erased suffix is a default blank region. */
-    bool tail_erase=command=='K' && mode==0 && s->linear &&
-        !s->alternate_active && !s->origin && !s->insert && s->autowrap &&
-        s->top==0 && s->bottom==s->rows-1 && !s->meta[s->row].soft &&
+    bool tail_erase=command=='K' && sequential_tail_row(s) &&
+        (mode==0 || (mode==2 && independent_tail(s))) &&
         s->background==ELITE_DEFAULT_COLOR && !(s->attributes&ELITE_INVERSE);
     /* Horizontal-only motion on the independent input row preserves its
      * occupied extent. All vertical/addressed edits stay conservative. */
-    bool tail_motion=readline_tail(s) &&
-        (command=='C' || command=='a' || command=='D' || command=='G' || command=='`');
+    bool tail_motion=(readline_tail(s) &&
+        (command=='C' || command=='a' || command=='D' || command=='G' || command=='`')) ||
+        (independent_tail(s) && s->meta[s->row].used==0 && distance==1 &&
+         (command=='G' || command=='`'));
     /* Relative vertical motion alone does not edit any row. Preserve the
      * proof only while the cursor makes an unmodified excursion from the
      * independent Readline tail; all other addressed layouts stay fixed. */
@@ -1127,7 +1138,10 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
                 if(tail_erase) s->meta[s->row].used=min(s->meta[s->row].used,retained);
             }
             if (mode == 1) erase(s, line, cursor + 1);
-            if (mode == 2) erase(s, line, line + s->columns);
+            if (mode == 2) {
+                erase(s, line, line + s->columns);
+                if(tail_erase) s->meta[s->row].used=0;
+            }
             break;
         case 'm': colors(s); return;
         default: return;
