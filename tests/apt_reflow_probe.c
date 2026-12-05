@@ -79,7 +79,10 @@ int main(int argc,char **argv) {
         unsigned char byte=(unsigned char)b;
         recent[total%sizeof(recent)]=byte;
         bool before=s->linear;
+        enum footer_phase old_phase=s->footer;
+        unsigned old_row=s->row,old_col=s->column;
         elite_screen_feed(s,&byte,1);total++;
+        if(old_phase!=s->footer) fprintf(stderr,"REGION_TRANSITION offset=%zu phase=%d->%d byte=%02x from=%u,%u to=%u,%u margins=%u,%u used=%u\n",total,old_phase,s->footer,byte,old_row,old_col,s->row,s->column,s->top,s->bottom,s->meta[s->row].used);
         if(before!=s->linear) {
             fprintf(stderr,"APT_REFLOW_TRANSITION offset=%zu linear=%d row=%u col=%u bytes=",total,s->linear,s->row,s->column);
             size_t start=total>sizeof(recent)?total-sizeof(recent):0;
