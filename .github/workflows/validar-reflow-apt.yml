@@ -28,51 +28,52 @@ jobs:
           docker image inspect debian:13-slim --format '{{json .RepoDigests}}'
           python3 - <<'PY'
           import os,pty,fcntl,termios,struct,subprocess,select,errno,time
-          master,slave=pty.openpty()
-          fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack("HHHH",32,88,0,0))
-          script=r"""set -e
+          for rows,cols,package in ((32,88,"tree"),(17,88,"figlet"),(27,50,"jq")):
+              master,slave=pty.openpty()
+              fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack("HHHH",rows,cols,0,0))
+              script=f"""set -e
           cat /etc/debian_version
           apt --version
-          stty rows 32 cols 88
+          stty rows {rows} cols {cols}
           apt update
-          apt install -y tree
-          tree --version
-          printf '%s\n' 'SESSION_1_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789_abcdefghijklmnopqrstuvwxyz_FIM'
-          printf '\033[?2004h%s\n%s' '╭─ Terminal Elite ◆ /home/fixture' '╰─ ⟫ '
+          apt install -y {package}
+          printf '%s\\n' 'SESSION_1_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789_abcdefghijklmnopqrstuvwxyz_FIM'
+          printf '\\033[?2004h%s\\n%s' '╭─ Terminal Elite ◆ /home/fixture' '╰─ ⟫ '
           """
-          cmd=["docker","run","--rm","-t","-e","TERM=xterm-256color","-e","LANG=C.UTF-8","-e","DEBIAN_FRONTEND=noninteractive","debian:13-slim","bash","-c",script]
-          p=subprocess.Popen(cmd,stdin=slave,stdout=slave,stderr=slave)
-          os.close(slave)
-          data=bytearray()
-          end=time.monotonic()+240
-          while time.monotonic()<end:
-              if select.select([master],[],[],.5)[0]:
-                  try: b=os.read(master,65536)
-                  except OSError as e:
-                      if e.errno==errno.EIO:break
-                      raise
-                  if not b:break
-                  data.extend(b)
-              elif p.poll() is not None:break
-          os.close(master)
-          assert p.wait(timeout=10)==0, "APT command failed"
-          assert b"SESSION_1_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789_abcdefghijklmnopqrstuvwxyz_FIM" in data
-          path=os.path.join(os.environ["RUNNER_TEMP"],"apt-transcript.bin")
-          open(path,"wb").write(data)
-          print("APT_CAPTURE_BYTES",len(data))
-          print("APT_CAPTURE_TAIL",repr(data[-1200:]))
+              cmd=["docker","run","--rm","-t","-e","TERM=xterm-256color","-e","LANG=C.UTF-8","-e","DEBIAN_FRONTEND=noninteractive","debian:13-slim","bash","-c",script]
+              p=subprocess.Popen(cmd,stdin=slave,stdout=slave,stderr=slave)
+              os.close(slave)
+              data=bytearray()
+              end=time.monotonic()+120
+              while time.monotonic()<end:
+                  if select.select([master],[],[],.5)[0]:
+                      try: b=os.read(master,65536)
+                      except OSError as e:
+                          if e.errno==errno.EIO:break
+                          raise
+                      if not b:break
+                      data.extend(b)
+                  elif p.poll() is not None:break
+              os.close(master)
+              assert p.wait(timeout=10)==0, "APT command failed"
+              assert b"SESSION_1_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789_abcdefghijklmnopqrstuvwxyz_FIM" in data
+              path=os.path.join(os.environ["RUNNER_TEMP"],f"apt-transcript-{package}.bin")
+              open(path,"wb").write(data)
+              print("APT_CAPTURE",rows,cols,package,len(data))
           PY
       - name: Reproduzir captura no motor original
         shell: bash
         run: |
           set -euo pipefail
           cc -std=c11 -O2 -Wall -Wextra -Werror tests/apt_reflow_probe.c -o "$RUNNER_TEMP/apt-reflow-probe"
-          "$RUNNER_TEMP/apt-reflow-probe" "$RUNNER_TEMP/apt-transcript.bin"
+          "$RUNNER_TEMP/apt-reflow-probe" "$RUNNER_TEMP/apt-transcript-tree.bin" 32 88 tree
+          "$RUNNER_TEMP/apt-reflow-probe" "$RUNNER_TEMP/apt-transcript-figlet.bin" 17 88 figlet
+          "$RUNNER_TEMP/apt-reflow-probe" "$RUNNER_TEMP/apt-transcript-jq.bin" 27 50 jq
       - name: Conservar captura de dados sinteticos
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: debian-apt-pty-transcript
-          path: "${{ runner.temp }}/apt-transcript.bin"
+          path: "${{ runner.temp }}/apt-transcript-*.bin"
           retention-days: 1
           if-no-files-found: warn
