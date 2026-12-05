@@ -1,4 +1,5 @@
 #include "elite_screen.h"
+#include "elite_reflow.h"
 
 #include <errno.h>
 #include <stdbool.h>
@@ -33,7 +34,7 @@ struct cursor_save {
 
 /* Physical row metadata: occupied columns (including printed spaces) and
  * whether the next row continues this logical line. Fixed, bounded storage. */
-struct row_meta { unsigned used; bool soft; };
+
 
 /* A temporary one-row footer (e.g. package-manager progress) can
  * reserve the bottom row, paint it using saved cursor excursions and
@@ -399,14 +400,10 @@ static bool readline_tail(const struct elite_screen *s) {
 /* During a reserved footer, the transcript excludes the last row.
  * A rewrite is safe only on its independent final physical line. */
 static bool footer_tail(const struct elite_screen *s) {
-    if(s->footer!=FOOTER_OUTPUT || s->row>s->bottom ||
-       s->meta[s->row].soft || (s->row && s->meta[s->row-1].soft)) return false;
-    if(!s->row && s->history_count &&
-       s->history_meta[(s->history_start+s->history_count-1)%s->history_capacity].soft)
-        return false;
-    for(unsigned r=s->row+1;r<=s->bottom;++r)
-        if(s->meta[r].used || s->meta[r].soft)return false;
-    return true;
+    /* The top-anchored text region may end in a wrapped continuation.
+     * The footer is independent and must not determine text eligibility. */
+    return s->footer==FOOTER_OUTPUT &&
+        elite_reflow_tail(s->meta,s->row,s->bottom,s->wrap);
 }
 
 static void line_feed(struct elite_screen *s) {
@@ -643,7 +640,7 @@ static void put(struct elite_screen *s, uint32_t codepoint) {
         if(s->row!=s->rows-1 || s->wrap || s->column+width>s->columns)
             s->footer=FOOTER_NONE;
     } else if(s->footer==FOOTER_OUTPUT) {
-        if(s->row>s->bottom || (s->column<s->meta[s->row].used && !footer_tail(s)))
+        if(s->row>s->bottom || (!s->wrap && s->column<s->meta[s->row].used && !footer_tail(s)))
             s->footer=FOOTER_NONE;
     } else if(s->footer!=FOOTER_NONE)s->footer=FOOTER_NONE;
     if (s->wrap || (width==2 && s->column+1==s->columns)) {
@@ -703,97 +700,46 @@ void elite_screen_dimensions(const struct elite_screen *s, unsigned *rows, unsig
 /* Stream logical lines twice: count first, then retain the newest physical
  * rows in bounded history and the viewport. Only one row of scratch data;
  * never allocate a flattened transcript. The old screen stays untouched. */
-struct reflow {
-    struct elite_screen *out;
-    struct elite_cell line[DIMENSION_LIMIT];
-    size_t total, first_live;
-    unsigned used;
-    bool emit;
-    bool cursor_seen, cursor_wrap;
-    size_t cursor_row;
-    unsigned cursor_column;
-};
-static bool reflow_line(struct reflow *r,bool soft) {
-    unsigned cols=r->out->columns;
-    if(r->emit) {
-        struct elite_cell blank=blank_cell(ELITE_DEFAULT_COLOR,ELITE_DEFAULT_COLOR);
-        for(unsigned i=r->used;i<cols;++i) r->line[i]=blank;
-        struct row_meta meta={r->used,soft};
-        if(r->total<r->first_live) {
-            if(!history_append(r->out,r->line,meta)) return false;
-        } else {
-            size_t row=r->total-r->first_live;
-            if(row>=r->out->rows) return false;
-            memcpy(r->out->cells+row*cols,r->line,cols*sizeof(r->line[0]));
-            r->out->meta[row]=meta;
-        }
+/* Screen adapter: region-aware parser retains ownership of the cells.
+ * The independent Elite Reflow engine receives immutable rows and emits
+ * a new layout; it does not mutate ANSI or process state. */
+static bool reflow_source_row(void *context,size_t i,struct elite_reflow_source_row *row) {
+    const struct elite_screen *s=context;
+    if(i<s->history_count) {
+        size_t slot=(s->history_start+i)%s->history_capacity;
+        row->meta=s->history_meta[slot];
+        row->cells=s->history+slot*s->columns;
+    } else {
+        size_t r=i-s->history_count;
+        if(r>=s->rows)return false;
+        row->meta=s->meta[r];
+        row->cells=s->cells+r*s->columns;
     }
-    ++r->total;
-    r->used=0;
     return true;
 }
-static bool reflow_pass(const struct elite_screen *old,struct reflow *r) {
-    size_t cursor=(size_t)old->history_count+old->row;
-    size_t limit=(size_t)old->history_count+linear_end_row(old)+1;
-    unsigned cols=r->out->columns;
-    for(size_t i=0;i<limit;++i) {
-        struct row_meta meta;
-        const struct elite_cell *line;
-        if(i<old->history_count) {
-            size_t slot=(old->history_start+i)%old->history_capacity;
-            meta=old->history_meta[slot];
-            line=old->history+slot*old->columns;
-        } else {
-            size_t row=i-old->history_count;
-            meta=old->meta[row];
-            line=old->cells+row*old->columns;
-        }
-        unsigned used=meta.used;
-        if(i==cursor && !old->wrap && old->column>used) used=old->column;
-        if(used>old->columns) return false;
-        for(unsigned c=used;c<old->columns;++c)
-            if(line[c].background!=ELITE_DEFAULT_COLOR || (line[c].attributes&ELITE_INVERSE)) return false;
-        for(unsigned c=0;c<used;) {
-            struct elite_cell cell=line[c];
-            unsigned width=cell.width;
-            if(width<1 || width>2 || c+width>used || width>cols) return false;
-            if(r->used+width>cols && !reflow_line(r,true)) return false;
-            /* A resize can arrive between CR and the rest of a Readline
-             * redraw. Map the real cursor instead of truncating the grid
-             * just because the cursor is temporarily inside its tail. */
-            if(i==cursor && !old->wrap && old->column>=c &&
-               old->column<c+width) {
-                r->cursor_seen=true;
-                r->cursor_row=r->total;
-                r->cursor_column=r->used+old->column-c;
-                r->cursor_wrap=false;
-            }
-            if(r->emit) {
-                memcpy(r->line+r->used,line+c,width*sizeof(cell));
-                if(old->last_valid && i>=old->history_count &&
-                   (i-old->history_count)*old->columns+c==old->last_cell &&
-                   r->total>=r->first_live) {
-                    r->out->last_cell=(r->total-r->first_live)*cols+r->used;
-                    r->out->last_valid=true;
-                    r->out->pending_joiner=old->pending_joiner;
-                }
-            }
-            r->used+=width;
-            c+=width;
-        }
-        /* Map the insertion position at this source row's end even
-         * when subsequent soft-wrapped content still has to be emitted. */
-        if(i==cursor && !r->cursor_seen) {
-            r->cursor_seen=true;
-            r->cursor_row=r->total;
-            r->cursor_column=min(r->used,cols-1);
-            r->cursor_wrap=r->used==cols && r->out->autowrap;
-        }
-        if(!meta.soft || i+1==limit) {
-            if(!reflow_line(r,false)) return false;
-        }
-    }
+struct reflow_destination {
+    struct elite_screen *screen;
+    size_t first_live;
+};
+static bool reflow_emit(void *context,size_t physical,const struct elite_cell *cells,struct row_meta meta) {
+    struct reflow_destination *dst=context;
+    struct elite_screen *s=dst->screen;
+    if(physical<dst->first_live)return history_append(s,cells,meta);
+    size_t r=physical-dst->first_live;
+    if(r>=s->rows)return false;
+    memcpy(s->cells+r*s->columns,cells,s->columns*sizeof(*cells));
+    s->meta[r]=meta;
     return true;
+}
+static struct elite_reflow_source reflow_source(const struct elite_screen *s) {
+    return (struct elite_reflow_source){
+        .context=(void *)s,.row_at=reflow_source_row,
+        .count=(size_t)s->history_count+linear_end_row(s)+1,
+        .columns=s->columns,.cursor_row=(size_t)s->history_count+s->row,
+        .cursor_column=s->column,.cursor_wrap=s->wrap,.autowrap=s->autowrap,
+        .has_target=s->last_valid,
+        .target_row=(size_t)s->history_count+s->last_cell/s->columns,
+        .target_column=(unsigned)(s->last_cell%s->columns)};
 }
 
 struct elite_screen *elite_screen_resize_copy(const struct elite_screen *old,
@@ -834,23 +780,31 @@ struct elite_screen *elite_screen_resize_copy(const struct elite_screen *old,
      * a temporarily repositioned cursor. Addressed layouts and cases
      * that cannot retain the cursor in the viewport keep the grid policy. */
     if(old->linear && !old->alternate_active && columns>=2) {
-        struct reflow r={.out=next};
-        /* Both the mapped cursor and the complete remaining tail must
-         * fit in the viewport; earlier physical rows can enter history. */
-        if(reflow_pass(old,&r) && r.cursor_seen &&
-           r.cursor_row<r.total && r.total-r.cursor_row<=rows) {
-            size_t first=r.total>rows?r.total-rows:0;
+        struct elite_reflow_source source=reflow_source(old);
+        struct elite_cell scratch[DIMENSION_LIMIT];
+        struct elite_reflow_layout plan;
+        if(elite_reflow_layout_rows(&source,columns,scratch,NULL,NULL,&plan) &&
+           plan.cursor.row<plan.count && plan.count-plan.cursor.row<=rows) {
+            size_t first=plan.count>rows?plan.count-rows:0;
             memset(next->meta,0,sizeof(next->meta));
             blank_range(next,0,count);
-            r=(struct reflow){.out=next,.first_live=first,.emit=true};
-            if(!reflow_pass(old,&r) || !r.cursor_seen ||
-               r.cursor_row<first || r.cursor_row>=r.total) {
-                elite_screen_destroy(next);
-                return NULL;
+            struct reflow_destination dst={.screen=next,.first_live=first};
+            struct elite_reflow_layout emitted;
+            if(!elite_reflow_layout_rows(&source,columns,scratch,reflow_emit,&dst,&emitted) ||
+               emitted.count!=plan.count || emitted.cursor.row!=plan.cursor.row ||
+               emitted.cursor.column!=plan.cursor.column || emitted.cursor.wrap!=plan.cursor.wrap ||
+               emitted.cursor.row<first || emitted.cursor.row>=emitted.count) {
+                elite_screen_destroy(next);return NULL;
             }
-            next->row=(unsigned)(r.cursor_row-first);
-            next->column=r.cursor_column;
-            next->wrap=r.cursor_wrap;
+            next->row=(unsigned)(emitted.cursor.row-first);
+            next->column=emitted.cursor.column;
+            next->wrap=emitted.cursor.wrap;
+            if(emitted.target.mapped && emitted.target.row>=first &&
+               emitted.target.row-first<rows) {
+                next->last_cell=(emitted.target.row-first)*columns+emitted.target.column;
+                next->last_valid=true;
+                next->pending_joiner=old->pending_joiner;
+            }
             return next;
         }
     }
