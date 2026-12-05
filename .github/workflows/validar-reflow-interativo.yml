@@ -1,0 +1,47 @@
+name: Validar Bash sudo APT e SIGWINCH reais
+on:
+  push:
+    branches: [candidato-v1.0.0]
+    paths:
+      - '.github/workflows/validar-reflow-interativo.yml'
+      - 'tests/interactive_reflow_probe.c'
+      - 'tests/apt_reflow_probe.c'
+      - 'native/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: elite-live-reflow
+  cancel-in-progress: true
+jobs:
+  interactive-reflow:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Preparar Debian descartavel
+        run: |
+          set -euo pipefail
+          docker pull debian:13-slim
+          docker image inspect debian:13-slim --format '{{json .RepoDigests}}'
+          docker build -t elite-apt-interactive:ci - <<'DOCKER'
+          FROM debian:13-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends sudo tree && useradd -m -s /bin/bash elitefixture && printf '%s\n' 'elitefixture ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/fixture && chmod 0440 /etc/sudoers.d/fixture
+          USER elitefixture
+          WORKDIR /home/elitefixture
+          DOCKER
+      - name: Executar comandos e redimensionar PTY real
+        run: |
+          set -euo pipefail
+          cc -std=c11 -O2 -Wall -Wextra -Werror tests/interactive_reflow_probe.c native/elite_pty.c -o "$RUNNER_TEMP/live-reflow"
+          timeout 240 "$RUNNER_TEMP/live-reflow" "$RUNNER_TEMP/live-reflow.bin"
+      - name: Conservar saida sintetica
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: live-debian-pty
+          path: "${{ runner.temp }}/live-reflow.bin"
+          retention-days: 1
+          if-no-files-found: warn
