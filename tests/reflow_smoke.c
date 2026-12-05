@@ -490,6 +490,26 @@ int main(void) {
         pos(s,31,7);
     }
     elite_screen_destroy(s);
+    /* Reflow belongs to a transcript, not to the current screen mode.
+       A full-screen application can use a physical grid while the saved
+       primary buffer and its completed history retain logical text. */
+    s=elite_screen_create(4,40);assert(s);
+    const char *sealed="SEALED_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM";
+    const char *active="PRIMARY_ABCDEFGHIJKLMNOPQRSTUVWXYZ_END";
+    feed(s,sealed);feed(s,"\r\nolder\r\nmore\r\nlast\r\n");
+    feed(s,active);
+    assert(elite_screen_history_count(s)>0);
+    feed(s,"\033[?1049hFULL_SCREEN\033[2;1HFIXED");
+    s=resize(s,8,14);
+    row(s,0,"FULL_SCREEN   ");row(s,1,"FIXED         ");
+    assert(!elite_screen_history_count(s));
+    s=resize(s,8,40);
+    row(s,0,"FULL_SCREEN                             ");
+    feed(s,"\033[?1049l");
+    assert(contains_ascii(s,sealed));
+    assert(contains_ascii(s,active));
+    elite_screen_destroy(s);
+
     puts("Reflow: shrink/grow, history restoration, cursor, hard breaks, printed spaces, wide and combining glyphs, addressed/alternate fallback passed.");
 }
 
