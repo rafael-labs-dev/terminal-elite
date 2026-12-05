@@ -16,8 +16,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /** Review app-owned dialogs in the isolated audit package. */
 public final class DebianDialogInstrumentation extends Instrumentation {
-    private boolean landscape,renameOnly;
-    @Override public void onCreate(Bundle b){super.onCreate(b);landscape="true".equals(b.getString("landscape"));renameOnly="true".equals(b.getString("renameOnly"));start();}
+    private boolean landscape,renameOnly,sshImeOnly;
+    @Override public void onCreate(Bundle b){super.onCreate(b);landscape="true".equals(b.getString("landscape"));renameOnly="true".equals(b.getString("renameOnly"));sshImeOnly="true".equals(b.getString("sshImeOnly"));start();}
     private static void check(boolean ok,String m)throws IOException{if(!ok)throw new IOException(m);}
     private static Object field(Object o,String name){
         try{java.lang.reflect.Field f=o.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(o);}
@@ -104,6 +104,80 @@ public final class DebianDialogInstrumentation extends Instrumentation {
         waitForIdleSync();
         check("E175_RENAME_OK".equals(registry.get(entry.id()).name()),"Cancel changed name");
     }
+    private static void inputs(View root,java.util.List<android.widget.EditText> result){
+        if(root instanceof android.widget.EditText)result.add((android.widget.EditText)root);
+        if(root instanceof android.view.ViewGroup){
+            android.view.ViewGroup g=(android.view.ViewGroup)root;
+            for(int i=0;i<g.getChildCount();i++)inputs(g.getChildAt(i),result);
+        }
+    }
+    private static android.graphics.Rect screenBounds(View v){
+        int[] pos=new int[2];v.getLocationOnScreen(pos);
+        return new android.graphics.Rect(pos[0],pos[1],pos[0]+v.getWidth(),pos[1]+v.getHeight());
+    }
+    private void verifySshIme(DebianTestActivity a)throws Exception{
+        runOnMainSync(()->call(a,"route",BlackNeonScreen.Action.class,BlackNeonScreen.Action.CONNECTIONS));
+        waitForIdleSync();
+        runOnMainSync(()->{
+            AlertDialog center=(AlertDialog)field(a,"dialog");
+            android.widget.ListView list=center.getListView();
+            if(list==null)throw new AssertionError("Connections list missing");
+            boolean clicked=false;
+            for(int i=0;i<list.getCount();i++)if("Nova conexão SSH/SFTP".equals(String.valueOf(list.getItemAtPosition(i)))){
+                list.performItemClick(list.getAdapter().getView(i,null,list),i,list.getAdapter().getItemId(i));clicked=true;break;
+            }
+            if(!clicked)throw new AssertionError("New connection missing");
+        });
+        waitForIdleSync();
+        AlertDialog editor=(AlertDialog)field(a,"dialog");
+        runOnMainSync(()->{
+            java.util.ArrayList<android.widget.EditText> all=new java.util.ArrayList<>();
+            inputs(editor.getWindow().getDecorView(),all);
+            if(all.size()!=5)throw new AssertionError("Unexpected connection fields: "+all.size());
+            android.widget.EditText port=all.get(2);port.requestFocus();
+            a.getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(port,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+        });
+        android.app.UiAutomation automation=getUiAutomation();
+        android.accessibilityservice.AccessibilityServiceInfo info=automation.getServiceInfo();
+        info.flags|=android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+        automation.setServiceInfo(info);
+        android.graphics.Rect keyboard=null;
+        long deadline=SystemClock.elapsedRealtime()+10000;
+        while(SystemClock.elapsedRealtime()<deadline){
+            for(android.view.accessibility.AccessibilityWindowInfo win:automation.getWindows()){
+                if(win.getType()==android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD){
+                    android.graphics.Rect rect=new android.graphics.Rect();win.getBoundsInScreen(rect);
+                    if(!rect.isEmpty()){keyboard=rect;break;}
+                }
+            }
+            if(keyboard!=null)break;
+            Thread.sleep(100);
+        }
+        check(keyboard!=null,"IME not observed; geometry inconclusive");
+        Thread.sleep(350);
+        final android.graphics.Rect ime=keyboard;
+        AtomicReference<String> evidence=new AtomicReference<>();
+        runOnMainSync(()->{
+            android.widget.Button cancel=editor.getButton(AlertDialog.BUTTON_NEGATIVE),ok=editor.getButton(AlertDialog.BUTTON_POSITIVE);
+            if(cancel==null||ok==null)throw new AssertionError("Dialog actions missing");
+            android.graphics.Rect cb=screenBounds(cancel),ob=screenBounds(ok);
+            evidence.set("IME="+ime+" CANCEL="+cb+" CONTINUE="+ob);
+            if(android.graphics.Rect.intersects(ime,cb)||android.graphics.Rect.intersects(ime,ob))
+                throw new AssertionError("IME overlaps dialog actions: "+evidence.get());
+            if(!cancel.getGlobalVisibleRect(new android.graphics.Rect())||!ok.getGlobalVisibleRect(new android.graphics.Rect()))
+                throw new AssertionError("Dialog actions not visible: "+evidence.get());
+        });
+        android.graphics.Rect action=new android.graphics.Rect();
+        runOnMainSync(()->action.set(screenBounds(editor.getButton(AlertDialog.BUTTON_NEGATIVE))));
+        long when=SystemClock.uptimeMillis();
+        android.view.MotionEvent down=android.view.MotionEvent.obtain(when,when,android.view.MotionEvent.ACTION_DOWN,action.centerX(),action.centerY(),0);
+        android.view.MotionEvent up=android.view.MotionEvent.obtain(when,when+40,android.view.MotionEvent.ACTION_UP,action.centerX(),action.centerY(),0);
+        try{check(automation.injectInputEvent(down,true)&&automation.injectInputEvent(up,true),"Cancel touch injection refused");}
+        finally{down.recycle();up.recycle();}
+        waitForIdleSync();Thread.sleep(300);
+        check(!editor.isShowing(),"Cancel touch did not dismiss editor");
+        System.out.println("ELITE_E176_SSH_IME_GEOMETRY "+evidence.get());
+    }
     @Override public void onStart(){
         Bundle out=new Bundle();int code=Activity.RESULT_CANCELED;
         DebianTestApplication owner=(DebianTestApplication)getTargetContext().getApplicationContext();
@@ -130,7 +204,9 @@ public final class DebianDialogInstrumentation extends Instrumentation {
             }
             check(selected!=null,"Requested orientation unavailable");
             final DebianTestActivity a=selected;
-            if(renameOnly){
+            if(sshImeOnly){
+                verifySshIme(a);out.putString("stream","ELITE_E176_SSH_IME_CANCEL_OK\n");code=Activity.RESULT_OK;
+            }else if(renameOnly){
                 verifyRename(a,owner);out.putString("stream","ELITE_E175_RENAME_VALIDATION_OK\n");code=Activity.RESULT_OK;
             }else{
             for(BlackNeonScreen.Action action:new BlackNeonScreen.Action[]{BlackNeonScreen.Action.PACKAGES,BlackNeonScreen.Action.SETTINGS,BlackNeonScreen.Action.STORAGE,BlackNeonScreen.Action.HELP,BlackNeonScreen.Action.ABOUT}){
