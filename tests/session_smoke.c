@@ -131,14 +131,14 @@ static void four_shell_lifecycle_zoom(void) {
         assert(s[i]);
         /* The original Android factory starts at 24x80. A just-bound view
          * can request a new width before Bash has emitted its first prompt. */
-        assert(elite_session_resize(s[i],10+start_cols[i]/4,start_cols[i])==0);
+        assert(elite_session_resize(s[i],(start_cols[i]*3)/10,start_cols[i])==0);
         drain(s[i]);
         assert(elite_session_resize(s[i],32,88)==0);drain(s[i]);
         check_e199_prompt(s[i],i+1,0);
     }
     const unsigned widths[]={66,40,20,14,10,14,20,40,66,88};
     for(unsigned step=0;step<sizeof(widths)/sizeof(widths[0]);++step) {
-        unsigned cols=widths[step],rows=10+cols/4;
+        unsigned cols=widths[step],rows=(cols*3)/10;
         for(unsigned i=0;i<4;++i) {
             assert(elite_session_resize(s[i],rows,cols)==0);
             enum elite_session_event e=elite_session_poll(s[i],0);
@@ -150,7 +150,7 @@ static void four_shell_lifecycle_zoom(void) {
     for(int i=1;i>=0;--i) {
         for(unsigned step=0;step<sizeof(widths)/sizeof(widths[0]);++step) {
             unsigned cols=widths[step];
-            assert(elite_session_resize(s[i],10+cols/4,cols)==0);
+            assert(elite_session_resize(s[i],(cols*3)/10,cols)==0);
             drain(s[i]);
         }
         check_e199_prompt(s[i],(unsigned)i+1,2);
