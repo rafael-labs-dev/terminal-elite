@@ -110,6 +110,38 @@ static inline bool elite_reflow_layout_rows(const struct elite_reflow_source *sr
     for(size_t i=0;i<src->count;++i) {
         struct elite_reflow_source_row line;
         if(!src->row_at(src->context,i,&line)||!line.cells)return false;
+        /* An addressed row is a local physical region. It cannot join
+         * neighboring logical paragraphs or invalidate their layout.
+         * Only this row follows physical-grid clipping. */
+        if(line.meta.fixed) {
+            if(w.used && !elite_reflow_finish_row(&w,false))return false;
+            if(i==src->live_start)result->live_start_row=w.row;
+            unsigned copy=src->columns<width?src->columns:width;
+            if(i==src->cursor_row)
+                result->cursor=(struct elite_reflow_position){
+                    .row=w.row,.column=src->cursor_column<width?src->cursor_column:width-1,
+                    .mapped=true,.wrap=src->cursor_wrap&&width==src->columns};
+            if(src->has_target && i==src->target_row && src->target_column<copy &&
+               line.cells[src->target_column].width>0 &&
+               src->target_column+line.cells[src->target_column].width<=copy)
+                result->target=(struct elite_reflow_position){
+                    .row=w.row,.column=src->target_column,.mapped=true};
+            if(emit) {
+                const struct elite_cell blank={.codepoint=' ',.foreground=ELITE_DEFAULT_COLOR,
+                    .background=ELITE_DEFAULT_COLOR,.width=1};
+                memcpy(w.scratch,line.cells,copy*sizeof(*scratch));
+                for(unsigned c=copy;c<width;++c)w.scratch[c]=blank;
+                for(unsigned c=0;c<copy;++c) {
+                    if(w.scratch[c].width==2) {
+                        if(c+1<copy && w.scratch[c+1].width==0)++c;
+                        else w.scratch[c]=blank;
+                    } else if(w.scratch[c].width!=1)w.scratch[c]=blank;
+                }
+                if(!emit(context,w.row,w.scratch,
+                    (struct row_meta){.used=width,.fixed=true}))return false;
+            }
+            ++w.row;continue;
+        }
         unsigned used=line.meta.used;
         if(i==src->cursor_row && !src->cursor_wrap && src->cursor_column>used)
             used=src->cursor_column;
