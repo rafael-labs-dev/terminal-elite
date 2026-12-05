@@ -914,9 +914,11 @@ public final class TerminalView extends View {
     }
     @Override public boolean onCheckIsTextEditor() { return true; }
     @Override public InputConnection onCreateInputConnection(EditorInfo out) {
-        // Ordinary terminal input is not a password field. Keep literal
-        // command entry without requesting private/incognito IME mode.
-        out.inputType=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_NORMAL|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        // This view streams terminal input; it is not an editable prose field.
+        // Request literal key input, not sentence composition or correction.
+        // Keep commitText/composition fallback for IMEs that use those callbacks.
+        // Do not request a password variation or a private/incognito IME flag.
+        out.inputType=InputType.TYPE_NULL;
         out.imeOptions=EditorInfo.IME_FLAG_NO_EXTRACT_UI|EditorInfo.IME_ACTION_NONE;
         inputGeneration++;
         return new BaseInputConnection(this,true) {
