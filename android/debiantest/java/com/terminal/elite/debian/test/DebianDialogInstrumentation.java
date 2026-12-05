@@ -130,14 +130,29 @@ public final class DebianDialogInstrumentation extends Instrumentation {
         });
         waitForIdleSync();
         AlertDialog editor=(AlertDialog)field(a,"dialog");
+        android.app.UiAutomation automation=getUiAutomation();
+        AtomicReference<android.widget.EditText> portField=new AtomicReference<>();
+        android.graphics.Rect portBounds=new android.graphics.Rect();
         runOnMainSync(()->{
             java.util.ArrayList<android.widget.EditText> all=new java.util.ArrayList<>();
             inputs(editor.getWindow().getDecorView(),all);
             if(all.size()!=5)throw new AssertionError("Unexpected connection fields: "+all.size());
-            android.widget.EditText port=all.get(2);port.requestFocus();
-            a.getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(port,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+            android.widget.EditText port=all.get(2);portField.set(port);port.requestFocus();
+            portBounds.set(screenBounds(port));
         });
-        android.app.UiAutomation automation=getUiAutomation();
+        waitForIdleSync();
+        long tap=SystemClock.uptimeMillis();
+        android.view.MotionEvent press=android.view.MotionEvent.obtain(tap,tap,android.view.MotionEvent.ACTION_DOWN,portBounds.centerX(),portBounds.centerY(),0);
+        android.view.MotionEvent release=android.view.MotionEvent.obtain(tap,tap+40,android.view.MotionEvent.ACTION_UP,portBounds.centerX(),portBounds.centerY(),0);
+        try{check(automation.injectInputEvent(press,true)&&automation.injectInputEvent(release,true),"Port touch refused");}
+        finally{press.recycle();release.recycle();}
+        waitForIdleSync();Thread.sleep(400);
+        runOnMainSync(()->{
+            android.widget.EditText port=portField.get();port.requestFocus();
+            a.getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(port,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+            if(android.os.Build.VERSION.SDK_INT>=30&&port.getWindowInsetsController()!=null)
+                port.getWindowInsetsController().show(android.view.WindowInsets.Type.ime());
+        });
         android.accessibilityservice.AccessibilityServiceInfo info=automation.getServiceInfo();
         info.flags|=android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
         automation.setServiceInfo(info);
@@ -153,7 +168,22 @@ public final class DebianDialogInstrumentation extends Instrumentation {
             if(keyboard!=null)break;
             Thread.sleep(100);
         }
-        check(keyboard!=null,"IME not observed; geometry inconclusive");
+        if(keyboard==null){
+            AtomicReference<android.graphics.Rect> insetBounds=new AtomicReference<>();
+            AtomicReference<String> detail=new AtomicReference<>();
+            runOnMainSync(()->{
+                View decor=editor.getWindow().getDecorView();android.view.WindowInsets insets=decor.getRootWindowInsets();
+                boolean visible=android.os.Build.VERSION.SDK_INT>=30&&insets!=null&&insets.isVisible(android.view.WindowInsets.Type.ime());
+                detail.set("windowFocus="+decor.hasWindowFocus()+" portFocus="+portField.get().hasFocus()+" imeInsetsVisible="+visible);
+                if(visible){
+                    int bottom=insets.getInsets(android.view.WindowInsets.Type.ime()).bottom;
+                    android.graphics.Rect display=a.getWindowManager().getCurrentWindowMetrics().getBounds();
+                    if(bottom>0)insetBounds.set(new android.graphics.Rect(display.left,display.bottom-bottom,display.right,display.bottom));
+                }
+            });
+            keyboard=insetBounds.get();
+            check(keyboard!=null,"IME not observed; geometry inconclusive: "+detail.get());
+        }
         Thread.sleep(350);
         final android.graphics.Rect ime=keyboard;
         AtomicReference<String> evidence=new AtomicReference<>();
