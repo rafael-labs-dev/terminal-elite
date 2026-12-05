@@ -189,7 +189,18 @@ public final class ZoomLifecycleInstrumentation extends Instrumentation {
                 c[id-1]=activity.registry.selected().controller();
                 final SessionController current=c[id-1];
                 await(()->current.state()==SessionController.State.RUNNING&&current.frame()!=null,"running session");
-                Thread.sleep(300);
+                // Running means the native PTY is open, not that its entire
+                // startup output has reached an immutable frame. Wait for the
+                // final prompt tail before testing preservation, but fail if
+                // it never arrives; do not clear or redraw the transcript.
+                await(()->{
+                    SessionController.Frame f=current.frame();
+                    if(f==null)return false;
+                    for(int row=0;row<f.rows();row++)
+                        for(int col=0;col<f.columns();col++)
+                            if(f.codepoint(row,col)==0x27eb)return true;
+                    return false;
+                },"startup prompt tail received session "+id);
                 exercise(activity,id,current,"created");
                 // New session while the current font and keyboard state remain active.
                 ui(()->activity.screen.terminal().performClick());
