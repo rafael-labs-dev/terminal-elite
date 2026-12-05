@@ -82,6 +82,7 @@ struct elite_screen {
     uint32_t history_epoch;
     bool linear, primary_linear;
     enum footer_phase footer;
+    struct elite_reflow_edit_region input_region;
     /* A pure relative cursor excursion can return to the logical tail.
      * Any intervening edit, mode change or resize cancels this proof. */
     bool cursor_excursion;
@@ -167,6 +168,7 @@ static void alternate_screen(struct elite_screen *s, bool enter) {
     size_t bytes = count * sizeof(s->cells[0]);
     struct elite_cell *snapshot = s->cells + count;
     s->footer=FOOTER_NONE;
+    s->input_region=(struct elite_reflow_edit_region){0};
     if (enter) {
         if (s->alternate_active) return;
         memcpy(snapshot, s->cells, bytes);
@@ -329,6 +331,12 @@ static void scroll(struct elite_screen *s, unsigned top, unsigned bottom,
     s->last_valid = s->pending_joiner = false;
     unsigned lines = bottom - top + 1;
     distance = min(distance, lines);
+    if(s->input_region.active) {
+        if(!down && top==0 && bottom==s->rows-1) {
+            if(s->input_region.row>=distance)s->input_region.row-=distance;
+            else s->input_region=(struct elite_reflow_edit_region){0};
+        } else s->input_region=(struct elite_reflow_edit_region){0};
+    }
     size_t base = (size_t)top * s->columns;
     size_t shift = (size_t)distance * s->columns;
     size_t retained = (size_t)(lines - distance) * s->columns;
@@ -348,6 +356,11 @@ static void scroll(struct elite_screen *s, unsigned top, unsigned bottom,
 }
 
 static void advance_line(struct elite_screen *s, bool soft) {
+    if(s->input_region.repainting && s->row+1<s->rows &&
+       (s->meta[s->row+1].used || s->meta[s->row+1].soft) &&
+       s->meta[s->row].soft!=soft) {
+        s->linear=false;s->input_region=(struct elite_reflow_edit_region){0};
+    }
     s->meta[s->row].soft = soft;
     s->last_valid = s->pending_joiner = false;
     s->wrap = false;
@@ -402,6 +415,12 @@ static bool independent_tail(const struct elite_screen *s) {
 
 static bool readline_tail(const struct elite_screen *s) {
     return s->bracketed_paste && independent_tail(s);
+}
+static bool input_region_at(const struct elite_screen *s,unsigned row,unsigned column) {
+    return s->linear && s->bracketed_paste && !s->alternate_active &&
+        !s->origin && !s->insert && s->autowrap && !s->top &&
+        s->bottom==s->rows-1 &&
+        elite_reflow_edit_contains(&s->input_region,row,column,linear_end_row(s));
 }
 
 /* During a reserved footer, the transcript excludes the last row.
@@ -655,6 +674,14 @@ static void put(struct elite_screen *s, uint32_t codepoint) {
         advance_line(s,true);
     }
     size_t offset = (size_t)s->row * s->columns + s->column;
+    /* Readline highlights pasted text with inverse video, then navigates
+     * back over its own input and repaints it without highlighting. A
+     * region starts only at the append boundary, never in older output. */
+    if(!s->input_region.active && (s->attributes&ELITE_INVERSE) &&
+       readline_tail_row(s) && s->column>=s->meta[s->row].used) {
+        s->input_region=(struct elite_reflow_edit_region){
+            .active=true,.row=s->row,.column=s->column};
+    }
     if (s->column<s->meta[s->row].used) {
         /* Readline commonly emits CR followed by an identical prompt
          * redraw. Replacing the same complete glyph is not addressed
@@ -678,8 +705,14 @@ static void put(struct elite_screen *s, uint32_t codepoint) {
             s->column==0 && s->meta[s->row].used==1 &&
             previous->codepoint==' ' && previous->width==1 &&
             previous->written && !previous->mark_count;
-        if(!identical && !tail_replace && !wrap_placeholder) {
+        bool repaint_same=s->input_region.repainting &&
+            input_region_at(s,s->row,s->column) &&
+            elite_reflow_same_glyph(previous,codepoint,width) &&
+            s->column+width<=s->meta[s->row].used &&
+            (width==1 || s->cells[offset+1].width==0);
+        if(!identical && !tail_replace && !wrap_placeholder && !repaint_same) {
             s->linear=false;
+            s->input_region=(struct elite_reflow_edit_region){0};
             if(s->footer==FOOTER_OUTPUT)s->footer=FOOTER_NONE;
         }
     }
@@ -877,6 +910,7 @@ struct elite_screen *elite_screen_resize_copy(const struct elite_screen *old,
     next->history_epoch++;
     next->last_valid=next->pending_joiner=false;
     next->cursor_excursion=false;
+    next->input_region=(struct elite_reflow_edit_region){0};
     next->footer=FOOTER_NONE;
     next->rows = rows;
     next->columns = columns;
@@ -1122,7 +1156,10 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
         bool enable = command == 'h';
         for (unsigned i = 0; i < s->parameter_count; i++) {
             if (s->parameters[i] == 1) s->application_cursor=enable;
-            else if (s->parameters[i] == 2004) s->bracketed_paste=enable;
+            else if (s->parameters[i] == 2004) {
+                s->bracketed_paste=enable;
+                s->input_region=(struct elite_reflow_edit_region){0};
+            }
             else if (s->parameters[i] == 66) s->application_keypad=enable;
             else if (s->parameters[i] == 1049) alternate_screen(s, enable);
             else if (s->parameters[i] == 25) s->cursor_visible = enable;
@@ -1190,13 +1227,29 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
     /* Relative vertical motion alone does not edit any row. Preserve the
      * proof only while the cursor makes an unmodified excursion from the
      * independent Readline tail; all other addressed layouts stay fixed. */
-    if(command=='A' && s->parameter_count==1 && readline_tail(s) &&
+    bool input_motion=false;
+    if(s->parameter_count==1 && s->input_region.active && !s->wrap) {
+        unsigned target_row=s->row,target_col=s->column;
+        if(command=='A')target_row-=min(target_row,distance);
+        else if(command=='B')target_row=min(s->rows-1,target_row+distance);
+        else if(command=='C')target_col=min(s->columns-1,target_col+distance);
+        else if(command=='D')target_col-=min(target_col,distance);
+        if((command=='A'||command=='B'||command=='C'||command=='D') &&
+           input_region_at(s,target_row,target_col)) {
+            input_motion=true;
+            s->input_region.repainting=true;
+        }
+    }
+    if(!input_motion && command=='A' && s->parameter_count==1 && readline_tail(s) &&
        !s->wrap && s->row>0) {
         s->cursor_excursion=true;
         s->excursion_row=s->row;
         s->excursion_column=s->column;
     }
-    if (command!='m' && !(command=='J' && mode==3) && !tail_erase && !tail_motion) s->linear=false;
+    if (command!='m' && !(command=='J' && mode==3) && !tail_erase && !tail_motion && !input_motion) {
+        s->linear=false;
+        s->input_region=(struct elite_reflow_edit_region){0};
+    }
     switch (command) {
         case 'A': case 'F': {
             unsigned top = s->row >= s->top ? s->top : 0;
@@ -1314,8 +1367,10 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
         case 'm': colors(s); return;
         default: return;
     }
-    if(tail_motion && s->cells[(size_t)s->row*s->columns+s->column].width==0)
+    if((tail_motion||input_motion) && s->cells[(size_t)s->row*s->columns+s->column].width==0) {
         s->linear=false;
+        s->input_region=(struct elite_reflow_edit_region){0};
+    }
     if(s->cursor_excursion && (command=='A' || command=='B')) {
         if(s->row==s->excursion_row && s->column==s->excursion_column) {
             s->linear=true;
@@ -1335,7 +1390,12 @@ static void control(struct elite_screen *s, uint8_t byte) {
         case '\r': s->column = 0; s->wrap = false; break;
         case '\n': case '\v': case '\f': line_feed(s); break;
         case '\b':
-            if(!readline_tail(s)) s->linear=false;
+            if(!readline_tail(s) &&
+               !(s->input_region.repainting && s->column>0 &&
+                 input_region_at(s,s->row,s->column-1))) {
+                s->linear=false;
+                s->input_region=(struct elite_reflow_edit_region){0};
+            }
             if (s->column) s->column--;
             if(s->cells[(size_t)s->row*s->columns+s->column].width==0) s->linear=false;
             s->wrap = false;
