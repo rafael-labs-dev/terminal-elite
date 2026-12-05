@@ -302,7 +302,15 @@ public final class DebianTestActivity extends Activity {
         note.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);content.addView(note);
         android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(content);
         AlertDialog editor=EliteDialogs.builder(this).setTitle(previous==null?"Nova conexão":"Editar conexão")
-            .setView(scroll).setNegativeButton("Cancelar",null).setPositiveButton("Continuar",null).create();show(editor);
+            .setView(scroll).setNegativeButton("Cancelar",null).setPositiveButton("Continuar",null).create();
+        // Keep the native button bar outside the scrollable form and resize
+        // the floating editor when the IME occupies the lower screen.
+        editor.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            |android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        show(editor);
+        editor.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+        editor.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            |android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             try{
                 DebianConnections.Favorite f=new DebianConnections.Favorite(previous==null?null:previous.id,label.getText().toString(),host.getText().toString(),Integer.parseInt(port.getText().toString()),user.getText().toString(),sftp.isChecked(),key.getText().toString());

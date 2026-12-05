@@ -187,16 +187,18 @@ public final class DebianDialogInstrumentation extends Instrumentation {
         Thread.sleep(350);
         final android.graphics.Rect ime=keyboard;
         AtomicReference<String> evidence=new AtomicReference<>();
+        AtomicReference<String> geometryError=new AtomicReference<>();
         runOnMainSync(()->{
             android.widget.Button cancel=editor.getButton(AlertDialog.BUTTON_NEGATIVE),ok=editor.getButton(AlertDialog.BUTTON_POSITIVE);
             if(cancel==null||ok==null)throw new AssertionError("Dialog actions missing");
             android.graphics.Rect cb=screenBounds(cancel),ob=screenBounds(ok);
             evidence.set("IME="+ime+" CANCEL="+cb+" CONTINUE="+ob);
             if(android.graphics.Rect.intersects(ime,cb)||android.graphics.Rect.intersects(ime,ob))
-                throw new AssertionError("IME overlaps dialog actions: "+evidence.get());
-            if(!cancel.getGlobalVisibleRect(new android.graphics.Rect())||!ok.getGlobalVisibleRect(new android.graphics.Rect()))
-                throw new AssertionError("Dialog actions not visible: "+evidence.get());
+                geometryError.set("IME overlaps dialog actions: "+evidence.get());
+            else if(!cancel.getGlobalVisibleRect(new android.graphics.Rect())||!ok.getGlobalVisibleRect(new android.graphics.Rect()))
+                geometryError.set("Dialog actions not visible: "+evidence.get());
         });
+        check(geometryError.get()==null,geometryError.get());
         android.graphics.Rect action=new android.graphics.Rect();
         runOnMainSync(()->action.set(screenBounds(editor.getButton(AlertDialog.BUTTON_NEGATIVE))));
         long when=SystemClock.uptimeMillis();
