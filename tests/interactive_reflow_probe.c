@@ -84,26 +84,43 @@ static void check(struct elite_screen *s,const char *marker,unsigned step) {
     }
 }
 int main(int argc,char **argv) {
-    assert(argc==2);FILE *raw=fopen(argv[1],"wb");assert(raw);
+    assert(argc==2||argc==3);FILE *raw=fopen(argv[1],"wb");assert(raw);
+    bool batch=argc==3;
+    unsigned initial_rows=batch?17:32;
     char *const args[]={"docker","run","--rm","-it","-e","TERM=xterm-256color","-e","LANG=C.UTF-8","-e","COLORTERM=truecolor",
         "-e","PS1=\\[\\e[96m\\]╭─ \\[\\e[1;97m\\]Terminal Elite \\[\\e[96m\\]◆ \\[\\e[94m\\]$PWD\\[\\e[0m\\]\\n\\[\\e[96m\\]╰─ ⟫\\[\\e[0m\\] ",
         "-e","PROMPT_COMMAND=__elite_saved_ps1=$PS1; unset PROMPT_COMMAND; if [ -r \"$HOME/.bashrc\" ]; then . \"$HOME/.bashrc\"; fi; PS1=$__elite_saved_ps1; unset __elite_saved_ps1; if [ -x /usr/bin/dircolors ] && [ -z \"${LS_COLORS:-}\" ]; then eval \"$(/usr/bin/dircolors -b)\"; fi; if ! alias ls >/dev/null 2>&1; then alias ls='ls --color=auto'; fi",
         "elite-apt-interactive:ci","/bin/bash","--noprofile","--norc","-i",NULL};
-    struct elite_pty pty;assert(elite_pty_start(&pty,"/usr/bin/docker",args,environ,"/tmp",32,88)==0);
+    struct elite_pty pty;assert(elite_pty_start(&pty,"/usr/bin/docker",args,environ,"/tmp",initial_rows,88)==0);
     assert(fcntl(pty.master,F_SETFL,fcntl(pty.master,F_GETFL)|O_NONBLOCK)==0);
-    struct elite_screen *s=elite_screen_create(32,88);assert(s);
+    struct elite_screen *s=elite_screen_create(initial_rows,88);assert(s);
     await_prompt(s,pty.master,raw,false);
-    run_command(s,pty.master,raw,"stty rows 32 cols 88; stty size");
-    run_command(s,pty.master,raw,"sudo apt update");
-    run_command(s,pty.master,raw,"sudo apt install --reinstall -y tree");
-    run_command(s,pty.master,raw,"tree --version");
-    run_command(s,pty.master,raw,"tree -L 1 /usr");
-    run_command(s,pty.master,raw,"printf '%s%s\\n' 'SESSAO_1_ABCDEFGHIJKLMNOPQRSTUVWXYZ_' '0123456789_abcdefghijklmnopqrstuvwxyz_FIM'");
+    char geometry[80];snprintf(geometry,sizeof(geometry),"stty rows %u cols 88; stty size",initial_rows);
+    run_command(s,pty.master,raw,geometry);
+    if(batch) {
+        const char *paste="\033[200~sudo apt update\n"
+            "sudo apt install --reinstall -y tree\n"
+            "tree --version\n"
+            "tree -L 1 /usr\n"
+            "printf '%s%s\\n' 'SESSAO_1_ABCDEFGHIJKLMNOPQRSTUVWXYZ_' '0123456789_abcdefghijklmnopqrstuvwxyz_FIM'\033[201~";
+        fprintf(stderr,"LIVE_BATCH_PASTE\n");
+        send_all(pty.master,paste,strlen(paste));
+        for(unsigned k=0;k<12;++k)pump(s,pty.master,raw,25);
+        send_all(pty.master,"\n",1);
+        await_prompt(s,pty.master,raw,true);
+        fprintf(stderr,"LIVE_BATCH_DONE linear=%d footer=%d row=%u col=%u\n",s->linear,s->footer,s->row,s->column);
+    } else {
+        run_command(s,pty.master,raw,"sudo apt update");
+        run_command(s,pty.master,raw,"sudo apt install --reinstall -y tree");
+        run_command(s,pty.master,raw,"tree --version");
+        run_command(s,pty.master,raw,"tree -L 1 /usr");
+        run_command(s,pty.master,raw,"printf '%s%s\\n' 'SESSAO_1_ABCDEFGHIJKLMNOPQRSTUVWXYZ_' '0123456789_abcdefghijklmnopqrstuvwxyz_FIM'");
+    }
     const char *marker="SESSAO_1_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789_abcdefghijklmnopqrstuvwxyz_FIM";
     check(s,marker,0);
     const unsigned widths[]={72,60,48,36,24,18,14,10,14,18,24,36,48,60,72,88};
     for(unsigned cycle=0;cycle<3;++cycle)for(unsigned i=0;i<sizeof(widths)/sizeof(widths[0]);++i) {
-        unsigned cols=widths[i],rows=32*cols/88;
+        unsigned cols=widths[i],rows=initial_rows*cols/88;
         if(rows<2)rows=2;
         struct elite_screen *next=elite_screen_resize_copy(s,rows,cols);assert(next);
         assert(elite_pty_resize(pty.master,rows,cols)==0);
