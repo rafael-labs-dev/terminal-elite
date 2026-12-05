@@ -16,7 +16,9 @@ public final class KeyboardBridgeSmoke {
             "b=$(dd bs=1 count=3 2>/dev/null | od -An -tx1 | tr -d ' \\n'); "+
             "[ \"$b\" = 1b5b41 ] || exit 42; "+
             "c=$(dd bs=1 count=3 2>/dev/null | od -An -tx1 | tr -d ' \\n'); "+
-            "[ \"$c\" = 1b4f51 ] || exit 43; printf OK";
+            "[ \"$c\" = 1b4f51 ] || exit 43; "+
+            "d=$(dd bs=1 count=13 2>/dev/null | od -An -v -tx1 | tr -d ' \\n'); "+
+            "[ \"$d\" = 6364202e2e2f2f2d2d61613131 ] || exit 44; printf OK";
         String[] env={"PATH=/usr/bin:/bin","TERM=xterm"};
         SessionController s=new SessionController("/bin/sh",new String[]{"sh","-c",command},env,"/",4,40);
         try {
@@ -25,9 +27,11 @@ public final class KeyboardBridgeSmoke {
             waitFor(()->s.frame()!=null && !s.frame().applicationCursor(),"normal mode");
             check(s.send(TerminalInput.key(TerminalInput.Key.UP,s.frame().applicationCursor(),false,false,false)),"normal up");
             check(s.send(TerminalInput.key(TerminalInput.Key.F2)),"F2");
+            for(char ch:"cd ..//--aa11".toCharArray())
+                check(s.send(TerminalInput.character(ch,false,false)),"literal character "+ch);
             check(s.awaitTermination(5000),"exit timeout");
             check(s.state()==SessionController.State.EXITED && s.exitCode()!=null && s.exitCode()==0,"exit "+s.exitCode()+" "+s.failure());
         } finally {s.close();}
-        System.out.println("Keyboard bridge: application/normal cursor transitions and F2 through real PTY passed.");
+        System.out.println("Keyboard bridge: application/normal cursor transitions F2 and consecutive literal characters through real PTY passed.");
     }
 }
