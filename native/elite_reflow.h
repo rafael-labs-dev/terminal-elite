@@ -12,7 +12,7 @@
  * Layout is streamed through bounded scratch storage; the destination
  * owns its allocation, history eviction and commit/rollback.
  */
-struct row_meta { unsigned used; bool soft; };
+struct row_meta { unsigned used; bool soft; bool fixed; };
 
 struct elite_reflow_source_row {
     const struct elite_cell *cells;
