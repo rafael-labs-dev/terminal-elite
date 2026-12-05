@@ -139,11 +139,11 @@ public final class DebianPackageUiInstrumentation extends Instrumentation {
             until(()->screen.screen()!=null&&owner.sessions().selected()!=null,45,"Terminal unavailable");
             phase="query recovery";open(a);queryRecovery(a);window("Fechar");
             phase="refresh";open(a);long previous=owner.sessions().selectedId();press(a,"Atualizar lista");window("Abrir no terminal");complete(owner,previous);
-            phase="cancel";open(a);queryTree(a);window("Instalar");window("Cancelar");
+            phase="cancel";open(a);queryTree(a);observeResult("tree");window("Fechar");
             check(owner.packages().detail("tree").installed==null,"Cancellation changed package state");
-            phase="install";queryTree(a);window("Instalar");previous=owner.sessions().selectedId();
+            phase="install";queryTree(a);previous=owner.sessions().selectedId();
             int installCount=owner.sessions().entries().size();
-            observeResult("Instalar tree?");window("Instalar");
+            window("Instalar");
             until(()->{
                 AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
                 if(root==null)return false;
@@ -164,7 +164,7 @@ public final class DebianPackageUiInstrumentation extends Instrumentation {
             check(owner.sessions().selectedId()==previous&&owner.sessions().entries().size()==count,"Removal created or selected a terminal session");
             check(owner.packages().detail("tree").installed==null,"Removal not reflected");
             observeResult("Remoção validada");window("Fechar");
-            phase="install error";queryTree(a);window("Instalar");observeResult("Instalar tree?");
+            phase="install error";queryTree(a);observeResult("tree");
             // APT state can change after the dialog opens. Simulate a successful
             // concurrent installation in this isolated Debian before confirming.
             owner.packages().changeInBackground(PackageCatalogDialog.Change.INSTALL,"tree",new char[0],(stage,log)->{});
@@ -184,7 +184,7 @@ public final class DebianPackageUiInstrumentation extends Instrumentation {
                 &&owner.sessions().entries().size()==beforeCount
                 &&owner.sessions().entries().stream().noneMatch(e->"APT — check".equals(e.name())),30,"Check did not close and restore the previous session");
             out.putString("check_completion","ELITE_APT_CHECK_AUTO_CLOSE_OK");
-            out.putString("ui","ELITE_APT_DRAWER_SEARCH_CONFIRM_CANCEL_INSTALL_REMOVE_CHECK_OK");
+            out.putString("ui","ELITE_APT_DRAWER_SINGLE_TAP_INSTALL_REMOVE_CHECK_OK");
             code=Activity.RESULT_OK;
         }catch(Exception|AssertionError e){out.putString("failure",phase+": "+e);}
         finally{if(a!=null){DebianTestActivity closing=a;runOnMainSync(closing::finish);}owner.sessions().close();}

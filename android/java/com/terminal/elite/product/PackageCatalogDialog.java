@@ -184,24 +184,36 @@ public final class PackageCatalogDialog {
         void confirmBackgroundChange(Change change,String name){
             if(closed||busy||!admin)return;
             boolean installing=change==Change.INSTALL;
+            if(installing&&!passwordRequired){
+                startBackgroundChange(change,name,new char[0]);
+                return;
+            }
             LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);
             body.setPadding(dp(activity,16),dp(activity,4),dp(activity,16),dp(activity,8));
             body.addView(label(activity,installing
-                ?"O APT instalará "+name+" e as dependências necessárias. Se houver remoções no plano, a instalação será recusada."
+                ?"Informe a senha administrativa para autorizar a instalação de "+name+"."
                 :"Remover somente "+name+"? Se o APT exigir alterações em outros pacotes, a operação será recusada. Nenhuma limpeza automática será executada.",14,EliteDialogs.TEXT));
             EditText password=new EditText(activity);
             password.setSingleLine(true);password.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
             password.setHint("Senha administrativa");EliteDialogs.field(password);
             if(passwordRequired)body.addView(password);
-            AlertDialog confirmation=EliteDialogs.builder(activity).setTitle((installing?"Instalar ":"Remover ")+name+"?").setView(body)
-                .setNegativeButton("Cancelar",null).setPositiveButton(installing?"Instalar":"Confirmar remoção",null).create();
+            AlertDialog confirmation=EliteDialogs.builder(activity).setTitle(installing?"Senha administrativa":"Remover "+name+"?").setView(body)
+                .setNegativeButton("Cancelar",null).setPositiveButton(installing?"Autorizar":"Confirmar remoção",null).create();
             child=confirmation;confirmation.setOnDismissListener(d->password.setText(""));
             confirmation.setOnShowListener(d->confirmation.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
                 char[] secret=new char[password.length()];password.getText().getChars(0,secret.length,secret,0);
                 if(passwordRequired&&secret.length==0){password.setError("Informe a senha");return;}
-                try{backgroundChange.start(change,name,secret);password.setText("");confirmation.dismiss();busy=true;enabled();showProgress();}
-                catch(IOException|RuntimeException e){java.util.Arrays.fill(secret,'\0');password.setText("");confirmation.dismiss();failed(e);}
+                password.setText("");confirmation.dismiss();
+                startBackgroundChange(change,name,secret);
             }));confirmation.show();
+        }
+        void startBackgroundChange(Change change,String name,char[] secret){
+            try{
+                backgroundChange.start(change,name,secret);
+                busy=true;enabled();showProgress();
+            }catch(IOException|RuntimeException e){
+                java.util.Arrays.fill(secret,'\0');failed(e);
+            }
         }
         void showProgress(){
             if(closed)return;
