@@ -15,8 +15,8 @@ import java.nio.file.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class DebianUxInstrumentation extends Instrumentation {
-    private boolean reopen,gboard;
-    @Override public void onCreate(Bundle b){super.onCreate(b);reopen="true".equals(b.getString("reopen"));gboard="true".equals(b.getString("gboard"));start();}
+    private boolean reopen,gboard,zoomOnly;
+    @Override public void onCreate(Bundle b){super.onCreate(b);reopen="true".equals(b.getString("reopen"));gboard="true".equals(b.getString("gboard"));zoomOnly="true".equals(b.getString("zoomOnly"));start();}
     private void capture(DebianTestActivity activity,String filename)throws IOException,InterruptedException{
         waitForIdleSync();Thread.sleep(750);
         android.graphics.Bitmap bitmap=getUiAutomation().takeScreenshot();
@@ -49,6 +49,40 @@ public final class DebianUxInstrumentation extends Instrumentation {
         }
         return false;
     }
+    private static float handleGeometry(TerminalView v,String method,Class<?>[] types,Object... args){
+        try{
+            java.lang.reflect.Method m=TerminalView.class.getDeclaredMethod(method,types);
+            m.setAccessible(true);return (Float)m.invoke(v,args);
+        }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+    }
+    private static float handleX(TerminalView v,int cell,boolean end,SessionController.Frame f){
+        return handleGeometry(v,"handleX",new Class<?>[]{int.class,boolean.class,SessionController.Frame.class},cell,end,f);
+    }
+    private static float handleY(TerminalView v,int cell,SessionController.Frame f){
+        return handleGeometry(v,"handleY",new Class<?>[]{int.class,SessionController.Frame.class},cell,f);
+    }
+    private static void checkHandleBounds(TerminalView v,SessionController.Frame f){
+        float w=(Float)field(v,"cellWidth"),h=(Float)field(v,"cellHeight");
+        float right=Math.min(f.columns(),(int)((v.getWidth()-v.getPaddingLeft()-v.getPaddingRight())/w))*w;
+        float bottom=Math.min(f.rows(),(int)((v.getHeight()-v.getPaddingTop()-v.getPaddingBottom())/h))*h;
+        int prior=v.selectionHandleSizeDp();
+        try{
+            for(int dp:new int[]{TerminalView.HANDLE_MIN_DP,TerminalView.HANDLE_DEFAULT_DP,TerminalView.HANDLE_MAX_DP}){
+                v.setSelectionHandleSizeDp(dp);
+                float radius=handleGeometry(v,"handleRadius",new Class<?>[]{SessionController.Frame.class},f);
+                if(!(radius>0))throw new AssertionError("Handle radius");
+                int last=f.rows()*f.columns()-1;
+                for(int cell:new int[]{0,f.columns()-1,last-f.columns()+1,last}){
+                    for(boolean end:new boolean[]{false,true}){
+                        float x=handleX(v,cell,end,f),y=handleY(v,cell,f);
+                        if(x-1.15f*radius<-.01f||x+1.15f*radius>right+.01f||
+                            y-1.38f*radius<-.01f||y+1.15f*radius>bottom+.01f)
+                            throw new AssertionError("Neon handle clipped at "+dp+" dp");
+                    }
+                }
+            }
+        }finally{v.setSelectionHandleSizeDp(prior);}
+    }
     private static void motion(TerminalView v,long down,long time,int action,float x,float y){
         MotionEvent e=MotionEvent.obtain(down,time,action,x,y,0);
         try{v.onTouchEvent(e);}finally{e.recycle();}
@@ -62,6 +96,74 @@ public final class DebianUxInstrumentation extends Instrumentation {
         }
         MotionEvent e=MotionEvent.obtain(down,time,action,count,pp,pc,0,0,1,1,0,0,android.view.InputDevice.SOURCE_TOUCHSCREEN,0);
         try{v.onTouchEvent(e);}finally{e.recycle();}
+    }
+    /** Isolated audit variant only. Assert the logical text, not merely
+     * a smaller/larger number of columns. Never inspect personal sessions. */
+    private static boolean logicalContains(SessionController.Frame frame,String text){
+        if(frame==null)return false;
+        StringBuilder line=new StringBuilder();
+        for(int row=0;row<frame.rows();row++){
+            int info=frame.rowInfo(row);
+            int used=Math.min(frame.columns(),info&1023);
+            for(int col=0;col<used;col++)if(frame.width(row,col)!=0)
+                line.appendCodePoint(frame.codepoint(row,col));
+            if((info&1024)==0){
+                if(line.toString().contains(text))return true;
+                line.setLength(0);
+            }
+        }
+        return line.toString().contains(text);
+    }
+    private static void zoomGesture(TerminalView v,boolean enlarge){
+        long t=SystemClock.uptimeMillis();
+        float from=v.getWidth()*(enlarge?.16f:.88f);
+        float to=v.getWidth()*(enlarge?.88f:.16f);
+        pinch(v,t,t,MotionEvent.ACTION_DOWN,1,from);
+        pinch(v,t,t+10,MotionEvent.ACTION_POINTER_DOWN|(1<<MotionEvent.ACTION_POINTER_INDEX_SHIFT),2,from);
+        for(int i=1;i<=16;i++)
+            pinch(v,t,t+10+i*20,MotionEvent.ACTION_MOVE,2,from+(to-from)*i/16);
+        pinch(v,t,t+350,MotionEvent.ACTION_POINTER_UP|(1<<MotionEvent.ACTION_POINTER_INDEX_SHIFT),2,to);
+        pinch(v,t,t+370,MotionEvent.ACTION_UP,1,to);
+    }
+    private static boolean matchesGeometry(TerminalView v,SessionController.Frame f){
+        if(f==null)return false;
+        float w=(Float)field(v,"cellWidth"),h=(Float)field(v,"cellHeight");
+        int cols=Math.max(1,Math.min(512,(int)((v.getWidth()-v.getPaddingLeft()-v.getPaddingRight())/w)));
+        int rows=Math.max(1,Math.min(512,(int)((v.getHeight()-v.getPaddingTop()-v.getPaddingBottom())/h)));
+        return f.columns()==cols&&f.rows()==rows;
+    }
+    private void verifyZoom(TerminalView v,SessionController s)throws Exception{
+        final float original=v.textSizeSp();
+        final String prompt="Terminal Elite ◆ /root";
+        try{
+            runOnMainSync(()->v.setTextSizeSp(14f));
+            await(()->matchesGeometry(v,s.frame()),10000,"Initial zoom geometry mismatch");
+            long revision=s.frame().revision();
+            send(s,"clear\r");
+            await(()->s.frame()!=null&&s.frame().revision()>revision&&
+                s.frame().cursorRow()==1&&contains(s.frame(),prompt),10000,"Fresh prompt not complete");
+            final int normal=s.frame().columns();
+            for(int cycle=0;cycle<3;cycle++){
+                for(int i=0;i<3;i++){
+                    runOnMainSync(()->zoomGesture(v,true));
+                    await(()->matchesGeometry(v,s.frame()),10000,"Enlarged zoom geometry mismatch");
+                    Thread.sleep(250);
+                    check(logicalContains(s.frame(),prompt),"Prompt lost during pinch enlargement");
+                }
+                check(v.textSizeSp()>=40f&&s.frame().columns()<normal,"Extreme pinch enlargement not reached");
+                for(int i=0;i<3;i++){
+                    runOnMainSync(()->zoomGesture(v,false));
+                    await(()->matchesGeometry(v,s.frame()),10000,"Reduced zoom geometry mismatch");
+                    Thread.sleep(250);
+                    check(logicalContains(s.frame(),prompt),"Prompt lost during pinch reduction");
+                }
+                check(v.textSizeSp()<=14f&&s.frame().columns()>=normal,"Pinch reduction not reached");
+                check(contains(s.frame(),prompt),"Prompt remained split after pinch");
+                runOnMainSync(()->v.setTextSizeSp(14f));
+                await(()->matchesGeometry(v,s.frame())&&s.frame().columns()==normal,10000,"Restored zoom geometry mismatch");
+                check(contains(s.frame(),prompt)&&s.frame().cursorRow()==1,"Original prompt/cursor not restored");
+            }
+        }finally{runOnMainSync(()->v.setTextSizeSp(original));}
     }
     // Inspect only exact known fixture/toolbar labels in the IME window.
     // Never dump, copy or log any other keyboard history.
@@ -152,7 +254,11 @@ public final class DebianUxInstrumentation extends Instrumentation {
             TerminalView v=a.screen().terminal();
             SessionController s=owner.sessions().selected().controller();
             await(()->v.getWidth()>0&&v.getHeight()>0&&s.state()==SessionController.State.RUNNING&&s.frame()!=null,10000,"Session not running");
-            if(gboard){
+            if(zoomOnly){
+                phase="zoom-only";
+                verifyZoom(v,s);
+                out.putString("stream","ELITE_PINCH_CONTENT_GEOMETRY_OK\n");code=Activity.RESULT_OK;
+            }else if(gboard){
                 String status=verifyGboard(a,owner,v,s);
                 out.putString("stream",status+"\n");code=Activity.RESULT_OK;
             }else if(reopen){
@@ -165,13 +271,60 @@ public final class DebianUxInstrumentation extends Instrumentation {
             Path proof=owner.prepare().root().toPath().resolve("root/ime-fixture.txt");
             runOnMainSync(()->{
                 v.requestFocus();
-                InputConnection ic=v.onCreateInputConnection(new EditorInfo());
+                EditorInfo normalInfo=new EditorInfo();
+                InputConnection ic=v.onCreateInputConnection(normalInfo);
+                if((normalInfo.inputType & android.text.InputType.TYPE_MASK_CLASS)!=android.text.InputType.TYPE_CLASS_TEXT ||
+                    (normalInfo.inputType & android.text.InputType.TYPE_MASK_VARIATION)!=android.text.InputType.TYPE_TEXT_VARIATION_NORMAL ||
+                    (normalInfo.inputType & android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)==0 ||
+                    (normalInfo.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)!=0)
+                    throw new AssertionError("Terminal IME must use normal text without forced private mode");
                 if(!ic.commitText("printf '%s' '"+value+"' > /root/ime-fixture.txt",1))throw new AssertionError("IME text rejected");
                 if(!ic.commitText("\n",1))throw new AssertionError("IME Enter rejected");
             });
             long end=SystemClock.elapsedRealtime()+10000;
             while(!Files.exists(proof)&&SystemClock.elapsedRealtime()<end)Thread.sleep(50);
             check(Files.exists(proof)&&value.equals(new String(Files.readAllBytes(proof),StandardCharsets.UTF_8)),"IME UTF-8 mismatch");
+            phase="composed Enter and Ctrl+D";
+            Path root=owner.prepare().root().toPath().resolve("root");
+            for(int route=0;route<3;route++){
+                final int action=route;
+                String file="ime-enter-"+route+".txt";
+                Path entered=root.resolve(file);
+                Files.deleteIfExists(entered);
+                runOnMainSync(()->{
+                    v.requestFocus();
+                    InputConnection ic=v.onCreateInputConnection(new EditorInfo());
+                    if(!ic.setComposingText("printf OK > /root/"+file,1))throw new AssertionError("Composition rejected");
+                    boolean accepted;
+                    if(action==0)accepted=ic.commitText("\n",1);
+                    else if(action==1)accepted=ic.performEditorAction(EditorInfo.IME_ACTION_DONE);
+                    else{
+                        int enter=android.view.KeyEvent.KEYCODE_ENTER;
+                        accepted=ic.sendKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN,enter));
+                        ic.sendKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP,enter));
+                    }
+                    if(!accepted)throw new AssertionError("Composed Enter rejected");
+                });
+                await(()->Files.exists(entered),8000,"Composed command was not executed");
+                check("OK".equals(new String(Files.readAllBytes(entered),StandardCharsets.UTF_8)),"Composed command output mismatch");
+            }
+            Path eof=root.resolve("ime-ctrl-d.txt");
+            Files.deleteIfExists(eof);
+            send(s,"printf 'IME_EOF_READY\\n'; if ! IFS= read -r fixture; then printf EOF > /root/ime-ctrl-d.txt; fi\r");
+            await(()->s.frame()!=null&&!s.frame().bracketedPaste(),8000,"Shell read not ready for Ctrl+D");
+            runOnMainSync(()->{
+                v.requestFocus();
+                v.setAuxiliaryModifiers(true,false);
+                v.lockAuxiliary(true);
+                if(!v.auxiliaryLocked(true))throw new AssertionError("CTRL hold did not lock after a tap");
+                v.lockAuxiliary(true);
+                v.setAuxiliaryModifiers(true,false);
+                InputConnection ic=v.onCreateInputConnection(new EditorInfo());
+                if(!ic.commitText("d",1)||v.auxiliaryCtrl())throw new AssertionError("Ctrl+D rejected or latch remained");
+            });
+            await(()->Files.exists(eof),8000,"Bash did not receive EOF");
+            check("EOF".equals(new String(Files.readAllBytes(eof),StandardCharsets.UTF_8)),"Ctrl+D result mismatch");
+            out.putString("enter","ELITE_COMPOSED_ENTER_AND_CTRL_D_OK");
             phase="guard";
             // Explicitly wait for Bash readline bracketed mode.
             await(()->s.frame()!=null&&s.frame().bracketedPaste(),8000,"Readline paste mode absent");
@@ -234,13 +387,16 @@ public final class DebianUxInstrumentation extends Instrumentation {
             runOnMainSync(()->{
                 float w=(Float)field(v,"cellWidth"),h=(Float)field(v,"cellHeight");
                 long now=SystemClock.uptimeMillis();
-                motion(v,now,now,MotionEvent.ACTION_DOWN,0,h);
-                motion(v,now,now+150,MotionEvent.ACTION_MOVE,w*3.5f,h);
-                motion(v,now,now+170,MotionEvent.ACTION_UP,w*3.5f,h);
+                SessionController.Frame f=(SessionController.Frame)field(v,"selectedFrame");
+                checkHandleBounds(v,f);
+                float hx=v.getPaddingLeft()+handleX(v,0,false,f),hy=v.getPaddingTop()+handleY(v,0,f);
+                motion(v,now,now,MotionEvent.ACTION_DOWN,hx,hy);
+                motion(v,now,now+150,MotionEvent.ACTION_MOVE,hx+w*2f,hy);
+                motion(v,now,now+170,MotionEvent.ACTION_UP,hx+w*4f,hy);
                 Object selection=field(v,"selection");
                 try{
                     java.lang.reflect.Method first=selection.getClass().getDeclaredMethod("first");first.setAccessible(true);
-                    if(((Integer)first.invoke(selection))<2)throw new AssertionError("Start handle did not move");
+                    if(((Integer)first.invoke(selection))!=4)throw new AssertionError("Final release coordinate not applied");
                 }catch(ReflectiveOperationException ex){throw new AssertionError(ex);}
                 android.widget.PopupWindow popup=(android.widget.PopupWindow)field(v,"selectionMenu");
                 ((android.widget.Button)((android.widget.LinearLayout)popup.getContentView()).getChildAt(2)).performClick();
@@ -311,6 +467,43 @@ public final class DebianUxInstrumentation extends Instrumentation {
             end=SystemClock.elapsedRealtime()+10000;
             while(!Files.exists(resized)&&SystemClock.elapsedRealtime()<end)Thread.sleep(50);
             check(Files.exists(resized),"Terminal stopped accepting input after resize");
+            phase="shell exit switches session";
+            for(boolean ctrlD:new boolean[]{false,true}){
+                SessionRegistry.Entry original=owner.sessions().selected();
+                SessionRegistry.Entry temporary=owner.create("Sessão temporária",null);
+                SessionController target=temporary.controller();
+                await(()->target.state()==SessionController.State.RUNNING&&target.frame()!=null&&target.frame().bracketedPaste(),10000,"Temporary shell not ready");
+                await(()->(Long)field(a.screen(),"bound")==temporary.id(),5000,"Temporary session not selected");
+                if(ctrlD)runOnMainSync(()->{
+                    v.requestFocus();
+                    v.setAuxiliaryModifiers(true,false);
+                    InputConnection input=v.onCreateInputConnection(new EditorInfo());
+                    if(!input.commitText("d",1))throw new AssertionError("Ctrl+D rejected");
+                });
+                else send(target,"exit\r");
+                await(()->owner.sessions().get(temporary.id())==null,8000,"Exited interactive session retained");
+                check(!a.isFinishing()&&owner.sessions().selectedId()==original.id(),"Exit did not switch to remaining session");
+            }
+            out.putString("shellExit","ELITE_EXIT_AND_CTRL_D_SWITCH_SESSION_OK");
+            phase="close last session";
+            runOnMainSync(()->{
+                try{owner.create("Sessão extra de teste",null);}
+                catch(IOException e){throw new AssertionError(e);}
+                a.screen().openDrawer();
+                android.widget.LinearLayout rows=(android.widget.LinearLayout)field(a.screen(),"sessionRows");
+                if(rows.getChildCount()!=2)throw new AssertionError("Expected two session rows");
+                android.widget.LinearLayout row=(android.widget.LinearLayout)rows.getChildAt(1);
+                row.getChildAt(row.getChildCount()-1).performClick();
+                android.app.AlertDialog confirm=(android.app.AlertDialog)field(a.screen(),"sessionDialog");
+                confirm.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+                if(a.isFinishing()||owner.sessions().entries().size()!=1)throw new AssertionError("Closing a non-final session closed the Activity");
+                row=(android.widget.LinearLayout)rows.getChildAt(0);
+                row.getChildAt(row.getChildCount()-1).performClick();
+                confirm=(android.app.AlertDialog)field(a.screen(),"sessionDialog");
+                confirm.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+                if(!a.isFinishing()||!owner.sessions().entries().isEmpty())throw new AssertionError("Final session did not close the Activity");
+            });
+            out.putString("sessionClose","ELITE_DRAWER_LAST_SESSION_CLOSE_OK");
             out.putString("stream","ELITE_UX_ANDROID_OK\n");code=Activity.RESULT_OK;
             }
         }catch(Exception|AssertionError e){out.putString("stream","ELITE_UX_FAILED "+phase+": "+e.getMessage()+"\n");}

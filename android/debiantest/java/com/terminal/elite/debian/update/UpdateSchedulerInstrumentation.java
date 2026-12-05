@@ -37,6 +37,18 @@ public final class UpdateSchedulerInstrumentation extends Instrumentation {
             check(periodic.getPeriodicityInfo()!=null&&periodic.getPeriodicityInfo().getRepeatIntervalMillis()==86400000L,"Interval changed");
             out.putString("periodic","ELITE_WORKMANAGER_REAL_UNIQUE_PERIODIC_AND_CONSTRAINTS_OK");
             c.getSharedPreferences(TEST,0).edit().clear().commit();
+            SharedPreferences reminder=c.getSharedPreferences(TEST,0);
+            long now=1700000000000L,version=1421;
+            for(String channel:new String[]{"lastOffer","lastNotified"})
+                check(UpdateReminder.shown(reminder,channel,version,now),"Initial update notification");
+            check(UpdateReminder.postpone(reminder,version,now),"Update snooze not persisted");
+            for(String channel:new String[]{"lastOffer","lastNotified"}){
+                check(!UpdateReminder.canShow(reminder,channel,version,now+UpdateReminder.DELAY_MS-1),"Reminder shown before deadline");
+                check(UpdateReminder.canShow(reminder,channel,version+1,now+1000),"A newer update was silenced");
+                check(UpdateReminder.shown(reminder,channel,version,now+UpdateReminder.DELAY_MS),"Reminder unavailable after deadline");
+                check(!UpdateReminder.canShow(reminder,channel,version,now+UpdateReminder.DELAY_MS+1),"Reminder repeated");
+            }
+            out.putString("reminder","ELITE_RELEASE_REMINDER_24H_AND_NEW_VERSION_OK");
             OneTimeWorkRequest one=new OneTimeWorkRequest.Builder(ProbeWorker.class).build();
             wm.enqueueUniqueWork(TEST,ExistingWorkPolicy.REPLACE,one).getResult().get(15,TimeUnit.SECONDS);
             long end=android.os.SystemClock.elapsedRealtime()+45000;boolean success=false;

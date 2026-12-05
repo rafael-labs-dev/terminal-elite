@@ -37,6 +37,20 @@ public final class DebianDialogInstrumentation extends Instrumentation {
             android.util.TypedValue color=new android.util.TypedValue();
             if(!d.getContext().getTheme().resolveAttribute(android.R.attr.colorAccent,color,true)||color.data!=0xff58b8ff)
                 throw new AssertionError(name+" theme mismatch");
+            if("settings".equals(name)){
+                android.widget.ListView list=d.getListView();
+                if(list==null||list.getAdapter().getCount()!=5)throw new AssertionError("Settings navigation count");
+                for(int i=0;i<5;i++){
+                    View row=list.getAdapter().getView(i,null,list);
+                    if(!(row instanceof android.widget.TextView))throw new AssertionError("Settings row type");
+                    android.widget.TextView label=(android.widget.TextView)row;
+                    android.graphics.drawable.Drawable[] icons=label.getCompoundDrawablesRelative();
+                    if(label.getText().length()==0||icons[0]==null||icons[2]==null)
+                        throw new AssertionError("Settings label/icon missing");
+                }
+                android.widget.Button close=d.getButton(AlertDialog.BUTTON_NEGATIVE);
+                if(close==null||close.getCompoundDrawablesRelative()[0]==null)throw new AssertionError("Settings close icon");
+            }
             for(int button:new int[]{AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL}){
                 android.widget.Button b=d.getButton(button);
                 if(b!=null&&b.getVisibility()==View.VISIBLE&&(!b.getGlobalVisibleRect(new android.graphics.Rect())||b.getHeight()<=0))

@@ -14,6 +14,9 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.util.AttributeSet;
 import android.view.KeyEvent;
@@ -54,10 +57,65 @@ public final class TerminalView extends View {
     private float textSp=14f, gestureSp;
     private boolean multiTouch;
     private int movingHandle;
+    private float handleStartX,handleStartY;
+    public static final int HANDLE_MIN_DP=16, HANDLE_DEFAULT_DP=24, HANDLE_MAX_DP=40;
+    public static final String HANDLE_SIZE_PREF="selection_handle_dp";
+    private static final int HANDLE_TOUCH_RADIUS_DP=30;
+    private int handleSizeDp=HANDLE_DEFAULT_DP;
+    // Normalized vector geometry, allocated once. The end is the mirror of
+    // the start: both tips point upward and into the selected range.
+    private static final int HANDLE_NEON=0xff32d3ff;
+    private static final float HANDLE_SIDE=1.20f,HANDLE_TOP=1.42f,HANDLE_BOTTOM=1.20f;
+    private final Paint handlePaint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path handleTip=createHandleTip();
+    private final RadialGradient handleBody=new RadialGradient(0f,0f,1f,
+        new int[]{0xff05090e,0xff07121c,0xff0a263b},new float[]{0f,.72f,1f},Shader.TileMode.CLAMP);
+    private static Path createHandleTip(){
+        Path p=new Path();
+        p.moveTo(.22f,-.94f);
+        p.cubicTo(.43f,-.98f,.70f,-1.19f,.87f,-1.22f);
+        p.cubicTo(1.03f,-1.25f,1.03f,-1.10f,.99f,-.97f);
+        p.cubicTo(.93f,-.76f,.91f,-.56f,.91f,-.36f);
+        p.close();
+        return p;
+    }
+    private void drawSelectionHandle(Canvas canvas,float x,float y,float radius,boolean end){
+        if(radius<=0f)return;
+        int saved=canvas.save();
+        canvas.translate(x,y);canvas.scale(end?-radius:radius,radius);
+        Paint p=handlePaint;p.setShader(null);p.setStrokeJoin(Paint.Join.ROUND);
+        p.setStrokeCap(Paint.Cap.ROUND);p.setStyle(Paint.Style.STROKE);
+        // Layered vector strokes produce a bounded neon halo on hardware
+        // canvases without a bitmap, software layer or blur allocation.
+        p.setColor(0x1232d3ff);p.setStrokeWidth(.30f);
+        canvas.drawPath(handleTip,p);canvas.drawCircle(0,0,1,p);
+        p.setColor(0x2632d3ff);p.setStrokeWidth(.17f);
+        canvas.drawPath(handleTip,p);canvas.drawCircle(0,0,1,p);
+        p.setStyle(Paint.Style.FILL);p.setColor(0xff10354d);
+        canvas.drawPath(handleTip,p);
+        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.067f);p.setColor(HANDLE_NEON);
+        canvas.drawPath(handleTip,p);
+        p.setStyle(Paint.Style.FILL);p.setShader(handleBody);
+        canvas.drawCircle(0,0,1,p);
+        p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setColor(HANDLE_NEON);
+        canvas.drawCircle(0,0,1,p);
+        p.setStyle(Paint.Style.FILL);
+        canvas.restoreToCount(saved);
+    }
+    public int selectionHandleSizeDp(){return handleSizeDp;}
+    public void setSelectionHandleSizeDp(int value){
+        if(value<HANDLE_MIN_DP||value>HANDLE_MAX_DP)throw new IllegalArgumentException("Invalid selection handle size");
+        handleSizeDp=value;
+        invalidate();
+    }
     private final android.content.SharedPreferences appearance;
     private boolean restoringSize;
     private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
     public float textSizeSp(){return textSp;}
+    /** Pixel height required for the requested number of complete text rows. */
+    public int minimumViewportHeight(int rows){
+        return getPaddingTop()+getPaddingBottom()+(int)Math.ceil(Math.max(1,rows)*cellHeight);
+    }
     private void saveSize(){appearance.edit().putFloat("font_sp",textSp).apply();}
 
     private boolean touchDragging;
@@ -112,6 +170,9 @@ public final class TerminalView extends View {
         setContentDescription("Terminal");
         paint.setTypeface(Typeface.MONOSPACE);
         appearance=context.getSharedPreferences("elite-terminal-appearance",Context.MODE_PRIVATE);
+        Object handle=appearance.getAll().get(HANDLE_SIZE_PREF);
+        if(handle instanceof Integer&&(Integer)handle>=HANDLE_MIN_DP&&(Integer)handle<=HANDLE_MAX_DP)
+            handleSizeDp=(Integer)handle;
         Object stored=appearance.getAll().get("font_sp");
         float saved=stored instanceof Number?((Number)stored).floatValue():14f;
         if(!Float.isFinite(saved)||saved<8||saved>48)saved=14f;
@@ -213,10 +274,16 @@ public final class TerminalView extends View {
         clearSelection();
         requestDimensions();
     }
+    private int completeColumns() {
+        return Math.max(0,Math.min(512,(int)((getWidth()-getPaddingLeft()-getPaddingRight())/cellWidth)));
+    }
+    private int completeRows() {
+        return Math.max(0,Math.min(512,(int)((getHeight()-getPaddingTop()-getPaddingBottom())/cellHeight)));
+    }
     private void requestDimensions() {
         if(session==null || getWidth()<=0 || getHeight()<=0) return;
-        int cols=Math.max(1,Math.min(512,(int)((getWidth()-getPaddingLeft()-getPaddingRight())/cellWidth)));
-        int rows=Math.max(1,Math.min(512,(int)((getHeight()-getPaddingTop()-getPaddingBottom())/cellHeight)));
+        int cols=Math.max(1,completeColumns());
+        int rows=Math.max(1,completeRows());
         if(rows!=requestedRows || cols!=requestedColumns) {
             if(session.resize(rows,cols)) {
                 scrollLocked=false;
@@ -327,6 +394,7 @@ public final class TerminalView extends View {
         selectedBack=browsing==null?0:historyBack;
         selection=new TerminalSelection(TerminalSelection.viewport(selectedFrame,selectedHistory,selectedBack),
             cellRow(y,selectedFrame),cellCol(x,selectedFrame));
+        selection.selectToken();
         if(!selectionValid()) { clearSelection(); return false; }
         invalidate();
         return true;
@@ -336,18 +404,23 @@ public final class TerminalView extends View {
         selection.extend(cellRow(y,selectedFrame),cellCol(x,selectedFrame));
         invalidate();
     }
+    private boolean copyUnavailable(){
+        android.widget.Toast.makeText(getContext(),"Não foi possível copiar. Selecione o texto e tente novamente.",android.widget.Toast.LENGTH_SHORT).show();
+        return false;
+    }
     /** Clipboard writes require an explicit copy action; never log selected text. */
-    public boolean copySelection() {
-        if(!selectionValid()) { clearSelection(); return false; }
+    public boolean copySelection() { return copySelection(false); }
+    private boolean copySelection(boolean protectedCopy) {
+        if(!selectionValid()) { clearSelection(); return copyUnavailable(); }
         ClipboardManager manager=(ClipboardManager)getContext().getSystemService(Context.CLIPBOARD_SERVICE);
-        if(manager==null) return false;
+        if(manager==null) return copyUnavailable();
         String text=selection.text();
         if(text.length()>65536) {
             android.widget.Toast.makeText(getContext(),"Seleção muito extensa. Copie em partes.",android.widget.Toast.LENGTH_SHORT).show();
             return false;
         }
         ClipData clip=ClipData.newPlainText("Terminal Elite",text);
-        if(Build.VERSION.SDK_INT>=24) {
+        if(Build.VERSION.SDK_INT>=24 && (protectedCopy || selection.isSensitive(text))) {
             PersistableBundle extras=new PersistableBundle();
             // The literal is understood on API 33+; older platforms ignore it.
             extras.putBoolean("android.content.extra.IS_SENSITIVE",true);
@@ -355,7 +428,7 @@ public final class TerminalView extends View {
             description.setExtras(extras);
         }
         try { manager.setPrimaryClip(clip); }
-        catch(SecurityException | IllegalStateException denied) { return false; }
+        catch(SecurityException | IllegalStateException denied) { return copyUnavailable(); }
         clearSelection();
         return true;
     }
@@ -374,12 +447,18 @@ public final class TerminalView extends View {
         String[] labels={"Copiar","Colar","Selecionar tudo"};
         for(int i=0;i<labels.length;i++){
             final int action=i;Button button=new Button(getContext());button.setAllCaps(false);button.setText(labels[i]);
-            button.setTextColor(0xff58b8ff);button.setTextSize(13);button.setMinWidth(0);button.setMinimumWidth(0);button.setPadding(dp(9),0,dp(9),0);
+            button.setTextColor(0xff58b8ff);button.setTextSize(14);button.setMinWidth(dp(48));button.setMinimumWidth(dp(48));button.setPadding(dp(9),0,dp(9),0);
             GradientDrawable item=new GradientDrawable();item.setColor(0xff101d29);item.setCornerRadius(dp(7));
             button.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x5058b8ff),item,null));
-            bar.addView(button,new LinearLayout.LayoutParams(-2,dp(44)));
+            bar.addView(button,new LinearLayout.LayoutParams(-2,dp(48)));
+            if(action==0){
+                // Explicit fallback for secrets without a recognizable format.
+                button.setContentDescription("Copiar. Mantenha pressionado para copiar como conteúdo sensível.");
+                button.setOnLongClickListener(v->{copySelection(true);return true;});
+            }
             button.setOnClickListener(v->{
-                dismissSelectionMenu();
+                // Keep the current selection/menu on a failed copy.
+                // A successful copy clears it itself.
                 if(action==0)copySelection();
                 else if(action==1){clearSelection();requestFocus();pasteClipboard();}
                 else selectAllVisible();
@@ -394,18 +473,50 @@ public final class TerminalView extends View {
         int row=selection.first()/selectedFrame.columns();
         int x=location[0]+Math.max(0,(getWidth()-bar.getMeasuredWidth())/2);
         int y=location[1]+getPaddingTop()+Math.round(row*cellHeight)-bar.getMeasuredHeight()-dp(6);
-        if(y<location[1])y=location[1]+getPaddingTop()+Math.round((selection.last()/selectedFrame.columns()+1)*cellHeight)+dp(12);
+        if(y<location[1]){
+            float lowest=Math.max(handleY(selection.first(),selectedFrame),handleY(selection.last(),selectedFrame));
+            y=location[1]+getPaddingTop()+Math.round(lowest+HANDLE_BOTTOM*handleRadius(selectedFrame))+dp(6);
+        }
         y=Math.min(y,location[1]+Math.max(0,getHeight()-bar.getMeasuredHeight()));
         selectionMenu=popup;popup.showAtLocation(this,Gravity.TOP|Gravity.LEFT,x,y);
     }
     public boolean selectingText(){return selectionValid();}
+    private float handleRadius(SessionController.Frame frame){
+        return Math.max(0,Math.min(dp(handleSizeDp)/2f,
+            Math.min(visibleCols(frame)*cellWidth/(2*HANDLE_SIDE),
+                visibleRows(frame)*cellHeight/(HANDLE_TOP+HANDLE_BOTTOM))));
+    }
+    private float handleX(int cell,boolean end,SessionController.Frame frame){
+        float right=visibleCols(frame)*cellWidth;
+        float radius=handleRadius(frame);
+        float boundary=(cell%frame.columns()+(end?1:0))*cellWidth;
+        float center=boundary+(end?.88f:-.88f)*radius;
+        return Math.max(HANDLE_SIDE*radius,Math.min(right-HANDLE_SIDE*radius,center));
+    }
+    private float handleY(int cell,SessionController.Frame frame){
+        float bottom=visibleRows(frame)*cellHeight;
+        float radius=handleRadius(frame);
+        float center=(cell/frame.columns()+1)*cellHeight+1.20f*radius;
+        return Math.max(HANDLE_TOP*radius,Math.min(bottom-HANDLE_BOTTOM*radius,center));
+    }
     private int nearestHandle(float x,float y){
         if(!selectionValid())return 0;
-        int cols=selectedFrame.columns(),first=selection.first(),last=selection.last();
-        float fx=getPaddingLeft()+(first%cols)*cellWidth,fy=getPaddingTop()+(first/cols+1)*cellHeight;
-        float lx=getPaddingLeft()+(last%cols+1)*cellWidth,ly=getPaddingTop()+(last/cols+1)*cellHeight;
-        float start=(x-fx)*(x-fx)+(y-fy)*(y-fy),end=(x-lx)*(x-lx)+(y-ly)*(y-ly);
-        return Math.min(start,end)<=dp(26)*dp(26)?(start<end?1:2):0;
+        int first=selection.first(),last=selection.last();
+        x-=getPaddingLeft();y-=getPaddingTop();
+        double start=Math.hypot(x-handleX(first,false,selectedFrame),y-handleY(first,selectedFrame));
+        double end=Math.hypot(x-handleX(last,true,selectedFrame),y-handleY(last,selectedFrame));
+        return Math.min(start,end)<=dp(HANDLE_TOUCH_RADIUS_DP)?(start<=end?1:2):0;
+    }
+    private void moveSelectedHandle(float x,float y){
+        if(movingHandle==0||!selectionValid())return;
+        int row=cellRow(handleStartY+y-touchStartY,selectedFrame);
+        int column=cellCol(handleStartX+x-touchStartX,selectedFrame);
+        if(movingHandle==1)selection.moveStart(row,column);
+        else selection.moveEnd(row,column);
+        invalidate();
+    }
+    private float handleDragThreshold(){
+        return Math.min(touchSlop,Math.max(1f,Math.min(cellWidth,cellHeight)/2f));
     }
     @Override public boolean onTouchEvent(MotionEvent event) {
         if(event.getActionMasked()==MotionEvent.ACTION_DOWN)multiTouch=false;
@@ -429,23 +540,30 @@ public final class TerminalView extends View {
                 movingHandle=nearestHandle(touchStartX,touchStartY);
                 dismissSelectionMenu();
                 removeCallbacks(selectOnHold);
-                if(selection==null) postDelayed(selectOnHold,ViewConfiguration.getLongPressTimeout());
+                if(movingHandle==0)postDelayed(selectOnHold,ViewConfiguration.getLongPressTimeout());
+                else{
+                    if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);
+                    int cell=movingHandle==1?selection.first():selection.last();
+                    handleStartX=getPaddingLeft()+(cell%selectedFrame.columns()+.5f)*cellWidth;
+                    handleStartY=getPaddingTop()+(cell/selectedFrame.columns()+.5f)*cellHeight;
+                }
                 return true;
             case MotionEvent.ACTION_MOVE:
                 int index=event.findPointerIndex(touchPointer);
                 if(index<0) return true;
                 float y=event.getY(index);
                 float x=event.getX(index);
-                if(!touchDragging && (Math.abs(y-touchStartY)>touchSlop || Math.abs(x-touchStartX)>touchSlop)) {
+                float dragThreshold=movingHandle==0?touchSlop:handleDragThreshold();
+                if(!touchDragging && (Math.abs(y-touchStartY)>dragThreshold || Math.abs(x-touchStartX)>dragThreshold)) {
                     removeCallbacks(selectOnHold);
                     touchDragging=true;
                     touchLastY=touchStartY;
                     if(getParent()!=null) getParent().requestDisallowInterceptTouchEvent(true);
                 }
                 if(touchDragging && selection!=null) {
-                    if(movingHandle==1){selection.moveStart(cellRow(y-cellHeight*.5f,selectedFrame),cellCol(x,selectedFrame));invalidate();}
-                    else if(movingHandle==2){selection.moveEnd(cellRow(y-cellHeight*.5f,selectedFrame),cellCol(x-cellWidth*.5f,selectedFrame));invalidate();}
-                    else extendSelection(x,y);
+                    if(movingHandle!=0&&selectionValid()){
+                        moveSelectedHandle(x,y);
+                    }else extendSelection(x,y);
                 } else if(touchDragging) {
                     touchRemainder+=y-touchLastY;
                     int lines=(int)(touchRemainder/cellHeight);
@@ -466,6 +584,17 @@ public final class TerminalView extends View {
                 return true;
             case MotionEvent.ACTION_UP:
                 removeCallbacks(selectOnHold);
+                // ACTION_UP may contain a newer coordinate than the last MOVE.
+                // Commit it before displaying the contextual actions.
+                int released=event.findPointerIndex(touchPointer);
+                if(movingHandle!=0&&released>=0&&selectionValid()){
+                    float finalX=event.getX(released),finalY=event.getY(released);
+                    float threshold=handleDragThreshold();
+                    if(touchDragging||Math.abs(finalX-touchStartX)>threshold||Math.abs(finalY-touchStartY)>threshold){
+                        touchDragging=true;
+                        moveSelectedHandle(finalX,finalY);
+                    }
+                }
                 boolean click=!touchDragging && touchPointer!=-1;
                 touchPointer=-1;
                 if(getParent()!=null) getParent().requestDisallowInterceptTouchEvent(false);
@@ -522,8 +651,11 @@ public final class TerminalView extends View {
         int save=canvas.save();
         canvas.clipRect(getPaddingLeft(),getPaddingTop(),getWidth()-getPaddingRight(),getHeight()-getPaddingBottom());
         canvas.translate(getPaddingLeft(),getPaddingTop());
-        int rows=Math.min(frame.rows(),Math.max(0,(int)Math.ceil((getHeight()-getPaddingTop()-getPaddingBottom())/cellHeight)));
-        int cols=Math.min(frame.columns(),Math.max(0,(int)Math.ceil((getWidth()-getPaddingLeft()-getPaddingRight())/cellWidth)));
+        // PTY and renderer use the same whole-cell geometry. In-flight
+        // frames may have older dimensions; never paint a partial cell
+        // beyond the usable area while the worker applies the resize.
+        int rows=Math.min(frame.rows(),completeRows());
+        int cols=Math.min(frame.columns(),completeColumns());
         paint.setStyle(Paint.Style.FILL);
         boolean solidCursor=blockCursor && !selecting && !historical && frame.cursorVisible();
         for(int r=0;r<rows;r++) {
@@ -555,7 +687,7 @@ public final class TerminalView extends View {
             for(int c=0;c<cols;c++) {
                 int cp=historical?old.codepoint(back,r,c):frame.codepoint(r,c);
                 int width=historical?old.width(back,r,c):frame.width(r,c);
-                if(width==0) continue;
+                if(width==0 || (width==2 && c+1>=cols)) continue;
                 int firstMark=historical?old.mark(back,r,c,0):frame.mark(r,c,0);
                 int attrs=historical?old.attributes(back,r,c):frame.attributes(r,c);
                 if((attrs&TerminalPalette.CONCEAL)!=0) continue;
@@ -594,15 +726,10 @@ public final class TerminalView extends View {
             paint.setStyle(Paint.Style.FILL);
         }
         if(selecting){
-            int first=selection.first(),last=selection.last(),count=frame.columns();
-            paint.setColor(0xff32d3ff);
-            for(int i=0;i<2;i++){
-                int index=i==0?first:last;float x=(index%count+i)*cellWidth,y=(index/count+1)*cellHeight;
-                float cx=Math.max(dp(6),Math.min(cols*cellWidth-dp(6),x));
-                float cy=Math.min(rows*cellHeight-dp(6),y);
-                canvas.drawRect(x-dp(1),Math.max(0,y-cellHeight),x+dp(1),cy,paint);
-                canvas.drawCircle(cx,cy,dp(5),paint);
-            }
+            int first=selection.first(),last=selection.last();
+            float radius=handleRadius(frame);
+            drawSelectionHandle(canvas,handleX(first,false,frame),handleY(first,frame),radius,false);
+            drawSelectionHandle(canvas,handleX(last,true,frame),handleY(last,frame),radius,true);
         }
         canvas.restoreToCount(save);
     }
@@ -655,8 +782,8 @@ public final class TerminalView extends View {
         if(!alt)lockedAlt=false;
     }
     public void lockAuxiliary(boolean ctrl) {
-        if(ctrl){lockedCtrl=auxiliaryCtrl=!auxiliaryCtrl;}
-        else{lockedAlt=auxiliaryAlt=!auxiliaryAlt;}
+        if(ctrl){lockedCtrl=auxiliaryCtrl=!lockedCtrl;}
+        else{lockedAlt=auxiliaryAlt=!lockedAlt;}
     }
     public boolean auxiliaryLocked(boolean ctrl){return ctrl?lockedCtrl:lockedAlt;}
     private void consumeAuxiliary(){setAuxiliaryModifiers(lockedCtrl,lockedAlt);}
@@ -698,9 +825,19 @@ public final class TerminalView extends View {
             ClipData clip=manager.getPrimaryClip();
             if(clip==null || clip.getItemCount()!=1) return false;
             CharSequence raw=clip.getItemAt(0).getText();
-            if(raw==null || raw.length()>SessionController.INPUT_CAPACITY) return false;
+            if(raw==null) return false;
+            if(raw.length()>SessionController.INPUT_CAPACITY){showPasteError(TerminalInput.PasteError.INVALID_OR_TOO_LARGE);return false;}
             return requestPaste(raw.toString());
         }catch(SecurityException|IllegalStateException denied){return false;}
+    }
+    private void showPasteError(TerminalInput.PasteError reason){
+        String message;
+        switch(reason){
+            case MODE_UNAVAILABLE: message="O programa atual não oferece colagem multilinha protegida. Nenhum texto foi enviado.";break;
+            case UNSAFE_CONTROL: message="O texto contém caracteres de controle não permitidos. Nenhum texto foi enviado.";break;
+            default: message="Texto inválido ou acima do limite de colagem (64 KiB, incluindo delimitadores).";break;
+        }
+        android.widget.Toast.makeText(getContext(),message,android.widget.Toast.LENGTH_SHORT).show();
     }
     private void dismissPaste(){if(pendingPaste!=null){pendingPaste.dismiss();pendingPaste=null;}}
     private boolean requestPaste(String text){
@@ -721,9 +858,8 @@ public final class TerminalView extends View {
                 dialog.show();return true;
             }
             return pasteText(text);
-        }catch(IllegalArgumentException|IllegalStateException denied){
-            android.widget.Toast.makeText(getContext(),"Colagem indisponível ou conteúdo não seguro para o modo atual.",android.widget.Toast.LENGTH_SHORT).show();return false;
-        }
+        }catch(TerminalInput.PasteException denied){showPasteError(denied.reason);return false;}
+        catch(IllegalStateException denied){return false;}
     }
     private boolean imeText(CharSequence value){
         if(value==null)return false;
@@ -738,7 +874,7 @@ public final class TerminalView extends View {
     private boolean pasteText(String text) {
         boolean accepted=false;
         try { accepted=session!=null && session.sendPaste(text); }
-        catch(IllegalArgumentException denied) { /* no input queued */ }
+        catch(TerminalInput.PasteException denied) {showPasteError(denied.reason);return false;}
         if(accepted) {
             removeCallbacks(selectOnHold);
             if(browsing!=null || pendingHistory!=0 || selection!=null) resetHistory();
@@ -778,8 +914,10 @@ public final class TerminalView extends View {
     }
     @Override public boolean onCheckIsTextEditor() { return true; }
     @Override public InputConnection onCreateInputConnection(EditorInfo out) {
-        out.inputType=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS|InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD;
-        out.imeOptions=EditorInfo.IME_FLAG_NO_EXTRACT_UI|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING|EditorInfo.IME_ACTION_NONE;
+        // Ordinary terminal input is not a password field. Keep literal
+        // command entry without requesting private/incognito IME mode.
+        out.inputType=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_NORMAL|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        out.imeOptions=EditorInfo.IME_FLAG_NO_EXTRACT_UI|EditorInfo.IME_ACTION_NONE;
         inputGeneration++;
         return new BaseInputConnection(this,true) {
             private final SessionController owner=session;
@@ -802,7 +940,7 @@ public final class TerminalView extends View {
                 if(!current()||text==null)return false;
                 // Some keyboards send Enter as one character rather than KEYCODE_ENTER.
                 // Explicit clipboard actions always use requestPaste, even for one newline.
-                if(composing.isEmpty()&&(text.toString().equals("\n")||text.toString().equals("\r")))return sendKey(TerminalInput.Key.ENTER);
+                if(text.toString().equals("\n")||text.toString().equals("\r"))return finishForEnter()&&sendKey(TerminalInput.Key.ENTER);
                 if(!imeText(text)) return false;
                 composing="";
                 return true;
@@ -844,12 +982,20 @@ public final class TerminalView extends View {
                 if(id==android.R.id.selectAll){if(!selectionValid()&&!beginSelection(getPaddingLeft(),getPaddingTop()))return false;selectAllVisible();return true;}
                 return false;
             }
+            private boolean finishForEnter(){
+                return current()&&pendingPaste==null&&finishComposingText()&&pendingPaste==null;
+            }
             @Override public boolean sendKeyEvent(KeyEvent event) {
-                return current() && (event.getAction()==KeyEvent.ACTION_DOWN ? onKeyDown(event.getKeyCode(),event) :
-                    event.getAction()==KeyEvent.ACTION_UP && onKeyUp(event.getKeyCode(),event));
+                if(!current())return false;
+                int code=event.getKeyCode();
+                if(event.getAction()==KeyEvent.ACTION_DOWN){
+                    if((code==KeyEvent.KEYCODE_ENTER||code==KeyEvent.KEYCODE_NUMPAD_ENTER)&&!finishForEnter())return false;
+                    return onKeyDown(code,event);
+                }
+                return event.getAction()==KeyEvent.ACTION_UP&&onKeyUp(code,event);
             }
             @Override public boolean performEditorAction(int action) {
-                return current() && sendKey(TerminalInput.Key.ENTER);
+                return finishForEnter()&&sendKey(TerminalInput.Key.ENTER);
             }
         };
     }

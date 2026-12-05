@@ -237,7 +237,7 @@ static jintArray op_snapshot5(JNIEnv *env, struct elite_session *s) {
     }
     if (!(*env)->ExceptionCheck(env)) {
         jint info[512];
-        for(unsigned i=0;i<rows;++i) info[i]=(jint)elite_screen_row_info(screen,i);
+        for(unsigned i=0;i<rows;++i) info[i]=(jint)elite_screen_selection_row_info(screen,i);
         (*env)->SetIntArrayRegion(env,a,(jsize)(5+count*ELITE_CELL_FIELDS),(jsize)rows,info);
     }
     return a;
@@ -288,7 +288,7 @@ static jintArray op_historySnapshot5(JNIEnv *env, struct elite_session *s) {
     }
     if (rows && !(*env)->ExceptionCheck(env)) {
         jint info[1000];
-        for(size_t i=0;i<rows;++i) info[i]=(jint)elite_screen_history_row_info(screen,i);
+        for(size_t i=0;i<rows;++i) info[i]=(jint)elite_screen_history_selection_row_info(screen,i);
         (*env)->SetIntArrayRegion(env,a,(jsize)(2+rows*cols*ELITE_CELL_FIELDS),(jsize)rows,info);
     }
     return a;

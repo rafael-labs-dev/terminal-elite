@@ -43,6 +43,17 @@ public final class InputSmoke {
         equal(TerminalInput.keypad('\r',true,false),27,79,77);
         equal(TerminalInput.keypad('2',false,false),50);
         equal(TerminalInput.paste("abc",false),97,98,99);
+        check(Arrays.equals(TerminalInput.paste("  café\r\n\t世界\n",true),
+            "\033[200~  café\n\t世界\n\033[201~".getBytes(StandardCharsets.UTF_8)),"exact Unicode indentation and CRLF");
+        for(String bad:new String[]{"\033[201~","\u009b","\u0000","\u007f"}) {
+            try { TerminalInput.paste(bad,true); throw new AssertionError("control accepted"); }
+            catch(TerminalInput.PasteException expected){check(expected.reason==TerminalInput.PasteError.UNSAFE_CONTROL,"control reason");}
+        }
+        try { TerminalInput.paste("a\nb",false); throw new AssertionError("unsafe multiline"); }
+        catch(TerminalInput.PasteException expected){check(expected.reason==TerminalInput.PasteError.MODE_UNAVAILABLE,"mode reason");}
+        try { TerminalInput.paste(new String(new char[65525]).replace('\0','a'),true);throw new AssertionError("oversize framed paste");}
+        catch(TerminalInput.PasteException expected){check(expected.reason==TerminalInput.PasteError.INVALID_OR_TOO_LARGE,"size reason");}
+        check(TerminalInput.paste(new String(new char[65524]).replace('\0','a'),true).length==65536,"capacity boundary");
         equal(TerminalInput.paste("a\r\nb\t",true),27,91,50,48,48,126,97,10,98,9,27,91,50,48,49,126);
         for(String bad:new String[]{"a\n","a\t","\033[201~","\000","\u009b","\177"}) {
             try { TerminalInput.paste(bad,false); throw new AssertionError("unsafe paste"); } catch(IllegalArgumentException expected) {}

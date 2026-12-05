@@ -41,6 +41,17 @@ public final class PackageCatalogDialog {
     public interface Operation {
         void run(String action,String name)throws IOException;
     }
+
+    public static final class RemovalState {
+        public final boolean running,success;public final String stage,logs;
+        public RemovalState(boolean running,boolean success,String stage,String logs){
+            this.running=running;this.success=success;this.stage=stage;this.logs=logs;
+        }
+    }
+    public interface Removal {
+        void start(String name,char[] password)throws IOException;
+        RemovalState state();
+    }
     public static final class Item {
         public final String name,installed,description;
         public final boolean protectedPackage;
@@ -60,10 +71,15 @@ public final class PackageCatalogDialog {
         Button b=unavailableButton(a,title);b.setEnabled(true);EliteDialogs.action(b);return b;
     }
     public static AlertDialog connected(Activity a,Source source,Operation operation,boolean admin,String operationStatus){
-        return new Connected(a,source,operation,admin,operationStatus).dialog;
+        return connected(a,source,operation,admin,operationStatus,null,false);
+    }
+    public static AlertDialog connected(Activity a,Source source,Operation operation,boolean admin,String operationStatus,Removal removal,boolean passwordRequired){
+        return new Connected(a,source,operation,admin,operationStatus,removal,passwordRequired).dialog;
     }
     private static final class Connected {
-        final Activity activity;final Source source;final Operation operation;final boolean admin;
+        final Activity activity;final Source source;final Operation operation;final boolean admin,passwordRequired;
+        final Removal removal;final String initialStatus;
+        final android.os.Handler removalHandler=new android.os.Handler(android.os.Looper.getMainLooper());
         final ExecutorService worker=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"elite-package-query");t.setDaemon(true);return t;});
         final AlertDialog dialog;final EditText search;final TextView summary,status;
         final Button find,updates,refresh,verify,recover;final ListView list;
@@ -82,10 +98,11 @@ public final class PackageCatalogDialog {
                 return row;
             }
         };
-        Connected(Activity a,Source src,Operation op,boolean allowed,String operationStatus){
-            activity=a;source=src;operation=op;admin=allowed;
+        Connected(Activity a,Source src,Operation op,boolean allowed,String operationStatus,Removal background,boolean needsPassword){
+            activity=a;source=src;operation=op;admin=allowed;removal=background;passwordRequired=needsPassword;
+            initialStatus=(operationStatus==null?"":operationStatus+"\n")+(admin?"As alterações usam o APT real.":"Conta sem privilégios administrativos: somente consulta.");
             LinearLayout content=new LinearLayout(a);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(a,16),dp(a,4),dp(a,16),dp(a,6));
-            content.addView(label(a,"APT e DPKG do ambiente Debian. Operações administrativas abrem uma sessão de terminal.",13,0xffc0cfde));
+            content.addView(label(a,"APT e DPKG do ambiente Debian. Remoções na central; outras operações administrativas no terminal.",13,0xffc0cfde));
             search=new EditText(a);search.setSingleLine(true);search.setHint("Pesquisar pacotes");search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);EliteDialogs.field(search);
             content.addView(search,new LinearLayout.LayoutParams(-1,-2));
             LinearLayout queryBar=new LinearLayout(a);find=actionButton(a,"Pesquisar");updates=actionButton(a,"Atualizações");
@@ -113,8 +130,9 @@ public final class PackageCatalogDialog {
             }
             content.setFocusableInTouchMode(true);
             dialog=EliteDialogs.builder(a).setTitle("Gerenciador de pacotes").setView(body).setNegativeButton("Fechar",null).create();
-            dialog.setOnShowListener(d->{dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);content.requestFocus();load("",false);});
-            dialog.setOnDismissListener(d->{closed=true;if(child!=null)child.dismiss();worker.shutdownNow();});
+            dialog.setOnShowListener(d->{dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);content.requestFocus();
+                if(removal!=null&&removal.state()!=null&&removal.state().running){busy=true;enabled();showRemoval();}else load("",false);});
+            dialog.setOnDismissListener(d->{closed=true;removalHandler.removeCallbacksAndMessages(null);if(child!=null)child.dismiss();worker.shutdownNow();});
             find.setOnClickListener(v->load(search.getText().toString().trim(),false));
             updates.setOnClickListener(v->load("",true));
             search.setOnEditorActionListener((v,action,event)->{if(action==EditorInfo.IME_ACTION_SEARCH){load(search.getText().toString().trim(),false);return true;}return false;});
@@ -128,16 +146,22 @@ public final class PackageCatalogDialog {
             row.addView(left,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.leftMargin=dp(activity,8);row.addView(right,p);
         }
         void enabled(){find.setEnabled(!busy);updates.setEnabled(!busy);search.setEnabled(!busy);list.setEnabled(!busy);refresh.setEnabled(!busy&&admin);verify.setEnabled(!busy&&admin);recover.setEnabled(!busy&&admin);}
+        String operationContext(){
+            RemovalState latest=removal==null?null:removal.state();
+            if(latest==null)return initialStatus;
+            return "Última remoção: "+latest.stage+"\n"+(admin?"As alterações usam o APT real.":"Conta sem privilégios administrativos: somente consulta.");
+        }
         void load(String term,boolean onlyUpdates){
-            if(closed||busy)return;busy=true;enabled();summary.setText("Consultando APT e DPKG…");
+            if(closed||busy)return;busy=true;enabled();status.setText(operationContext());summary.setText("Consultando APT e DPKG…");
             worker.execute(()->{try{
                 List<Item> result=source.query(term,onlyUpdates);activity.runOnUiThread(()->{
                     if(closed)return;rows=result.size()>200?result.subList(0,200):result;adapter.notifyDataSetChanged();
+                    status.setText(operationContext());
                     summary.setText((onlyUpdates?"Atualizações disponíveis: ":term.isEmpty()?"Pacotes instalados: ":"Resultados: ")+result.size()+(result.size()>200?" (refine a busca; exibindo 200)":""));busy=false;enabled();
                 });
             }catch(IOException|RuntimeException e){failed(e);}});
         }
-        void failed(Exception e){activity.runOnUiThread(()->{if(closed)return;busy=false;rows=Collections.emptyList();adapter.notifyDataSetChanged();summary.setText("Consulta indisponível");status.setText("Falha: "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage()));enabled();});}
+        void failed(Exception e){activity.runOnUiThread(()->{if(closed)return;busy=false;rows=Collections.emptyList();adapter.notifyDataSetChanged();summary.setText("Consulta indisponível");status.setText("Falha: "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage())+"\n"+operationContext());enabled();});}
         void details(Item item){
             if(closed||busy)return;busy=true;enabled();
             worker.execute(()->{try{
@@ -148,12 +172,61 @@ public final class PackageCatalogDialog {
                     if(admin&&d.installed==null&&d.candidate!=null)builder.setPositiveButton("Instalar",(x,w)->confirm("install",item.name,"Instalar "+item.name+"?","O APT resolverá as dependências e exibirá a transação no terminal."));
                     if(admin&&d.upgradable)builder.setPositiveButton("Atualizar",(x,w)->confirm("upgrade",item.name,"Atualizar "+item.name+"?","A versão candidata será aplicada pelo APT sem remoções automáticas."));
                     if(admin&&d.installed!=null&&!d.protectedPackage){
-                        builder.setNeutralButton("Remover",(x,w)->confirm("remove",item.name,"Remover "+item.name+"?","Revise os pacotes afetados no terminal. O APT solicitará confirmação; nenhuma limpeza automática será executada."));
+                        builder.setNeutralButton("Remover",(x,w)->{if(removal!=null)confirmRemoval(item.name);else confirm("remove",item.name,"Remover "+item.name+"?","Revise os pacotes afetados no terminal. O APT solicitará confirmação.");});
                     }
                     child=builder.create();child.show();
                 });
             }catch(IOException|RuntimeException e){failed(e);}});
         }
+
+        void confirmRemoval(String name){
+            if(closed||busy||!admin)return;
+            LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);
+            body.setPadding(dp(activity,16),dp(activity,4),dp(activity,16),dp(activity,8));
+            body.addView(label(activity,"Remover somente "+name+"? Se o APT exigir alterações em outros pacotes, a operação será recusada. Nenhuma limpeza automática será executada.",14,EliteDialogs.TEXT));
+            EditText password=new EditText(activity);
+            password.setSingleLine(true);password.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            password.setHint("Senha administrativa");EliteDialogs.field(password);
+            if(passwordRequired)body.addView(password);
+            AlertDialog confirmation=EliteDialogs.builder(activity).setTitle("Remover "+name+"?").setView(body)
+                .setNegativeButton("Cancelar",null).setPositiveButton("Confirmar remoção",null).create();
+            child=confirmation;confirmation.setOnDismissListener(d->password.setText(""));
+            confirmation.setOnShowListener(d->confirmation.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                char[] secret=new char[password.length()];password.getText().getChars(0,secret.length,secret,0);
+                if(passwordRequired&&secret.length==0){password.setError("Informe a senha");return;}
+                try{removal.start(name,secret);password.setText("");confirmation.dismiss();busy=true;enabled();showRemoval();}
+                catch(IOException|RuntimeException e){java.util.Arrays.fill(secret,'\0');password.setText("");confirmation.dismiss();failed(e);}
+            }));confirmation.show();
+        }
+        void showRemoval(){
+            if(closed)return;
+            LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);
+            body.setPadding(dp(activity,16),dp(activity,8),dp(activity,16),dp(activity,8));
+            TextView stage=label(activity,"Preparando remoção",15,EliteDialogs.ACCENT);
+            EliteDialogs.headingIcon(stage,"ic_elite_packages");stage.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);body.addView(stage);
+            android.widget.ProgressBar progress=new android.widget.ProgressBar(activity,null,android.R.attr.progressBarStyleHorizontal);
+            progress.setIndeterminate(true);progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(EliteDialogs.ACCENT));body.addView(progress);
+            TextView logs=label(activity,"",12,EliteDialogs.SECONDARY);logs.setTypeface(android.graphics.Typeface.MONOSPACE);
+            logs.setTextIsSelectable(true);logs.setPadding(dp(activity,10),dp(activity,10),dp(activity,10),dp(activity,10));
+            android.widget.ScrollView scroll=new android.widget.ScrollView(activity);
+            scroll.setBackground(EliteDialogs.surface(activity,EliteDialogs.DEEP,EliteDialogs.BORDER,8));scroll.addView(logs);
+            body.addView(scroll,new LinearLayout.LayoutParams(-1,Math.min(dp(activity,240),activity.getResources().getDisplayMetrics().heightPixels/3)));
+            AlertDialog progressDialog=EliteDialogs.builder(activity).setTitle("Gerenciador de pacotes").setView(body).setPositiveButton("Fechar",null).create();
+            child=progressDialog;progressDialog.setCancelable(false);progressDialog.setCanceledOnTouchOutside(false);
+            progressDialog.setOnDismissListener(d->{removalHandler.removeCallbacksAndMessages(null);if(!closed){busy=false;enabled();load(search.getText().toString().trim(),false);}});
+            progressDialog.show();
+            Runnable observe=new Runnable(){public void run(){
+                if(closed||!progressDialog.isShowing())return;
+                RemovalState state=removal.state();if(state==null)return;
+                stage.setText(state.stage);stage.setTextColor(state.running?EliteDialogs.ACCENT:state.success?0xff63dcb1:EliteDialogs.WARNING);
+                if(!logs.getText().toString().equals(state.logs)){logs.setText(state.logs);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));}
+                progress.setVisibility(state.running?View.VISIBLE:View.GONE);
+                progressDialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(!state.running);
+                if(state.running)removalHandler.postDelayed(this,250);
+                else status.setText(state.stage);
+            }};observe.run();
+        }
+
         void confirm(String action,String name,String title,String message){
             if(closed||busy||!admin)return;
             child=EliteDialogs.builder(activity).setTitle(title).setMessage(message).setNegativeButton("Cancelar",null).setPositiveButton("Abrir no terminal",(d,w)->launch(action,name)).create();child.show();

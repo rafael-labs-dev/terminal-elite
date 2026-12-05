@@ -132,5 +132,180 @@ int main(void) {
     assert(elite_screen_history_row(s,0)[2].width==1 &&
         elite_screen_history_row(s,0)[2].codepoint==' ');
     elite_screen_destroy(s);
+    /* Bash/Readline emits an initial identical CR redraw, then EL on
+       SIGWINCH. Preserve the first prompt line and earlier logical output
+       through repeated narrow/wide cycles, including SGR attributes. */
+    s=elite_screen_create(30,48);assert(s);
+    feed(s,"previous output retained\r\n"
+           "\033[?2004h\033[96m>  \033[1;97mTerminal Elite \033[96m* "
+           "\033[94m/root\033[0m\r\r\n"
+           "\033[96m> \033[0m \r\033[96m> \033[0m ");
+    const char *redraw="\r\033[K\r\033[96m> \033[0m \r\033[96m> \033[0m ";
+    for(unsigned cycle=0;cycle<4;++cycle) {
+        s=resize(s,12,11);feed(s,redraw);
+        s=resize(s,30,48);feed(s,redraw);
+        p=elite_screen_cells(s);
+        const char *first="previous output retained";
+        const char *prompt=">  Terminal Elite * /root";
+        for(unsigned i=0;first[i];++i) assert(p[i].codepoint==(unsigned char)first[i]);
+        for(unsigned i=0;prompt[i];++i) assert(p[48+i].codepoint==(unsigned char)prompt[i]);
+        assert(p[48+3].attributes&ELITE_BOLD);
+        assert(p[96].codepoint=='>' && p[97].codepoint==' ');pos(s,2,3);
+    }
+    elite_screen_destroy(s);
+    /* A tail erase must not resurrect old characters on reflow. */
+    s=elite_screen_create(4,8);assert(s);feed(s,"keep\r\nabcdef\r\033[Knew");
+    s=resize(s,4,12);row(s,0,"keep        ");row(s,1,"new         ");pos(s,1,3);elite_screen_destroy(s);
+    /* Actual UTF-8 Bash/Readline output captured from a disposable PTY.
+       The worker may resize between any two reads, including after CR. */
+    const char *real_prompt="\033[?2004h\033[96m╭─ \033[1;97mTerminal Elite "
+        "\033[96m◆ \033[94m/root\033[0m\r\r\n"
+        "\033[96m╰─ ⟫\033[0m \r\033[96m╰─ ⟫\033[0m ";
+    const char *real_tail="\033[K\r\033[96m╰─ ⟫\033[0m \r\033[96m╰─ ⟫\033[0m ";
+    const uint32_t expected[]={0x256d,0x2500,' ','T','e','r','m','i','n','a','l',' ',
+        'E','l','i','t','e',' ',0x25c6,' ','/','r','o','o','t'};
+    /* Control case: uninterrupted redraw. */
+    s=elite_screen_create(32,48);assert(s);feed(s,real_prompt);
+    s=resize(s,9,14);feed(s,"\r");feed(s,real_tail);
+    s=resize(s,32,48);feed(s,"\r");feed(s,real_tail);
+    p=elite_screen_cells(s);
+    for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i)assert(p[i].codepoint==expected[i]);
+    elite_screen_destroy(s);
+    /* Split CR / erase across a resize. The cursor is temporarily at
+       column zero, not the logical end; no characters may be dropped. */
+    s=elite_screen_create(32,48);assert(s);feed(s,real_prompt);
+    feed(s,"\r");s=resize(s,9,14);feed(s,real_tail);
+    feed(s,"\r");s=resize(s,32,48);feed(s,real_tail);
+    p=elite_screen_cells(s);
+    for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i)assert(p[i].codepoint==expected[i]);
+    elite_screen_destroy(s);
+    /* ncurses clear emits CUP, ED2 and ED3 in this order. If history
+       existed, ED3 completes a full reset of the transcript. */
+    s=elite_screen_create(32,48);assert(s);
+    for(unsigned i=0;i<40;++i)feed(s,"old output\r\n");
+    assert(elite_screen_history_count(s)>0);
+    feed(s,"\033[H\033[2J\033[3J");feed(s,real_prompt);
+    assert(elite_screen_history_count(s)==0);
+    s=resize(s,9,14);feed(s,"\r");feed(s,real_tail);
+    s=resize(s,32,48);feed(s,"\r");feed(s,real_tail);
+    p=elite_screen_cells(s);
+    for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i)assert(p[i].codepoint==expected[i]);
+    elite_screen_destroy(s);
+    /* ED3 alone must not reinterpret a nonblank addressed viewport. */
+    s=elite_screen_create(3,8);assert(s);
+    feed(s,"ABCDEFGH\033[1;1H\033[3J");
+    s=resize(s,3,4);row(s,0,"ABCD");pos(s,0,0);
+    elite_screen_destroy(s);
+    /* Cursor inside an intact tail maps to the correct position;
+       the older wrapped prompt survives even before EL arrives. */
+    s=elite_screen_create(32,48);assert(s);feed(s,real_prompt);
+    feed(s,"\r");s=resize(s,9,14);pos(s,2,0);
+    feed(s,real_tail);feed(s,"\r");s=resize(s,32,48);pos(s,1,0);
+    feed(s,real_tail);pos(s,1,5);
+    p=elite_screen_cells(s);
+    for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i)assert(p[i].codepoint==expected[i]);
+    elite_screen_destroy(s);
+    /* Pinch can deliver a stream of distinct geometries while Readline
+       is refreshing. Exercise every byte boundary, even inside SGR/UTF-8,
+       rather than only one CR boundary. Inspect cells AND soft-wrap metadata. */
+    const char *refresh="\r\033[K\r\033[96m╰─ ⟫\033[0m \r\033[96m╰─ ⟫\033[0m ";
+    const unsigned widths[]={40,32,24,18,14,10,14,18,24,32,40,48};
+    for(size_t split=0;split<=strlen(refresh);++split) {
+        s=elite_screen_create(32,48);assert(s);feed(s,real_prompt);
+        for(size_t step=0;step<sizeof(widths)/sizeof(widths[0]);++step) {
+            elite_screen_feed(s,(const uint8_t *)refresh,split);
+            s=resize(s,9+widths[step]/2,widths[step]);
+            feed(s,refresh+split);
+        }
+        p=elite_screen_cells(s);
+        for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i) {
+            if(p[i].codepoint!=expected[i]) {
+                fprintf(stderr,"pinch reflow split=%zu cell=%u got=%x expected=%x rowinfo=%u\n",
+                        split,i,p[i].codepoint,expected[i],elite_screen_row_info(s,0));
+                assert(p[i].codepoint==expected[i]);
+            }
+        }
+        pos(s,1,5);
+        elite_screen_destroy(s);
+    }
+    /* Readline horizontal editing of the active hard-break input line
+       must not turn the previously wrapped transcript into fixed rows. */
+    s=elite_screen_create(32,48);assert(s);feed(s,real_prompt);
+    s=resize(s,9,14);feed(s,"\r");feed(s,real_tail);
+    feed(s,"abc\b\033[K");
+    s=resize(s,32,48);p=elite_screen_cells(s);
+    for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i) {
+        if(p[i].codepoint!=expected[i]) {
+            fprintf(stderr,"tail edit reflow cell=%u got=%x expected=%x\n",i,p[i].codepoint,expected[i]);
+            assert(p[i].codepoint==expected[i]);
+        }
+    }
+    assert(p[48+5].codepoint=='a'&&p[48+6].codepoint=='b'&&p[48+7].codepoint==' ');
+    pos(s,1,7);
+    elite_screen_destroy(s);
+    /* Horizontal editing, replacing an existing complete glyph and EL
+       must preserve the earlier logical line at several zoom widths. */
+    for(unsigned narrow=11;narrow<=20;++narrow) {
+        s=elite_screen_create(32,48);assert(s);feed(s,real_prompt);
+        s=resize(s,9,narrow);feed(s,"\r");feed(s,real_tail);
+        feed(s,"abc\033[2DX\033[C\b\033[K");
+        s=resize(s,32,48);p=elite_screen_cells(s);
+        for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i)
+            assert(p[i].codepoint==expected[i]);
+        assert(p[53].codepoint=='a'&&p[54].codepoint=='X'&&p[55].codepoint==' ');
+        pos(s,1,7);
+        elite_screen_destroy(s);
+    }
+    /* Bracketed paste does not make explicit vertical cursor addressing
+       a sequential transcript, including when followed by tail edits. */
+    s=elite_screen_create(4,8);assert(s);
+    feed(s,"\033[?2004hABCDEFGH\033[1;2HZ\b\033[K");
+    s=resize(s,4,4);row(s,0,"A   ");pos(s,0,1);
+    elite_screen_destroy(s);
+    /* A read-only cursor excursion on a live primary screen must not
+       destroy completed logical lines when the cursor returns to its
+       original position before a narrow/wide resize. */
+    s=elite_screen_create(32,48);assert(s);feed(s,real_prompt);
+    feed(s,"\033[A\033[B");
+    s=resize(s,9,14);feed(s,"\r");feed(s,real_tail);
+    s=resize(s,32,48);feed(s,"\r");feed(s,real_tail);
+    p=elite_screen_cells(s);
+    for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i) {
+        if(p[i].codepoint!=expected[i]) {
+            fprintf(stderr,"cursor excursion reflow cell=%u got=%x expected=%x rowinfo=%u\n",
+                    i,p[i].codepoint,expected[i],elite_screen_row_info(s,0));
+            assert(p[i].codepoint==expected[i]);
+        }
+    }
+    pos(s,1,5);
+    elite_screen_destroy(s);
+    /* Fragmentation of control sequences must not change the decision. */
+    const char *excursion="\033[A\033[B";
+    for(size_t split=0;split<=strlen(excursion);++split) {
+        s=elite_screen_create(32,48);assert(s);feed(s,real_prompt);
+        elite_screen_feed(s,(const uint8_t *)excursion,split);
+        feed(s,excursion+split);
+        s=resize(s,9,14);feed(s,"\r");feed(s,real_tail);
+        s=resize(s,32,48);feed(s,"\r");feed(s,real_tail);
+        p=elite_screen_cells(s);
+        for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i)
+            assert(p[i].codepoint==expected[i]);
+        pos(s,1,5);
+        elite_screen_destroy(s);
+    }
+    /* An edit on an older row is NOT a pure excursion. Its fixed-grid
+       semantics must remain conservative, including after returning. */
+    s=elite_screen_create(32,48);assert(s);feed(s,real_prompt);
+    feed(s,"\033[AX\033[B");
+    assert(elite_screen_row_info(s,0)==48);
+    s=resize(s,9,14);s=resize(s,32,48);
+    assert(elite_screen_row_info(s,0)==48);
+    elite_screen_destroy(s);
+    /* A resize in the middle of an excursion invalidates its proof:
+       old coordinates must never be used to revive discarded metadata. */
+    s=elite_screen_create(32,48);assert(s);feed(s,real_prompt);
+    feed(s,"\033[A");s=resize(s,9,14);feed(s,"\033[B");
+    assert(elite_screen_row_info(s,0)==14);
+    elite_screen_destroy(s);
     puts("Reflow: shrink/grow, history restoration, cursor, hard breaks, printed spaces, wide and combining glyphs, addressed/alternate fallback passed.");
 }

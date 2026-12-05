@@ -27,6 +27,26 @@ public final class SelectionSmoke {
         try { s.extend(2,0);throw new AssertionError("out-of-range accepted"); }
         catch(IndexOutOfBoundsException expected) {}
     }
+    private static void token() {
+        final String line="ls '/mnt/dados/relatório-01.txt' tail";
+        TerminalSelection.Cells cells=new TerminalSelection.Cells() {
+            public int rows(){return 1;}
+            public int columns(){return line.length();}
+            public int width(int row,int col){return 1;}
+            public int codepoint(int row,int col){return line.charAt(col);}
+            public int mark(int row,int col,int index){return 0;}
+        };
+        TerminalSelection selected=new TerminalSelection(cells,0,line.indexOf("relatório")+3);
+        selected.selectToken();
+        check(selected.text().equals("/mnt/dados/relatório-01.txt"),"hold selects path without shell quotes");
+        selected.extend(0,0);
+        check(selected.text().equals("ls '/mnt/dados/relatório-01.txt"),"reverse drag retains initial token");
+        selected.extend(0,line.length()-1);
+        check(selected.text().equals("/mnt/dados/relatório-01.txt' tail"),"forward drag starts at original token");
+        selected=new TerminalSelection(cells,0,2);
+        selected.selectToken();
+        check(selected.text().equals(" "),"hold on blank does not capture neighboring text");
+    }
     private static void realPty() throws Exception {
         String[] env={"PATH=/usr/bin:/bin","TERM=xterm"};
         String command="printf 'e\\314\\201\\344\\270\\255\\nX\\nY\\n'";
@@ -153,8 +173,51 @@ public final class SelectionSmoke {
             check(selection.text().equals("\ud83d\udc68\ud83c\udffb\u200d\u2764\ufe0f\u200d\ud83d\udc8b\u200d\ud83d\udc68\ud83c\udffbX"),"ten-scalar RGI emoji exact JNI copy");
         } finally {c.close();}
     }
+    /** The primary grid can be conservatively addressed without making
+     * unwritten blank cells into printed spaces. Keep explicit spaces and
+     * interior positional gaps; preserve the full-width alternate screen. */
+    private static void addressedCopyPty() throws Exception {
+        String[] env={"PATH=/usr/bin:/bin","TERM=xterm"};
+        String command="printf '\\033[H\\033[2J\\033[2;1HA  \\nB\\033[4;5HC\\nD'";
+        SessionController c=new SessionController("/bin/sh",new String[]{"sh","-c",command},env,"/",6,16);
+        try {
+            check(c.awaitTermination(5000),"addressed exit");
+            check(c.state()==SessionController.State.EXITED,"addressed state");
+            SessionController.Frame f=c.frame();
+            TerminalSelection s=new TerminalSelection(TerminalSelection.viewport(f,null,0),1,0);
+            s.extend(2,0);
+            check(s.text().equals("A  \nB"),"explicit spaces vs padding: "+s.text().replace(" ","."));
+            s=new TerminalSelection(TerminalSelection.viewport(f,null,0),3,0);
+            s.extend(4,0);
+            check(s.text().equals("    C\nD"),"interior position preserved: "+s.text().replace(" ","."));
+        } finally {c.close();}
+        c=new SessionController("/bin/sh",new String[]{"sh","-c","printf '\\033[?1049h\\033[HA\\nB'"},env,"/",4,8);
+        try {
+            check(c.awaitTermination(5000),"alternate exit");
+            TerminalSelection s=new TerminalSelection(TerminalSelection.viewport(c.frame(),null,0),0,0);
+            s.extend(1,0);
+            check(s.text().equals("A       \nB"),"alternate physical grid preserved");
+        } finally {c.close();}
+    }
+    private static void clipboardSensitivity() {
+        String[] plain={"echo hello", "apt update", "ls /root", "Texto comum", "password", "password:", "printf 'one\\ntwo'", "sha256sum file", "https://example.org/file", "echo E92_FINISHED"};
+        for(String value:plain)check(!ClipboardSensitivity.isSensitive(value),"ordinary clipboard classified as secret");
+        String[] sensitive={"PASSWORD=fixture-only", "Senha: fixture-only", "--password fixture-only", "Authorization: Bearer fixture-only", "https://user:fixture-only@example.invalid", "-----BEGIN OPENSSH PRIVATE KEY-----", "API_TOKEN=fixture-only", "ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "{\"password\": \"fixture-only\"}"};
+        for(String value:sensitive)check(ClipboardSensitivity.isSensitive(value),"credential format missed");
+        final String line="Senha: fixture-only";
+        TerminalSelection.Cells cells=new TerminalSelection.Cells(){
+            public int rows(){return 1;}
+            public int columns(){return line.length();}
+            public int width(int row,int col){return 1;}
+            public int codepoint(int row,int col){return line.charAt(col);}
+            public int mark(int row,int col,int index){return 0;}
+        };
+        TerminalSelection s=new TerminalSelection(cells,0,7);
+        s.extend(0,line.length()-1);
+        check(s.text().equals("fixture-only")&&s.isSensitive(s.text()),"credential context and exact payload");
+    }
     public static void main(String[] args) throws Exception {
-        fixture();realPty();wrappedPty();concealedPty();emojiPty();flagPty();keycapPty();presentationPty();longEmojiPty();
+        clipboardSensitivity();fixture();token();realPty();wrappedPty();concealedPty();emojiPty();flagPty();keycapPty();presentationPty();longEmojiPty();addressedCopyPty();
         System.out.println("Selection: complete wide glyphs, combining marks, surrogate pairs, reverse ranges, physical line breaks, bounds and real history passed.");
     }
 }

@@ -8,6 +8,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import com.terminal.elite.engine.TerminalView;
 
 /** Local, independent UI contracts. Persistent preferences are stage 10.
  * No legacy links, key logging, permission escalation or synthetic settings. */
@@ -23,6 +24,19 @@ public final class SecondaryScreens {
     }
     private static void heading(Activity a,LinearLayout root,String value){
         TextView v=text(a,value,16,0xff58b8ff);v.setTypeface(null,Typeface.BOLD);
+        String icon=null;
+        switch(value){
+            case "Aparência Black Neon": icon="ic_settings";break;
+            case "Teclado e interação": case "Teclado, seleção e acessibilidade": icon="ic_elite_keyboard";break;
+            case "Primeiros passos": case "Comandos básicos": icon="ic_elite_terminal";break;
+            case "Pacotes Debian": icon="ic_elite_packages";break;
+            case "Armazenamento": case "Ambiente privado": case "Armazenamento do dispositivo": icon="ic_elite_storage";break;
+            case "Usuário e privilégios": icon="ic_elite_account";break;
+            case "SSH/SFTP": icon="ic_elite_network";break;
+            case "Dúvidas e solução de problemas": icon="ic_elite_help";break;
+            case "Atualizações e dados": icon="ic_elite_update";break;
+        }
+        if(icon!=null)EliteDialogs.headingIcon(v,icon);
         v.setPadding(0,dp(a,12),0,dp(a,6));root.addView(v);
     }
     private static void paragraph(Activity a,LinearLayout root,String value){
@@ -78,6 +92,16 @@ public final class SecondaryScreens {
             public void onStartTrackingTouch(android.widget.SeekBar b){}
             public void onStopTrackingTouch(android.widget.SeekBar b){}
         });root.addView(margin);
+        android.widget.SeekBar handles=new android.widget.SeekBar(a);
+        handles.setMax(TerminalView.HANDLE_MAX_DP-TerminalView.HANDLE_MIN_DP);
+        handles.setProgress(before.handleSize-TerminalView.HANDLE_MIN_DP);
+        handles.setContentDescription("Tamanho das alças de seleção");
+        TextView handlesText=text(a,"Tamanho das alças de seleção: "+before.handleSize+" dp",14,EliteDialogs.TEXT);root.addView(handlesText);
+        handles.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(android.widget.SeekBar b,int n,boolean user){handlesText.setText("Tamanho das alças de seleção: "+(TerminalView.HANDLE_MIN_DP+n)+" dp");}
+            public void onStartTrackingTouch(android.widget.SeekBar b){}
+            public void onStopTrackingTouch(android.widget.SeekBar b){}
+        });root.addView(handles);
         heading(a,root,"Teclado e interação");
         paragraph(a,root,"O botão Teclado no cabeçalho permanece disponível em todos os modos.");
         android.widget.RadioGroup keyboard=new android.widget.RadioGroup(a);
@@ -98,14 +122,14 @@ public final class SecondaryScreens {
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(b->{
                 try{
                     int mode=0;for(int i=0;i<ids.length;i++)if(keyboard.getCheckedRadioButtonId()==ids[i])mode=i;
-                    BlackNeonScreen.Appearance next=new BlackNeonScreen.Appearance(selectedSize[0],margin.getProgress(),mode,block.isChecked(),keys.isChecked(),panel.isChecked(),wallpaper.isChecked(),systemFont.isChecked(),motion.isChecked());
+                    BlackNeonScreen.Appearance next=new BlackNeonScreen.Appearance(selectedSize[0],margin.getProgress(),mode,block.isChecked(),keys.isChecked(),panel.isChecked(),wallpaper.isChecked(),systemFont.isChecked(),motion.isChecked(),TerminalView.HANDLE_MIN_DP+handles.getProgress());
                     next.save(a);screen.applyAppearance(next);d.dismiss();
                 }catch(java.io.IOException|IllegalArgumentException e){android.widget.Toast.makeText(a,e.getMessage(),android.widget.Toast.LENGTH_LONG).show();}
             });
             d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(b->{
                 BlackNeonScreen.Appearance def=BlackNeonScreen.Appearance.defaults();
                 selectedSize[0]=def.font;size.setProgress((int)def.font-8);sizeText.setText("Tamanho da fonte: "+def.font+" sp");
-                margin.setProgress(def.margin);keyboard.check(ids[def.keyboard]);
+                margin.setProgress(def.margin);handles.setProgress(def.handleSize-TerminalView.HANDLE_MIN_DP);keyboard.check(ids[def.keyboard]);
                 block.setChecked(def.block);keys.setChecked(def.keys);panel.setChecked(def.panel);wallpaper.setChecked(def.wallpaper);systemFont.setChecked(def.systemFont);motion.setChecked(def.reducedMotion);
             });
         });return d;
@@ -129,12 +153,10 @@ public final class SecondaryScreens {
         paragraph(a,root,"Em Configurações, altere as preferências de inicialização e os privilégios da conta Debian. Root no Debian é emulado pelo PRoot, não root Android; o PRoot não é uma barreira de isolamento forte entre usuários. Proteja suas credenciais.");
         heading(a,root,"SSH/SFTP");
         paragraph(a,root,"Em Conexões SSH/SFTP, informe servidor DNS/IPv4, porta, usuário e, se necessário, nome da chave privada em ~/.ssh. Confira a impressão digital do host por um canal confiável. Não aceite chaves divergentes. Senhas não são salvas nos favoritos. No SFTP, use ls, put, get e bye. O servidor SSH do próprio aparelho fica em Configurações > Rede e serviços > Serviços SSH/SFTP; ative apenas quando necessário, preferencialmente em rede confiável.");
-        heading(a,root,"Central de comandos");
-        paragraph(a,root,"Organize comandos por categoria. Revise o usuário e o diretório antes de executar. Preparar sem executar abre uma sessão editável para comandos de uma linha, com confirmação posterior. Não guarde senhas ou tokens nos favoritos.");
         heading(a,root,"Dúvidas e solução de problemas");
         paragraph(a,root,"Sem internet? Confira a rede Android e repita a consulta APT. Sem permissão? Verifique a conta Debian ou a autorização de armazenamento correspondente. Conexão SSH recusada? Confira porta, rede, serviço e identidade do servidor. Em caso de falha, preserve os projetos e não apague os dados do aplicativo para tentar reparar.");
         heading(a,root,"Atualizações e dados");
-        paragraph(a,root,"A central de atualizações automáticas ainda não está disponível nesta versão de avaliação. O ambiente Debian e os arquivos devem ser preservados; não desinstale para resolver problemas. A homologação completa de dispositivos e atualizações ocorrerá antes da distribuição.");
+        paragraph(a,root,"No menu Atualizações e novidades, consulte a versão instalada, o histórico e use Verificar agora. As opções Verificar automaticamente e Notificar novas versões controlam as consultas e avisos; dependem da rede, das permissões e das condições do Android. A atualização do APK exige verificação de integridade, assinatura e confirmação do instalador Android. Encerre seus trabalhos antes de instalar. Preserve o ambiente Debian e os arquivos; não desinstale para resolver problemas. A homologação completa ainda está em andamento.");
         return dialog(a,"Ajuda e documentação",root);
     }
     public static AlertDialog help(Activity a){

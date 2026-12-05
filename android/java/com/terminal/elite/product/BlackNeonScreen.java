@@ -41,7 +41,7 @@ import com.terminal.elite.engine.TerminalInput;
  * actions are supplied by the owning product, never by legacy shell scripts.
  */
 public final class BlackNeonScreen extends LinearLayout {
-    public enum Action { FILES, PACKAGES, SETTINGS, STORAGE, HELP, ABOUT, EXIT, CONNECTIONS, COMMANDS, UPDATES }
+    public enum Action { FILES, PACKAGES, SETTINGS, STORAGE, HELP, ABOUT, EXIT, CONNECTIONS, UPDATES }
     public interface Host {
         SessionRegistry sessions();
         void create(String name);
@@ -51,6 +51,7 @@ public final class BlackNeonScreen extends LinearLayout {
         default String environment(){return "Android";}
         default boolean connectionCenters(){return false;}
         default boolean updatesCenter(){return false;}
+        default boolean closesExitedShell(SessionRegistry.Entry entry){return false;}
     }
     private static final int GRAPHITE=EliteDialogs.GRAPHITE, TEXT=EliteDialogs.TEXT, ACCENT=EliteDialogs.ACCENT,
         SURFACE=EliteDialogs.SURFACE, PRESSED=EliteDialogs.PRESSED, DIVIDER=EliteDialogs.BORDER;
@@ -62,7 +63,12 @@ public final class BlackNeonScreen extends LinearLayout {
     private final LinearLayout drawer,sessionRows,welcome;
     private final TextView active,directory,shell,status,updateBanner;
     private final Button ctrl,alt,scroll;
-    private final LinearLayout extraTop,extraBottom;
+    private final LinearLayout extraTop,extraBottom,keysDock;
+    private final ScrollView extraPanel;
+    private final Button expandKeys;
+    private boolean keysExpanded;
+    private int panelHeight;
+    private static final int KEY_PANEL_ACCENT=0xff25c7f5;
     private boolean showEnvironment=true,reduceMotion=false;
     private long bound, dismissed;
     private boolean started;
@@ -76,6 +82,7 @@ public final class BlackNeonScreen extends LinearLayout {
     private final Runnable ticker=new Runnable() {
         @Override public void run() {
             if(!started) return;
+            if(closeExitedShells())return;
             refresh();
             postDelayed(this,250);
         }
@@ -101,6 +108,7 @@ public final class BlackNeonScreen extends LinearLayout {
         ImageButton create=headerIcon("ic_elite_add","Nova sessão",()->create(null));
         create.setOnLongClickListener(v->{nameDialog(null);return true;});
         titleRow.addView(create,headerActionParams());
+        titleRow.addView(headerIcon("ic_elite_github","Abrir repositório oficial no GitHub",this::openOfficialRepository),headerActionParams());
         titleRow.addView(headerIcon("ic_elite_keyboard","Teclado",this::toggleKeyboard),headerActionParams());
         header.addView(accentLine(),new LayoutParams(-1,dp(3)));
         main.addView(header,new LayoutParams(-1,-2));
@@ -155,10 +163,7 @@ public final class BlackNeonScreen extends LinearLayout {
         divider(actions);
         menu(actions,"Arquivos (armazenamento)","ic_elite_folder",Action.FILES);
         menu(actions,"Gerenciador de pacotes","ic_elite_packages",Action.PACKAGES);
-        if(host.connectionCenters()){
-            menu(actions,"Conexões SSH/SFTP","ic_elite_shield",Action.CONNECTIONS);
-            menu(actions,"Central de comandos","ic_elite_keyboard",Action.COMMANDS);
-        }
+        if(host.connectionCenters())menu(actions,"Conexões SSH/SFTP","ic_elite_shield",Action.CONNECTIONS);
         menu(actions,"Configurações","ic_settings",Action.SETTINGS);
         if(host.updatesCenter())menu(actions,"Atualizações e novidades","ic_elite_info",Action.UPDATES);
         if(!host.connectionCenters()){
@@ -168,8 +173,25 @@ public final class BlackNeonScreen extends LinearLayout {
         }
         divider(actions);
         menu(actions,"Fechar janela do terminal","ic_elite_exit",Action.EXIT);
-        LinearLayout top=row(),bottom=row();extraTop=top;extraBottom=bottom;top.setBackgroundColor(Color.BLACK);bottom.setBackgroundColor(Color.BLACK);
-        addView(top,new LayoutParams(-1,dp(38)));addView(bottom,new LayoutParams(-1,dp(37)));
+        keysDock=column();
+        keysDock.setPadding(dp(4),0,dp(4),dp(4));
+        keysDock.setBackground(new AuxiliaryDockFrame(getResources().getDisplayMetrics().density));
+        LayoutParams dockParams=new LayoutParams(-1,-2);
+        dockParams.setMargins(dp(3),0,dp(3),dp(3));addView(keysDock,dockParams);
+        LinearLayout handleRow=row();
+        keysDock.addView(handleRow,new LayoutParams(-1,dp(30)));
+        View beforeHandle=new View(context);handleRow.addView(beforeHandle,new LayoutParams(0,-1,64));
+        expandKeys=new Button(context);
+        expandKeys.setAllCaps(false);expandKeys.setTextSize(20);expandKeys.setTypeface(null,Typeface.BOLD);
+        expandKeys.setMinWidth(0);expandKeys.setMinimumWidth(0);expandKeys.setMinHeight(0);expandKeys.setMinimumHeight(0);
+        expandKeys.setPadding(0,0,0,0);expandKeys.setGravity(Gravity.CENTER);expandKeys.setSingleLine(true);
+        expandKeys.setOnClickListener(v->toggleExtraPanel());
+        LayoutParams handleParams=new LayoutParams(0,dp(26),20);
+        handleRow.addView(expandKeys,handleParams);
+        View afterHandle=new View(context);handleRow.addView(afterHandle,new LayoutParams(0,-1,16));
+        updateExpandButton();
+        LinearLayout top=row(),bottom=row();extraTop=top;extraBottom=bottom;
+        keysDock.addView(top,new LayoutParams(-1,dp(38)));keysDock.addView(bottom,new LayoutParams(-1,dp(38)));
         key(top,"ESC",TerminalInput.Key.ESCAPE);
         Button slash=keyButton(top,"/",()->terminal.sendText("/"));
         bindPasteGesture(slash);
@@ -178,12 +200,37 @@ public final class BlackNeonScreen extends LinearLayout {
         key(top,"HOME",TerminalInput.Key.HOME);key(top,"↑",TerminalInput.Key.UP);
         key(top,"END",TerminalInput.Key.END);key(top,"PGUP",TerminalInput.Key.PAGE_UP);
         key(bottom,"TAB",TerminalInput.Key.TAB);
-        ctrl=keyButton(bottom,"CTRL",()->{terminal.setAuxiliaryModifiers(!terminal.auxiliaryCtrl(),terminal.auxiliaryAlt());refreshModifiers();});
-        alt=keyButton(bottom,"ALT",()->{terminal.setAuxiliaryModifiers(terminal.auxiliaryCtrl(),!terminal.auxiliaryAlt());refreshModifiers();});
-        ctrl.setOnLongClickListener(v->{terminal.lockAuxiliary(true);refreshModifiers();return true;});
-        alt.setOnLongClickListener(v->{terminal.lockAuxiliary(false);refreshModifiers();return true;});
+        ctrl=keyButton(bottom,"CTRL",()->{terminal.requestFocus();terminal.setAuxiliaryModifiers(!terminal.auxiliaryCtrl(),terminal.auxiliaryAlt());refreshModifiers();});
+        alt=keyButton(bottom,"ALT",()->{terminal.requestFocus();terminal.setAuxiliaryModifiers(terminal.auxiliaryCtrl(),!terminal.auxiliaryAlt());refreshModifiers();});
+        ctrl.setOnLongClickListener(v->{terminal.requestFocus();terminal.lockAuxiliary(true);refreshModifiers();return true;});
+        alt.setOnLongClickListener(v->{terminal.requestFocus();terminal.lockAuxiliary(false);refreshModifiers();return true;});
         key(bottom,"←",TerminalInput.Key.LEFT);key(bottom,"↓",TerminalInput.Key.DOWN);
         key(bottom,"→",TerminalInput.Key.RIGHT);key(bottom,"PGDN",TerminalInput.Key.PAGE_DOWN);
+        extraPanel=new ScrollView(context);
+        extraPanel.setFillViewport(false);
+        extraPanel.setVerticalScrollBarEnabled(true);
+        extraPanel.setContentDescription("Painel de teclas avançadas");
+        extraPanel.setVisibility(GONE);
+        extraPanel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        keysDock.addView(extraPanel,new LayoutParams(-1,dp(114)));
+        LinearLayout advanced=column();
+        extraPanel.addView(advanced,new ScrollView.LayoutParams(-1,-2));
+        symbolRow(advanced,"~","-","|","\\","_","$","+");
+        symbolRow(advanced,"*","&",">","<",";","=","!");
+        symbolRow(advanced,"(",")","[","]","{","}",":");
+        symbolRow(advanced,"#","'","\"","`","?","@","%");
+        advancedKeyRow(advanced,TerminalInput.Key.F1,TerminalInput.Key.F2,TerminalInput.Key.F3,TerminalInput.Key.F4,TerminalInput.Key.F5,TerminalInput.Key.F6);
+        advancedKeyRow(advanced,TerminalInput.Key.F7,TerminalInput.Key.F8,TerminalInput.Key.F9,TerminalInput.Key.F10,TerminalInput.Key.F11,TerminalInput.Key.F12);
+        LinearLayout edit=advancedRow(advanced);
+        keyButton(edit,"DEL",()->{if(keysExpanded)terminal.sendKey(TerminalInput.Key.DELETE);});
+        keyButton(edit,"INS",()->{if(keysExpanded)terminal.sendKey(TerminalInput.Key.INSERT);});
+        for(String letters:new String[]{"CAL","DRZ","E"}) {
+            LinearLayout controls=advancedRow(advanced);
+            for(char letter:letters.toCharArray()){
+                final int code=letter;
+                keyButton(controls,"CTRL+"+letter,()->{if(keysExpanded)terminal.sendControl(code);});
+            }
+        }
         if(host.connectionCenters())applyAppearance(Appearance.read(context));
         refresh();
     }
@@ -242,6 +289,19 @@ public final class BlackNeonScreen extends LinearLayout {
     private ImageButton headerIcon(String image,String name,Runnable run){
         ImageButton b=icon(image,name,run);b.setBackground(outlined(SURFACE,DIVIDER,8));b.setFocusable(true);return b;
     }
+    private void openOfficialRepository(){
+        android.content.Intent intent=new android.content.Intent(android.content.Intent.ACTION_VIEW,
+            android.net.Uri.parse("https://github.com/rafael-labs-dev/terminal-elite"));
+        intent.addCategory(android.content.Intent.CATEGORY_BROWSABLE);
+        if(!(getContext() instanceof android.app.Activity))
+            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        try{getContext().startActivity(intent);}
+        catch(android.content.ActivityNotFoundException|SecurityException e){
+            EliteDialogs.builder(getContext()).setTitle("Repositório oficial")
+                .setMessage("Não foi possível abrir o GitHub. Acesse https://github.com/rafael-labs-dev/terminal-elite no navegador.")
+                .setPositiveButton("OK",null).show();
+        }
+    }
     private void divider(LinearLayout parent){
         View v=new View(getContext());v.setBackgroundColor(DIVIDER);LayoutParams p=new LayoutParams(-1,dp(1));p.setMargins(0,dp(8),0,dp(8));parent.addView(v,p);
     }
@@ -259,9 +319,9 @@ public final class BlackNeonScreen extends LinearLayout {
         Button b=new Button(getContext());b.setAllCaps(false);b.setText(name);b.setTextSize(12);
         b.setTextColor(TEXT);b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(0);b.setMinimumHeight(0);
         b.setPadding(0,0,0,0);b.setGravity(Gravity.CENTER);b.setFocusable(false);
-        b.setBackground(outlined(SURFACE,0xff2787a7,6));
+        b.setBackground(outlined(0xff111b25,0xff319ab9,7));
         b.setOnClickListener(v->{action.run();refreshModifiers();});
-        LayoutParams p=new LayoutParams(0,-1,1);p.setMargins(dp(1),dp(2),dp(1),dp(2));
+        LayoutParams p=new LayoutParams(0,-1,1);p.setMargins(dp(2),dp(2),dp(2),dp(2));
         parent.addView(b,p);return b;
     }
     private void key(LinearLayout parent,String label,TerminalInput.Key key){
@@ -271,6 +331,126 @@ public final class BlackNeonScreen extends LinearLayout {
                 bindRepeat(b,key);break;
             default:break;
         }
+    }
+    /** Responsive native outline; no bitmap, no layout or paint allocation per frame. */
+    private static final class AuxiliaryDockFrame extends Drawable {
+        private final float density;
+        private final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path path=new android.graphics.Path();
+        private android.graphics.Shader fill;
+        AuxiliaryDockFrame(float density){this.density=density;}
+        @Override protected void onBoundsChange(android.graphics.Rect bounds){
+            super.onBoundsChange(bounds);
+            float d=density,l=bounds.left+1.5f*d,r=bounds.right-1.5f*d,t=bounds.top+2*d,
+                y=bounds.top+30*d,b=bounds.bottom-1.5f*d,corner=11*d;
+            float contentLeft=bounds.left+4*d,contentWidth=bounds.width()-8*d;
+            float a=contentLeft+contentWidth*.64f,z=contentLeft+contentWidth*.84f;
+            float shoulder=Math.min(8*d,Math.max(0,(r-z-corner)/2));
+            path.reset();
+            if(b<=y+corner||z<=a)return;
+            path.moveTo(l+corner,y);path.lineTo(a-shoulder,y);
+            path.cubicTo(a,y,a,y-5*d,a,y-12*d);
+            path.quadTo(a,t,a+12*d,t);path.lineTo(z-12*d,t);
+            path.quadTo(z,t,z,y-12*d);path.cubicTo(z,y-5*d,z,y,z+shoulder,y);
+            path.lineTo(r-corner,y);path.quadTo(r,y,r,y+corner);
+            path.lineTo(r,b-corner);path.quadTo(r,b,r-corner,b);
+            path.lineTo(l+corner,b);path.quadTo(l,b,l,b-corner);
+            path.lineTo(l,y+corner);path.quadTo(l,y,l+corner,y);path.close();
+            fill=new android.graphics.LinearGradient(0,t,0,b,0xff112634,0xff07131f,android.graphics.Shader.TileMode.CLAMP);
+        }
+        @Override public void draw(android.graphics.Canvas canvas){
+            if(fill==null||path.isEmpty())return;
+            paint.setShader(fill);paint.setStyle(android.graphics.Paint.Style.FILL);canvas.drawPath(path,paint);
+            paint.setShader(null);paint.setStyle(android.graphics.Paint.Style.STROKE);
+            paint.setStrokeWidth(4*density);paint.setColor(0x2825c7f5);canvas.drawPath(path,paint);
+            paint.setStrokeWidth(2.4f*density);paint.setColor(0x5534bfe6);canvas.drawPath(path,paint);
+            paint.setStrokeWidth(1.2f*density);paint.setColor(0xff25c7f5);canvas.drawPath(path,paint);
+        }
+        @Override public void setAlpha(int alpha){paint.setAlpha(alpha);invalidateSelf();}
+        @Override public void setColorFilter(android.graphics.ColorFilter filter){paint.setColorFilter(filter);invalidateSelf();}
+        @SuppressWarnings("deprecation")
+        @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
+    }
+    private LinearLayout advancedRow(LinearLayout parent){
+        LinearLayout r=row();parent.addView(r,new LayoutParams(-1,dp(38)));return r;
+    }
+    private void symbolRow(LinearLayout parent,String... symbols){
+        LinearLayout r=advancedRow(parent);
+        for(String symbol:symbols)keyButton(r,symbol,()->{if(keysExpanded)terminal.sendText(symbol);});
+    }
+    private void advancedKeyRow(LinearLayout parent,TerminalInput.Key... keys){
+        LinearLayout r=advancedRow(parent);
+        for(TerminalInput.Key k:keys)keyButton(r,k.name(),()->{if(keysExpanded)terminal.sendKey(k);});
+    }
+    private void updateExpandButton(){
+        expandKeys.setText(keysExpanded?"−":"+");
+        expandKeys.setContentDescription(keysExpanded?"Recolher teclas auxiliares":"Expandir teclas auxiliares");
+        expandKeys.setSelected(keysExpanded);
+        expandKeys.setTextColor(keysExpanded?0xfff2f6fa:KEY_PANEL_ACCENT);
+        expandKeys.setBackground(outlined(keysExpanded?0xff165269:0xff0b2332,0xff319ab9,12));
+        Drawable left=getContext().getDrawable(res("drawable","ic_elite_key_grip")).mutate();
+        Drawable right=getContext().getDrawable(res("drawable","ic_elite_key_grip")).mutate();
+        int tint=keysExpanded?0xffb7efff:KEY_PANEL_ACCENT;
+        left.setTint(tint);right.setTint(tint);
+        left.setBounds(0,0,dp(14),dp(12));right.setBounds(0,0,dp(14),dp(12));
+        expandKeys.setPaddingRelative(dp(7),0,dp(7),0);
+        expandKeys.setCompoundDrawablePadding(dp(1));
+        expandKeys.setCompoundDrawablesRelative(left,null,right,null);
+    }
+    private void toggleExtraPanel(){
+        if(preparing||!started||drawerOpen())return;
+        if(!keysExpanded&&panelHeight<dp(38)){
+            notice("Espaço insuficiente. Oculte o teclado ou o painel do ambiente.");return;
+        }
+        setKeysExpanded(!keysExpanded,true);
+    }
+    private void setKeysExpanded(boolean expanded,boolean animate){
+        cancelHeldKey();extraPanel.animate().cancel();
+        keysExpanded=expanded;updateExpandButton();
+        boolean motion=animate&&!reduceMotion&&android.animation.ValueAnimator.areAnimatorsEnabled();
+        extraPanel.setImportantForAccessibility(expanded?View.IMPORTANT_FOR_ACCESSIBILITY_AUTO:View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        if(expanded){
+            extraPanel.scrollTo(0,0);extraPanel.setAlpha(motion?0.25f:1f);extraPanel.setVisibility(VISIBLE);
+            if(motion)extraPanel.animate().alpha(1f).setDuration(140).start();
+        }else if(motion&&extraPanel.getVisibility()==VISIBLE){
+            // Hidden actions are gated by keysExpanded, including during the closing fade.
+            extraPanel.animate().alpha(0f).setDuration(140).withEndAction(()->{
+                if(!keysExpanded){extraPanel.setVisibility(GONE);extraPanel.setAlpha(1f);}
+            }).start();
+        }else{extraPanel.setVisibility(GONE);extraPanel.setAlpha(1f);}
+    }
+    @Override protected void onMeasure(int widthSpec,int heightSpec){
+        super.onMeasure(widthSpec,heightSpec);
+        if(extraPanel==null||terminal.getVisibility()==GONE)return;
+        // Derive the collapsed terminal budget from measured children, including
+        // banner/welcome margins, font scaling, IME and current window insets.
+        int available=main.getMeasuredHeight()-main.getPaddingTop()-main.getPaddingBottom();
+        for(int i=0;i<main.getChildCount();i++){
+            View child=main.getChildAt(i);
+            if(child==terminal||child.getVisibility()==GONE)continue;
+            available-=child.getMeasuredHeight();
+            android.view.ViewGroup.LayoutParams lp=child.getLayoutParams();
+            if(lp instanceof android.view.ViewGroup.MarginLayoutParams){
+                android.view.ViewGroup.MarginLayoutParams m=(android.view.ViewGroup.MarginLayoutParams)lp;
+                available-=m.topMargin+m.bottomMargin;
+            }
+        }
+        if(extraPanel.getVisibility()!=GONE)available+=extraPanel.getMeasuredHeight();
+        int minimum=Math.max(dp(80),terminal.minimumViewportHeight(4));
+        panelHeight=Math.min(dp(114),Math.max(0,available-minimum));
+        int desired=Math.max(dp(38),panelHeight);
+        boolean visible=extraPanel.getVisibility()!=GONE;
+        boolean remeasure=false;
+        if(visible&&panelHeight<dp(38)){
+            setKeysExpanded(false,false);remeasure=true;
+        }
+        if(extraPanel.getLayoutParams().height!=desired){
+            extraPanel.getLayoutParams().height=desired;
+            if(visible){extraPanel.forceLayout();keysDock.forceLayout();remeasure=true;}
+        }
+        // Only remeasure if the visible panel size/state changed. The terminal
+        // receives final bounds once at layout, not on every animation frame.
+        if(remeasure)super.onMeasure(widthSpec,heightSpec);
     }
     private void cancelHeldKey(){
         if(heldRepeat!=null)removeCallbacks(heldRepeat);
@@ -410,8 +590,33 @@ public final class BlackNeonScreen extends LinearLayout {
             }));
     }
     private void confirmClose(SessionRegistry.Entry e){
-        showSessionDialog(EliteDialogs.builder(getContext()).setTitle("Fechar sessão?").setMessage("Fechar "+e.name()+"? Os comandos em execução nesta sessão serão interrompidos. As outras sessões permanecerão abertas.")
-            .setNegativeButton("Cancelar",null).setPositiveButton("Fechar sessão",(d,w)->{host.sessions().remove(e.id());refresh();renderRows();}));
+        SessionRegistry sessions=host.sessions();
+        boolean last=sessions.entries().size()==1;
+        String message="Fechar "+e.name()+"? Os comandos em execução nesta sessão serão interrompidos. "
+            +(last?"Ao fechar a última sessão, o aplicativo será encerrado.":"As outras sessões permanecerão abertas.");
+        showSessionDialog(EliteDialogs.builder(getContext()).setTitle("Fechar sessão?").setMessage(message)
+            .setNegativeButton("Cancelar",null).setPositiveButton("Fechar sessão",(d,w)->{
+                if(sessions.remove(e.id()))afterCloseSession();
+            }));
+    }
+    private boolean closeExitedShells(){
+        SessionRegistry sessions=host.sessions();
+        boolean removed=false;
+        for(SessionRegistry.Entry entry:sessions.entries()){
+            if(entry.controller().state()==SessionController.State.EXITED&&host.closesExitedShell(entry))
+                removed|=sessions.remove(entry.id());
+        }
+        return removed&&afterCloseSession();
+    }
+    private boolean afterCloseSession(){
+        if(host.sessions().entries().isEmpty()){
+            closeDrawer();
+            host.action(Action.EXIT);
+            return true;
+        }
+        refresh();
+        if(drawerOpen())renderRows();
+        return false;
     }
     private void renderRows(){
         sessionRows.removeAllViews();
@@ -468,11 +673,15 @@ public final class BlackNeonScreen extends LinearLayout {
     /** Single preference record; existing font_sp remains compatible with pinch zoom. */
     public static final class Appearance {
         public final float font;
-        public final int margin,keyboard;
+        public final int margin,keyboard,handleSize;
         public final boolean block,keys,panel,wallpaper,systemFont,reducedMotion;
         public Appearance(float font,int margin,int keyboard,boolean block,boolean keys,boolean panel,boolean wallpaper,boolean systemFont,boolean reducedMotion){
-            if(!Float.isFinite(font)||font<8||font>48||margin<0||margin>16||keyboard<0||keyboard>2)throw new IllegalArgumentException("Preferências inválidas");
-            this.font=font;this.margin=margin;this.keyboard=keyboard;this.block=block;this.keys=keys;this.panel=panel;
+            this(font,margin,keyboard,block,keys,panel,wallpaper,systemFont,reducedMotion,TerminalView.HANDLE_DEFAULT_DP);
+        }
+        public Appearance(float font,int margin,int keyboard,boolean block,boolean keys,boolean panel,boolean wallpaper,boolean systemFont,boolean reducedMotion,int handleSize){
+            if(!Float.isFinite(font)||font<8||font>48||margin<0||margin>16||keyboard<0||keyboard>2||
+                handleSize<TerminalView.HANDLE_MIN_DP||handleSize>TerminalView.HANDLE_MAX_DP)throw new IllegalArgumentException("Preferências inválidas");
+            this.font=font;this.margin=margin;this.keyboard=keyboard;this.handleSize=handleSize;this.block=block;this.keys=keys;this.panel=panel;
             this.wallpaper=wallpaper;this.systemFont=systemFont;this.reducedMotion=reducedMotion;
         }
         public static Appearance defaults(){return new Appearance(14,3,0,true,true,true,true,false,false);}
@@ -485,11 +694,11 @@ public final class BlackNeonScreen extends LinearLayout {
             Object f=m.get("font_sp");float font=f instanceof Number?((Number)f).floatValue():14;
             if(!Float.isFinite(font)||font<8||font>48)font=14;
             return new Appearance(font,number(m,"margin_dp",3,0,16),number(m,"keyboard_mode",0,0,2),
-                flag(m,"block_cursor",true),flag(m,"extra_keys",true),flag(m,"environment_panel",true),flag(m,"wallpaper",true),flag(m,"system_font",false),flag(m,"reduced_motion",false));
+                flag(m,"block_cursor",true),flag(m,"extra_keys",true),flag(m,"environment_panel",true),flag(m,"wallpaper",true),flag(m,"system_font",false),flag(m,"reduced_motion",false),number(m,TerminalView.HANDLE_SIZE_PREF,TerminalView.HANDLE_DEFAULT_DP,TerminalView.HANDLE_MIN_DP,TerminalView.HANDLE_MAX_DP));
         }
         public void save(Context c)throws java.io.IOException{
             if(!c.getSharedPreferences("elite-terminal-appearance",Context.MODE_PRIVATE).edit()
-                .putFloat("font_sp",font).putInt("margin_dp",margin).putInt("keyboard_mode",keyboard)
+                .putFloat("font_sp",font).putInt("margin_dp",margin).putInt("keyboard_mode",keyboard).putInt(TerminalView.HANDLE_SIZE_PREF,handleSize)
                 .putBoolean("block_cursor",block).putBoolean("extra_keys",keys).putBoolean("environment_panel",panel)
                 .putBoolean("wallpaper",wallpaper).putBoolean("system_font",systemFont).putBoolean("reduced_motion",reducedMotion).commit())
                 throw new java.io.IOException("Não foi possível salvar as preferências");
@@ -499,15 +708,17 @@ public final class BlackNeonScreen extends LinearLayout {
         terminal.setTerminalTypeface(p.systemFont?Typeface.MONOSPACE:Typeface.createFromAsset(getContext().getAssets(),"fonts/DejaVuSansMono.ttf"),p.font);
         if(p.wallpaper)terminal.setBackgroundResource(res("drawable","elite_terminal_wallpaper"));else terminal.setBackgroundColor(Color.BLACK);
         terminal.setTerminalMargin(p.margin);terminal.setBlockCursor(p.block);terminal.setKeyboardMode(p.keyboard);
+        terminal.setSelectionHandleSizeDp(p.handleSize);
+        keysDock.setVisibility(p.keys?VISIBLE:GONE);
         extraTop.setVisibility(p.keys?VISIBLE:GONE);extraBottom.setVisibility(p.keys?VISIBLE:GONE);
-        if(!p.keys){cancelHeldKey();terminal.setAuxiliaryModifiers(false,false);}
+        if(!p.keys){setKeysExpanded(false,false);terminal.setAuxiliaryModifiers(false,false);}
         showEnvironment=p.panel;reduceMotion=p.reducedMotion;dismissed=0;
         if(!preparing)refresh();
     }
     public TerminalView terminal(){return terminal;}
     public void start(){if(started||preparing)return;started=true;bound=0;refresh();ticker.run();}
     public void stop(){
-        started=false;removeCallbacks(ticker);cancelHeldKey();edgeCandidate=edgeClaimed=false;
+        started=false;removeCallbacks(ticker);setKeysExpanded(false,false);edgeCandidate=edgeClaimed=false;
         if(sessionDialog!=null)sessionDialog.dismiss();
         terminal.setSession(null);bound=0;closeDrawer();
     }
@@ -521,7 +732,8 @@ public final class BlackNeonScreen extends LinearLayout {
         welcome.setVisibility(showEnvironment&&e!=null && dismissed!=id?VISIBLE:GONE);
         if(e!=null){
             directory.setText("Diretório inicial: "+host.initialDirectory(e));shell.setText("Shell: "+host.shell(e));
-            String value=live?"Pronto para uso":e.controller().isTerminated()?"Sessão encerrada":"Iniciando…";
+            Integer exit=e.controller().exitCode();
+            String value=live?"Pronto para uso":e.controller().isTerminated()?(exit!=null&&exit!=0?"Sessão encerrada (código "+exit+")":"Sessão encerrada"):"Iniciando…";
             SpannableString text=new SpannableString("Status: "+value);
             text.setSpan(new ForegroundColorSpan(live?0xff39e268:0xffffc46b),8,text.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);status.setText(text);
         }

@@ -1,3 +1,5 @@
 Recursos visuais específicos do Terminal Elite 1033, referência 1973e8f8bbbe720efab1c06930708dd1a7b01301, repositório rafael-labs-dev/termux-otimizado.
 Recursos gráficos: declaração de licença GPLv3-only da origem, reproduzida em ORIGEM-1033.md. Fonte DejaVu Sans Mono: licença em fonts/LICENSE-DejaVu.txt.
 Nenhum motor, biblioteca, bootstrap ou código operacional do aplicativo de referência incorporado. Uso em integração privada; proveniência, direitos sobre marca e conformidade de distribuição ainda sujeitos à auditoria.
+
+Ícone GitHub: mark-github-24.svg do projeto oficial Primer Octicons (https://github.com/primer/octicons/blob/main/icons/mark-github-24.svg), blob 81949e7b460a7bbf1cb2431462f6bd947e32f0ce. Geometria original preservada em VectorDrawable branco, usado exclusivamente para vincular o repositório público. Licença MIT em Octicons-MIT.txt; marca GitHub pertence a GitHub, Inc., sem afiliação ou endosso implícito.

@@ -15,7 +15,6 @@ import com.terminal.elite.product.EliteAccountPanel;
 import com.terminal.elite.debian.DebianAccount;
 import com.terminal.elite.debian.DebianRemote;
 import com.terminal.elite.debian.DebianConnections;
-import com.terminal.elite.debian.DebianCommands;
 import com.terminal.elite.debian.DebianEnvironment;
 import com.terminal.elite.debian.DebianPackages;
 import com.terminal.elite.product.PackageCatalogDialog;
@@ -36,7 +35,8 @@ public final class DebianTestActivity extends Activity {
     private boolean loading;
     private boolean preparationShown;
     private EliteAccountPanel accountPanel;
-    private boolean updateCenterOpen;
+    private static final int INSTALL_ORIGIN_REQUEST=903;
+    private boolean updateCenterOpen,waitingForInstallOrigin;
     private AlertDialog updateDialog;
     private UpdateCoordinator.State lastUpdateState;
     private final Runnable observeUpdates=new Runnable(){
@@ -57,21 +57,23 @@ public final class DebianTestActivity extends Activity {
             boolean offer=state.phase==UpdateCoordinator.Phase.AVAILABLE&&state.manifest!=null;
             if(state!=lastUpdateState){
                 lastUpdateState=state;
-                screen.updateAvailable(offer?state.manifest.versionName:null);
-                if(offer){
-                    UpdateNotifier.post(DebianTestActivity.this,DebianTestActivity.class,state);
-                    if(!updateCenterOpen&&(dialog==null||!dialog.isShowing())&&manager.offerOnOpen(state)&&manager.offered(state.manifest.versionCode)){
-                        show(EliteDialogs.builder(DebianTestActivity.this).setTitle("Nova versão disponível")
-                            .setMessage("Terminal Elite "+state.manifest.versionName+"\n\n"+state.release.notes+"\n\nSalve seus trabalhos antes de instalar.")
-                            .setNegativeButton("Agora não",null).setPositiveButton("Baixar e atualizar",(d,w)->{manager.download();updatesCenter();}).create());
-                    }
-                }
+                screen.updateAvailable(offer&&!manager.postponed(state.manifest.versionCode)?state.manifest.versionName:null);
+                if(offer)UpdateNotifier.post(DebianTestActivity.this,DebianTestActivity.class,state);
                 if(updateCenterOpen&&dialog==updateDialog&&dialog!=null&&dialog.isShowing()&&state.phase!=UpdateCoordinator.Phase.DOWNLOADING)updatesCenter();
+            }
+            if(offer&&!updateCenterOpen&&(dialog==null||!dialog.isShowing())&&manager.offerOnOpen(state)&&manager.offered(state.manifest.versionCode)){
+                screen.updateAvailable(state.manifest.versionName);
+                UpdateNotifier.post(DebianTestActivity.this,DebianTestActivity.class,state);
+                show(EliteDialogs.builder(DebianTestActivity.this).setTitle("Nova versão disponível")
+                    .setMessage("Terminal Elite "+state.manifest.versionName+"\n\n"+state.release.notes+"\n\nSalve seus trabalhos antes de instalar.")
+                    .setNegativeButton("Me avise mais tarde",(d,w)->postponeUpdate(manager,state.manifest.versionCode))
+                    .setPositiveButton("Baixar e atualizar",(d,w)->{manager.download();updatesCenter();}).create());
             }
             if(updateCenterOpen&&dialog==updateDialog&&dialog!=null&&dialog.isShowing()&&state.phase==UpdateCoordinator.Phase.DOWNLOADING&&downloadProgress!=null){
                 downloadProgress.setProgress((int)(100L*state.received/Math.max(1,state.total)));
                 downloadText.setText("Recebidos "+state.received+" de "+state.total+" bytes");
             }
+            if(state.phase==UpdateCoordinator.Phase.VERIFIED&&manager.installRequested()&&updateUiHasFocus())advanceInstall(manager);
             if(updateCenterOpen||com.terminal.elite.debian.update.ReleaseManifest.PACKAGE.equals(getPackageName()))setupHandler.postDelayed(this,1000);
         }
     };
@@ -117,6 +119,7 @@ public final class DebianTestActivity extends Activity {
     };
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);owner=(DebianTestApplication)getApplication();
+        waitingForInstallOrigin=state!=null&&state.getBoolean("waiting-install-origin");
         beginPreparation(false,false);
     }
     private void beginPreparation(){beginPreparation(false,true);}
@@ -148,9 +151,13 @@ public final class DebianTestActivity extends Activity {
     }
     public boolean preparationShown(){return preparationShown;}
     private void attach(){
+        boolean resumeUpdates;
         try{
             if(owner.accountWork()!=null||owner.needsAccountWizard()){showAccountWizard();return;}
-            owner.initialize();
+            resumeUpdates=owner.sessions().entries().isEmpty()&&
+                ((getIntent()!=null&&UpdateNotifier.OPEN.equals(getIntent().getAction()))||
+                    owner.updates().state().phase==UpdateCoordinator.Phase.VERIFIED);
+            if(!resumeUpdates)owner.initialize();
         }
         catch(IOException|RuntimeException e){
             AlertDialog.Builder error=EliteDialogs.builder(this).setTitle("Não foi possível iniciar")
@@ -170,7 +177,9 @@ public final class DebianTestActivity extends Activity {
         if(Build.VERSION.SDK_INT>=30)modernInsets(screen);
         if(visible){screen.start();owner.foreground();}
         if(!owner.instrumentationMode())requestNotificationPermission();
-        handleNotificationIntent(getIntent());owner.startRemoteIfSelected();
+        handleNotificationIntent(getIntent());
+        if(resumeUpdates&&!updateCenterOpen)updatesCenter();
+        if(!resumeUpdates)owner.startRemoteIfSelected();
         if(visible)startUpdateObservation();
         if(!owner.instrumentationMode())try{
             String news=com.terminal.elite.debian.update.UpdateInstaller.whatsNew(this);
@@ -195,7 +204,7 @@ public final class DebianTestActivity extends Activity {
     }
     private void accountSettings(){
         show(EliteDialogs.builder(this).setTitle("Configurações")
-            .setItems(new String[]{"Configurações do terminal","Conta e inicialização","Rede e serviços","Armazenamento e permissões","Ajuda e informações"},(d,i)->{
+            .setAdapter(EliteDialogs.navigationRows(this,new String[]{"Configurações do terminal","Conta e inicialização","Rede e serviços","Armazenamento e permissões","Ajuda e informações"},"ic_elite_terminal","ic_elite_account","ic_elite_network","ic_elite_storage","ic_elite_info"),(d,i)->{
                 if(i==0)show(SecondaryScreens.settings(this,screen));
                 else if(i==1)identitySettings();
                 else if(i==2)networkSettings();
@@ -205,14 +214,14 @@ public final class DebianTestActivity extends Activity {
     }
     private void identitySettings(){
         show(EliteDialogs.builder(this).setTitle("Conta e inicialização")
-            .setItems(new String[]{"Usuário, senha e privilégios","Preferências de inicialização"},(d,i)->{
+            .setAdapter(EliteDialogs.navigationRows(this,new String[]{"Usuário, senha e privilégios","Preferências de inicialização"},"ic_elite_account","ic_settings"),(d,i)->{
                 try{if(i==0)showAccountWizard();else startupSettings();}
                 catch(IOException|RuntimeException e){message("Conta e inicialização",e.getMessage());}
             }).setNegativeButton("Voltar",(d,w)->accountSettings()).create());
     }
     private void networkSettings(){
         show(EliteDialogs.builder(this).setTitle("Rede e serviços")
-            .setItems(new String[]{"Serviços SSH/SFTP","Notificações e energia"},(d,i)->{
+            .setAdapter(EliteDialogs.navigationRows(this,new String[]{"Serviços SSH/SFTP","Notificações e energia"},"ic_elite_network","ic_elite_notification"),(d,i)->{
                 if(i==1){notificationSettings();return;}
                 try{remoteSettings();}catch(IOException|RuntimeException e){message("Rede e serviços",e.getMessage());}
             }).setNegativeButton("Voltar",(d,w)->accountSettings()).create());
@@ -233,7 +242,7 @@ public final class DebianTestActivity extends Activity {
     }
     private void supportSettings(){
         show(EliteDialogs.builder(this).setTitle("Ajuda e informações")
-            .setItems(new String[]{"Ajuda e documentação","Sobre o Terminal Elite"},(d,i)->route(i==0?BlackNeonScreen.Action.HELP:BlackNeonScreen.Action.ABOUT))
+            .setAdapter(EliteDialogs.navigationRows(this,new String[]{"Ajuda e documentação","Sobre o Terminal Elite"},"ic_elite_help","ic_elite_info"),(d,i)->route(i==0?BlackNeonScreen.Action.HELP:BlackNeonScreen.Action.ABOUT))
             .setNegativeButton("Voltar",(d,w)->accountSettings()).create());
     }
     private void startupSettings()throws IOException{
@@ -248,7 +257,7 @@ public final class DebianTestActivity extends Activity {
     }
     private void connectionCenter(){
         show(EliteDialogs.builder(this).setTitle("Conexões SSH/SFTP")
-            .setItems(new String[]{"Nova conexão SSH/SFTP","Conexões favoritas"},(d,i)->{
+            .setAdapter(EliteDialogs.navigationRows(this,new String[]{"Nova conexão SSH/SFTP","Conexões favoritas"},"ic_elite_add","ic_elite_shield"),(d,i)->{
                 if(i==0)connectionEditor(null);else connectionFavorites();
             }).setNegativeButton("Fechar",null).create());
     }
@@ -258,12 +267,12 @@ public final class DebianTestActivity extends Activity {
             if(items.isEmpty()){message("Conexões favoritas","Nenhuma conexão salva. Use Nova conexão SSH/SFTP.");return;}
             String[] names=new String[items.size()];
             for(int i=0;i<names.length;i++){DebianConnections.Favorite f=items.get(i);names[i]=f.label+"\n"+f.protocol()+" • "+f.endpoint();}
-            show(EliteDialogs.builder(this).setTitle("Conexões favoritas").setItems(names,(d,i)->favoriteActions(items.get(i)))
+            show(EliteDialogs.builder(this).setTitle("Conexões favoritas").setAdapter(EliteDialogs.navigationRows(this,names,"ic_elite_shield"),(d,i)->favoriteActions(items.get(i)))
                 .setNegativeButton("Voltar",(d,w)->connectionCenter()).create());
         }catch(IOException e){message("Conexões favoritas",e.getMessage());}
     }
     private void favoriteActions(DebianConnections.Favorite f){
-        show(EliteDialogs.builder(this).setTitle(f.label).setItems(new String[]{"Conectar","Editar","Remover favorito"},(d,i)->{
+        show(EliteDialogs.builder(this).setTitle(f.label).setAdapter(EliteDialogs.navigationRows(this,new String[]{"Conectar","Editar","Remover favorito"},"ic_elite_network","ic_elite_rename","ic_elite_warning"),(d,i)->{
             if(i==0)confirmConnection(f);else if(i==1)connectionEditor(f);else
                 show(EliteDialogs.builder(this).setTitle("Remover favorito?").setMessage("Remover somente "+f.label+"? As chaves e a confiança SSH do Debian serão preservadas.")
                     .setNegativeButton("Cancelar",null).setPositiveButton("Remover",(x,w)->{
@@ -310,89 +319,12 @@ public final class DebianTestActivity extends Activity {
                 catch(IOException|RuntimeException e){runOnUiThread(()->{if(!isDestroyed())message("Conexão "+f.protocol(),e.getMessage());});}
             })).create());
     }
-    private void commandFavorites(){
-        try{
-            java.util.List<DebianCommands.Favorite> items=owner.commands().list();
-            String[] rows=new String[items.size()+2];rows[0]="Executar comando local";rows[1]="Novo comando favorito";
-            for(int i=0;i<items.size();i++){DebianCommands.Favorite f=items.get(i);rows[i+2]=f.category+" • "+f.label;}
-            show(EliteDialogs.builder(this).setTitle("Central de comandos").setItems(rows,(d,i)->{
-                if(i==0)commandEditor();else if(i==1)savedCommandEditor(null,false);else savedCommandActions(items.get(i-2));})
-                .setNegativeButton("Fechar",null).create());
-        }catch(IOException e){message("Comandos favoritos",e.getMessage());}
-    }
-    private void savedCommandActions(DebianCommands.Favorite f){
-        show(EliteDialogs.builder(this).setTitle(f.label)
-            .setItems(new String[]{"Executar em nova sessão local","Preparar sem executar","Editar","Duplicar","Excluir"},(d,i)->{
-                if(i==0)confirmCommand(f.command);else if(i==1)confirmPreparedCommand(f.command);
-                else if(i==2)savedCommandEditor(f,false);else if(i==3)savedCommandEditor(f,true);
-                else show(EliteDialogs.builder(this).setTitle("Excluir comando favorito?").setMessage("Excluir somente "+f.label+"?")
-                    .setNegativeButton("Cancelar",null).setPositiveButton("Excluir",(x,w)->{
-                        try{owner.commands().remove(f.id);commandFavorites();}catch(IOException e){message("Comandos favoritos",e.getMessage());}
-                    }).create());
-            }).setNegativeButton("Voltar",(d,w)->commandFavorites()).create());
-    }
-    private void savedCommandEditor(DebianCommands.Favorite previous,boolean duplicate){
-        android.widget.LinearLayout content=new android.widget.LinearLayout(this);content.setOrientation(android.widget.LinearLayout.VERTICAL);
-        int inset=EliteDialogs.dp(this,16);content.setPadding(inset,0,inset,inset);
-        int text=android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
-        android.widget.EditText label=connectionField(content,"Nome",previous==null?"":previous.label+(duplicate?" (cópia)":""),text);
-        android.widget.EditText category=connectionField(content,"Categoria",previous==null?"Geral":previous.category,text);
-        android.widget.EditText cmd=connectionField(content,"Comando Bash local",previous==null?"":previous.command,text);
-        cmd.setSingleLine(false);cmd.setMinLines(2);cmd.setMaxLines(6);
-        android.widget.TextView note=new android.widget.TextView(this);note.setTextColor(EliteDialogs.SECONDARY);note.setText("Não salve senhas, tokens ou outros segredos nos comandos favoritos.");content.addView(note);
-        android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(content);
-        AlertDialog editor=EliteDialogs.builder(this).setTitle(previous==null||duplicate?"Novo comando favorito":"Editar comando favorito").setView(scroll)
-            .setNegativeButton("Cancelar",null).setPositiveButton("Salvar",null).create();show(editor);
-        editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-            try{owner.commands().save(new DebianCommands.Favorite(previous==null||duplicate?null:previous.id,label.getText().toString(),category.getText().toString(),cmd.getText().toString()));editor.dismiss();commandFavorites();}
-            catch(IOException e){note.setText("Dados inválidos: "+e.getMessage());}
-        });
-    }
-    private void confirmPreparedCommand(String command){
-        try{
-            DebianCommands.validateCommand(command);
-            if(command.codePoints().anyMatch(Character::isISOControl)){message("Preparar comando","A edição no terminal aceita uma linha. Para comandos multilinha, use a revisão de execução local.");return;}
-            DebianAccount.Profile profile=owner.account().current();
-            String home=profile!=null&&profile.defaultUser?profile.guestHome():"/root";
-            show(EliteDialogs.builder(this).setTitle("Preparar sem executar?")
-                .setMessage("Diretório: "+home+"\n\n"+command+"\n\nUma nova sessão local será aberta para edição. Nenhum comando será executado até a confirmação no terminal.")
-                .setNegativeButton("Cancelar",null).setPositiveButton("Preparar",(d,w)->owner.remoteOperation(()->{
-                    try{owner.prepareLocal(command,profile);runOnUiThread(()->{if(!isDestroyed()){screen.closeDrawer();owner.foreground();}});}
-                    catch(IOException|RuntimeException e){runOnUiThread(()->{if(!isDestroyed())message("Preparar comando",e.getMessage());});}
-                })).create());
-        }catch(IOException e){message("Preparar comando",e.getMessage());}
-    }
-    private void commandEditor(){
-        android.widget.LinearLayout content=new android.widget.LinearLayout(this);content.setOrientation(android.widget.LinearLayout.VERTICAL);
-        int inset=EliteDialogs.dp(this,16);content.setPadding(inset,0,inset,inset);
-        android.widget.EditText cmd=connectionField(content,"Comando Bash local","",android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        cmd.setSingleLine(false);cmd.setMinLines(2);cmd.setMaxLines(6);
-        show(EliteDialogs.builder(this).setTitle("Executar comando local").setView(content).setNegativeButton("Cancelar",null)
-            .setPositiveButton("Revisar",(d,w)->{
-                String command=cmd.getText().toString();
-                if(command.trim().isEmpty()||command.length()>4096||command.indexOf('\0')>=0){message("Comando local","Comando inválido ou muito longo.");return;}
-                confirmCommand(command);
-            }).create());
-    }
-    private void confirmCommand(String command){
-        try{
-            DebianAccount.Profile profile=owner.account().current();
-            String user=profile!=null&&profile.defaultUser?profile.name:"root (Debian)";
-            show(EliteDialogs.builder(this).setTitle("Confirmar execução local")
-                .setMessage("Usuário: "+user+"\nDiretório: "+(profile!=null&&profile.defaultUser?profile.guestHome():"/root")+
-                    "\n\n"+command+"\n\nO comando será executado em uma nova sessão local, não na conexão remota selecionada. Ele pode alterar ou remover arquivos. Não inclua senhas ou tokens.")
-                .setNegativeButton("Cancelar",null).setPositiveButton("Executar",(d,w)->owner.remoteOperation(()->{
-                    try{owner.executeLocal(command,profile);runOnUiThread(()->{if(!isDestroyed()){screen.closeDrawer();owner.foreground();}});}
-                    catch(IOException|RuntimeException e){runOnUiThread(()->{if(!isDestroyed())message("Comando local",e.getMessage());});}
-                })).create());
-        }catch(IOException e){message("Comando local",e.getMessage());}
-    }
     private void remoteSettings()throws IOException{
         DebianRemote r=owner.remote();DebianAccount.Profile p=owner.account().current();
         if(p==null)throw new IOException("Conta ainda não configurada");
         String status=r.options().enabled?(r.running()?"Servidor em execução":"Servidor parado"):"Servidor desativado";
         show(EliteDialogs.builder(this).setTitle("SSH/SFTP — "+status)
-            .setItems(new String[]{"Configurar acesso remoto","Informações de conexão","Iniciar servidor","Interromper servidor","Reiniciar servidor"},(d,i)->{
+            .setAdapter(EliteDialogs.navigationRows(this,new String[]{"Configurar acesso remoto","Informações de conexão","Iniciar servidor","Interromper servidor","Reiniciar servidor"},"ic_settings","ic_elite_info","ic_elite_network","ic_elite_close","ic_elite_update"),(d,i)->{
                 if(i==0){remoteOptions(p,r);return;}
                 owner.remoteOperation(()->{
                     try{
@@ -457,6 +389,7 @@ public final class DebianTestActivity extends Activity {
             public String environment(){return "Debian";}
             public boolean connectionCenters(){return true;}
             public boolean updatesCenter(){return true;}
+            public boolean closesExitedShell(SessionRegistry.Entry entry){return owner.closesExitedShell(entry);}
             public void action(BlackNeonScreen.Action a){route(a);}
         });
     }
@@ -482,7 +415,15 @@ public final class DebianTestActivity extends Activity {
         if(owner.sessions().activeWorkers()==0)return;
         show(EliteDialogs.builder(this).setTitle("Encerrar Terminal Elite?")
             .setMessage("Todas as sessões serão encerradas e os comandos em execução serão interrompidos. Seus arquivos serão preservados.")
-            .setNegativeButton("Cancelar",null).setPositiveButton("Encerrar",(d,w)->{owner.endSessions();finish();}).create());
+            .setNegativeButton("Cancelar",null).setPositiveButton("Encerrar",(d,w)->endFromNotification()).create());
+    }
+    private void endFromNotification(){
+        try{owner.endSessionsFromNotification();}
+        catch(IOException|RuntimeException e){message("Encerrar Terminal Elite",e.getMessage()==null?"Não foi possível encerrar as sessões.":e.getMessage());return;}
+        setupHandler.removeCallbacks(observeUpdates);
+        // Finish the application task rather than only its current Activity.
+        // Leave the Android process lifecycle to the system.
+        if(isTaskRoot())finishAndRemoveTask();else finishAffinity();
     }
     private void requestNotificationPermission(){
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -492,7 +433,7 @@ public final class DebianTestActivity extends Activity {
         }
     }
     public BlackNeonScreen screen(){return screen;}
-    private void show(AlertDialog d){if(d!=updateDialog){updateCenterOpen=false;updateDialog=null;}if(dialog!=null)dialog.dismiss();dialog=d;d.show();}
+    private void show(AlertDialog d){if(d!=updateDialog){updateCenterOpen=false;updateDialog=null;}if(dialog!=null)dialog.dismiss();dialog=d;d.show();EliteDialogs.decorateNavigation(d);}
     private void message(String title,String body){show(EliteDialogs.builder(this).setTitle(title).setMessage(body).setPositiveButton("OK",null).create());}
     private void route(BlackNeonScreen.Action a){
         if(owner.updateFrozen()&&a!=BlackNeonScreen.Action.UPDATES&&a!=BlackNeonScreen.Action.EXIT){
@@ -510,7 +451,6 @@ public final class DebianTestActivity extends Activity {
                     });picker.show();
                 }catch(IOException|RuntimeException e){message("Arquivos",e.getMessage());}break;
             case CONNECTIONS:connectionCenter();break;
-            case COMMANDS:commandFavorites();break;
             case SETTINGS:accountSettings();break;
             case UPDATES:updatesCenter();break;
             case PACKAGES:
@@ -519,11 +459,14 @@ public final class DebianTestActivity extends Activity {
                     show(PackageCatalogDialog.connected(this,packages,(action,name)->{
                         owner.startPackageOperation(action,name);
                         runOnUiThread(()->{if(!isDestroyed()){screen.closeDrawer();owner.foreground();}});
-                    },packages.canManage(),owner.packageStatus()));
+                    },packages.canManage(),owner.packageStatus(),new PackageCatalogDialog.Removal(){
+                        public void start(String name,char[] password)throws IOException{owner.startBackgroundRemoval(name,password);}
+                        public PackageCatalogDialog.RemovalState state(){return owner.removalState();}
+                    },owner.removalPasswordRequired()));
                 }catch(IOException|RuntimeException e){message("Gerenciador de pacotes",e.getMessage());}break;
             case STORAGE:storageAccess();break;
             case HELP:show(SecondaryScreens.debianHelp(this));break;
-            case ABOUT:message("Sobre o Terminal Elite","Debian 13.8 ARM64\nAmbiente Linux no Android • Black Neon\n\nVersão de avaliação técnica. APT/DPKG e centrais SSH/SFTP e comandos disponíveis; homologação definitiva pendente.");break;
+            case ABOUT:message("Sobre o Terminal Elite","Debian 13.8 ARM64\nAmbiente Linux no Android • Black Neon\n\nVersão de avaliação técnica. APT/DPKG e conexões SSH/SFTP disponíveis; homologação definitiva pendente.");break;
             default:throw new IllegalArgumentException();
         }
     }
@@ -544,7 +487,11 @@ public final class DebianTestActivity extends Activity {
         catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
         StringBuilder text=new StringBuilder("Versão instalada: "+installed+"\n"+state.message+"\n"+snapshot.status);
         if(state.manifest!=null)text.append("\nVersão disponível: ").append(state.manifest.versionName);
-        if(state.phase==UpdateCoordinator.Phase.VERIFIED&&!com.terminal.elite.debian.update.UpdateInstaller.homologated())text.append("\nInstalação ainda não homologada.");
+        if(state.phase==UpdateCoordinator.Phase.VERIFIED){
+            if(!com.terminal.elite.debian.update.UpdateInstaller.homologated())text.append("\nInstalação ainda não homologada.");
+            else if(manager.installRequested()&&owner.sessions().activeWorkers()!=0)
+                text.append("\nEncerre as sessões com exit após salvar seus trabalhos. Se a última sessão fechar o aplicativo, abra-o para retomar a atualização.");
+        }
         if(snapshot.synced>0)text.append("\nÚltima sincronização: ").append(java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(snapshot.synced)));
         if(snapshot.releases.isEmpty())text.append(snapshot.synced==0?"\n\nNenhum histórico sincronizado.":"\n\nNenhuma versão estável na última sincronização.");
         for(ReleaseRepository.Release release:snapshot.releases){
@@ -576,10 +523,18 @@ public final class DebianTestActivity extends Activity {
         android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(content);
         AlertDialog.Builder builder=EliteDialogs.builder(this).setTitle("Atualizações e novidades").setView(scroll)
             .setNegativeButton("Fechar",(d,w)->updateCenterOpen=false);
-        if(state.phase==UpdateCoordinator.Phase.AVAILABLE)builder.setPositiveButton("Baixar APK",(d,w)->{manager.download();updatesCenter();});
+        if(state.phase==UpdateCoordinator.Phase.AVAILABLE){
+            builder.setPositiveButton("Baixar e atualizar",(d,w)->{manager.download();updatesCenter();});
+            if(state.manifest!=null&&!manager.postponed(state.manifest.versionCode))
+                builder.setNeutralButton("Me avise mais tarde",(d,w)->{
+                    updateCenterOpen=false;
+                    postponeUpdate(manager,state.manifest.versionCode);
+                });
+        }
         else if(state.phase==UpdateCoordinator.Phase.DOWNLOADING)builder.setPositiveButton("Cancelar download",(d,w)->{manager.cancelDownload();updatesCenter();});
         else if(state.phase==UpdateCoordinator.Phase.VERIFIED){
-            if(com.terminal.elite.debian.update.UpdateInstaller.homologated())builder.setPositiveButton("Instalar atualização",(d,w)->confirmInstall(manager));
+            if(com.terminal.elite.debian.update.UpdateInstaller.homologated()&&!manager.installRequested())
+                builder.setPositiveButton("Instalar atualização",(d,w)->{manager.requestInstall();updatesCenter();});
             builder.setNeutralButton("Descartar APK",(d,w)->{manager.discard();updatesCenter();});
         }else if(state.phase==UpdateCoordinator.Phase.INSTALLING)builder.setPositiveButton("Cancelar instalação",(d,w)->{
             if(manager.cancelInstall())updatesCenter();
@@ -592,21 +547,44 @@ public final class DebianTestActivity extends Activity {
         AlertDialog next=builder.create();next.setOnCancelListener(d->updateCenterOpen=false);
         updateDialog=next;show(next);
     }
-    private void confirmInstall(UpdateCoordinator manager){
-        if(!com.terminal.elite.debian.update.UpdateInstaller.homologated()){message("Atualização","Instalação ainda não homologada.");return;}
+    private void postponeUpdate(UpdateCoordinator manager,long version){
+        if(manager.postpone(version)){
+            UpdateNotifier.clear(this);
+            if(screen!=null)screen.updateAvailable(null);
+            android.widget.Toast.makeText(this,"Aviso adiado por 24 horas.",android.widget.Toast.LENGTH_SHORT).show();
+        }else message("Atualização","Não foi possível adiar o aviso.");
+    }
+    private boolean updateUiHasFocus(){
+        if(dialog==null||!dialog.isShowing())return hasWindowFocus();
+        android.view.Window window=dialog==updateDialog?dialog.getWindow():null;
+        return window!=null&&window.getDecorView().hasWindowFocus();
+    }
+    @SuppressWarnings("deprecation")
+    private void advanceInstall(UpdateCoordinator manager){
+        if(waitingForInstallOrigin||!com.terminal.elite.debian.update.UpdateInstaller.homologated())return;
         if(!com.terminal.elite.debian.update.UpdateInstaller.allowed(this)){
-            show(EliteDialogs.builder(this).setTitle("Autorizar instalação")
-                .setMessage("O Android exige autorização para instalar atualizações desta origem. Você poderá revisar a permissão nas configurações do sistema.")
-                .setNegativeButton("Cancelar",null).setPositiveButton("Abrir configurações",(d,w)->{
-                    try{startActivity(com.terminal.elite.debian.update.UpdateInstaller.permissionIntent(this));}
-                    catch(android.content.ActivityNotFoundException|SecurityException e){message("Atualização","Configuração indisponível.");}
-                }).create());return;
+            waitingForInstallOrigin=true;
+            try{startActivityForResult(com.terminal.elite.debian.update.UpdateInstaller.permissionIntent(this),INSTALL_ORIGIN_REQUEST);}
+            catch(android.content.ActivityNotFoundException|SecurityException e){
+                waitingForInstallOrigin=false;
+                manager.cancelInstallRequest();
+                message("Atualização","Configuração de instalação indisponível.");
+            }
+            return;
         }
-        show(EliteDialogs.builder(this).setTitle("Instalar atualização?")
-            .setMessage("Salve os trabalhos e encerre operações importantes. Encerre as sessões pelo comando exit antes de continuar. Os metadados críticos terão backup privado e o Android pedirá a confirmação final. Os arquivos e pacotes existentes não serão reinstalados.")
-            .setNegativeButton("Cancelar",null).setPositiveButton("Preparar instalação",(d,w)->{
-                if(manager.install(owner))updatesCenter();else message("Atualização","Instalação indisponível neste momento.");
-            }).create());
+        if(owner.sessions().activeWorkers()==0&&manager.install(owner))updatesCenter();
+    }
+    @Override protected void onSaveInstanceState(Bundle outState){
+        outState.putBoolean("waiting-install-origin",waitingForInstallOrigin);
+        super.onSaveInstanceState(outState);
+    }
+    @Override @SuppressWarnings("deprecation")
+    protected void onActivityResult(int requestCode,int resultCode,android.content.Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode!=INSTALL_ORIGIN_REQUEST)return;
+        waitingForInstallOrigin=false;
+        if(!com.terminal.elite.debian.update.UpdateInstaller.allowed(this))owner.updates().cancelInstallRequest();
+        if(screen!=null)updatesCenter();
     }
     private void storageAccess(){
         boolean granted=StorageLocations.sharedGranted(this);
@@ -630,7 +608,7 @@ public final class DebianTestActivity extends Activity {
     }
     @Override protected void onDestroy(){setupHandler.removeCallbacks(observePreparation);setupHandler.removeCallbacks(observeAccount);setupHandler.removeCallbacks(observeUpdates);if(accountPanel!=null)accountPanel.clearSecrets();super.onDestroy();}
     @Override protected void onStart(){super.onStart();visible=true;if(screen!=null){screen.start();startUpdateObservation();}}
-    @Override protected void onResume(){super.onResume();if(screen!=null){owner.recheckSharedAccess();owner.foreground();}}
+    @Override protected void onResume(){super.onResume();if(!isFinishing()&&screen!=null){owner.recheckSharedAccess();owner.foreground();}}
     @Override protected void onStop(){visible=false;updateCenterOpen=false;setupHandler.removeCallbacks(observeUpdates);if(picker!=null){picker.close();picker=null;}if(dialog!=null)dialog.dismiss();if(screen!=null)screen.stop();super.onStop();}
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed(){if(accountPanel!=null&&accountPanel.working())return;if(screen!=null&&screen.drawerOpen())screen.closeDrawer();else super.onBackPressed();}

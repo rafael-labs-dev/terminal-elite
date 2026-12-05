@@ -7,7 +7,6 @@ import com.terminal.elite.debian.DebianAccount;
 import com.terminal.elite.debian.DebianRemote;
 import com.terminal.elite.debian.DebianPackages;
 import com.terminal.elite.debian.DebianConnections;
-import com.terminal.elite.debian.DebianCommands;
 import com.terminal.elite.engine.SessionRegistry;
 import java.io.*;
 import java.util.HashMap;
@@ -38,7 +37,9 @@ public final class DebianTestApplication extends Application implements androidx
     private SessionRegistry.Entry packageOperation;
     public synchronized DebianPackages packages()throws IOException{return new DebianPackages(this,prepare(),account());}
     public synchronized String packageStatus(){
-        if(packageOperation==null)return null;
+        com.terminal.elite.product.PackageCatalogDialog.RemovalState removal=removalState;
+        if(removal!=null)return removal.stage;
+        if(packageOperation==null){removal=removalState();return removal==null?null:removal.stage;}
         com.terminal.elite.engine.SessionController c=packageOperation.controller();
         return c.isTerminated()?"Última operação: "+(c.exitCode()==null?"interrompida":c.exitCode()==0?"concluída (código 0)":"falha (código "+c.exitCode()+")"):"Operação APT em execução. Consulte a sessão.";
     }
@@ -58,7 +59,7 @@ public final class DebianTestApplication extends Application implements androidx
         }
         try{
             for(SessionRegistry.Entry entry:registry.entries())registry.remove(entry.id());
-            synchronized(this){paths.clear();sessionKinds.clear();initialized=false;}
+            synchronized(this){paths.clear();sessionKinds.clear();shellSessions.clear();initialized=false;}
             long until=android.os.SystemClock.elapsedRealtime()+15000;
             while(registry.activeWorkers()!=0&&android.os.SystemClock.elapsedRealtime()<until)Thread.sleep(100);
             if(registry.activeWorkers()!=0)throw new IOException("Sessões ainda em encerramento");
@@ -71,12 +72,54 @@ public final class DebianTestApplication extends Application implements androidx
         }
     }
     public synchronized void releaseUpdateFreeze(){updateFrozen=false;autoAttempted=false;}
+
+    private volatile com.terminal.elite.product.PackageCatalogDialog.RemovalState removalState;
+    public com.terminal.elite.product.PackageCatalogDialog.RemovalState removalState(){
+        com.terminal.elite.product.PackageCatalogDialog.RemovalState current=removalState;
+        if(current==null&&getSharedPreferences("elite-package-removal",MODE_PRIVATE).getBoolean("pending",false))
+            return new com.terminal.elite.product.PackageCatalogDialog.RemovalState(false,false,
+                "Operação anterior interrompida. Verifique o DPKG antes de tentar novamente.","");
+        return current;
+    }
+    public boolean removalPasswordRequired()throws IOException{
+        DebianAccount.Profile p=account().current();return p!=null&&p.defaultUser&&!p.passwordless;
+    }
+    public synchronized void startBackgroundRemoval(String name,char[] secret)throws IOException{
+        try{
+            requireUnfrozen();
+            if(packagePreparing||(packageOperation!=null&&!packageOperation.controller().isTerminated()))
+                throw new IOException("Já existe uma operação APT nesta central");
+            if(!getSharedPreferences("elite-package-removal",MODE_PRIVATE).edit().putBoolean("pending",true).commit())
+                throw new IOException("Não foi possível registrar a operação");
+            packagePreparing=true;
+            removalState=new com.terminal.elite.product.PackageCatalogDialog.RemovalState(true,false,"Preparando remoção de "+name,"");
+            new Thread(()->{
+                try{
+                    packages().removeInBackground(name,secret,(stage,output)->{
+                        com.terminal.elite.product.PackageCatalogDialog.RemovalState previous=removalState;
+                        String logs=previous.logs+output;
+                        if(logs.length()>32768)logs=logs.substring(logs.length()-32768);
+                        removalState=new com.terminal.elite.product.PackageCatalogDialog.RemovalState(true,false,stage==null?previous.stage:stage,logs);
+                    });
+                    if(!getSharedPreferences("elite-package-removal",MODE_PRIVATE).edit().remove("pending").commit())
+                        throw new IOException("Remoção executada, mas registro final não confirmado");
+                    synchronized(this){packagePreparing=false;removalState=new com.terminal.elite.product.PackageCatalogDialog.RemovalState(false,true,"Remoção validada",removalState.logs);}
+                }catch(IOException|RuntimeException e){
+                    synchronized(this){packagePreparing=false;removalState=new com.terminal.elite.product.PackageCatalogDialog.RemovalState(false,false,
+                        "Falha: "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage()),removalState.logs);}
+                }finally{java.util.Arrays.fill(secret,'\0');}
+            },"elite-apt-removal").start();
+        }catch(IOException|RuntimeException e){java.util.Arrays.fill(secret,'\0');throw e;}
+    }
+
     private boolean packagePreparing;
     public void startPackageOperation(String action,String name)throws IOException{
+        if("remove".equals(action))throw new IOException("Use a remoção em segundo plano da central");
         synchronized(this){
             requireUnfrozen();
             if(packagePreparing||(packageOperation!=null&&!packageOperation.controller().isTerminated()))throw new IOException("Já existe uma operação APT nesta central");
             packagePreparing=true;
+            removalState=null;
         }
         try{
             DebianEnvironment r=prepare();DebianAccount.Profile profile=account().current();
@@ -90,9 +133,8 @@ public final class DebianTestApplication extends Application implements androidx
         }finally{synchronized(this){packagePreparing=false;}}
     }
     private DebianConnections connections;
-    private DebianCommands commands;
-    public synchronized DebianCommands commands(){if(commands==null)commands=new DebianCommands(this);return commands;}
     private final Map<Long,String> sessionKinds=new HashMap<>();
+    private final java.util.Set<Long> shellSessions=new java.util.HashSet<>();
     public synchronized DebianConnections connections()throws IOException{
         if(connections==null)connections=new DebianConnections(this,prepare(),account());return connections;
     }
@@ -102,33 +144,9 @@ public final class DebianTestApplication extends Application implements androidx
             requireUnfrozen();
             SessionRegistry.Entry e=registry.create(launch.protocol+" — "+favorite.label,r.executable(),launch.argv,r.environment(),r.work().getPath(),24,80);
             paths.put(e.id(),launch.cwd);sessionKinds.put(e.id(),launch.protocol+" • "+launch.endpoint);
+            trackShell(e);
             sessionKinds.keySet().removeIf(id->registry.get(id)==null);
             return e;
-        }
-    }
-    public SessionRegistry.Entry executeLocal(String command,DebianAccount.Profile confirmed)throws IOException{
-        return localCommand(command,confirmed,false);
-    }
-    public SessionRegistry.Entry prepareLocal(String command,DebianAccount.Profile confirmed)throws IOException{
-        return localCommand(command,confirmed,true);
-    }
-    private SessionRegistry.Entry localCommand(String command,DebianAccount.Profile confirmed,boolean prepareOnly)throws IOException{
-        DebianCommands.validateCommand(command);
-        if(prepareOnly&&command.codePoints().anyMatch(Character::isISOControl))throw new IOException("A preparação editável aceita apenas uma linha sem caracteres de controle");
-        DebianEnvironment r=prepare();DebianAccount.Profile current=account().current();
-        if((confirmed==null)!=(current==null)||(confirmed!=null&&(!confirmed.name.equals(current.name)||confirmed.uid!=current.uid||confirmed.defaultUser!=current.defaultUser||confirmed.admin!=current.admin)))throw new IOException("O contexto mudou; confirme novamente");
-        DebianEnvironment.Launch shell=r.interactive(this,r.sessionHome(current),current);
-        java.util.ArrayList<String> args=new java.util.ArrayList<>(java.util.Arrays.asList(shell.argv).subList(0,shell.argv.length-4));
-        if(prepareOnly){
-            // Readline displays the supplied text for editing; no implicit
-            // execution on launch or paste into an existing terminal.
-            String review="IFS= read -er -i \"$1\" -p 'Comando preparado (Enter para revisar): ' cmd || exit 0; printf '\\nComando: %s\\n' \"$cmd\"; IFS= read -r -p 'Executar? [s/N] ' answer || exit 0; case \"$answer\" in s|S) exec /bin/bash --noprofile --norc -c \"$cmd\";; *) exit 0;; esac";
-            java.util.Collections.addAll(args,"/bin/bash","--noprofile","--norc","-c",review,"elite-command",command);
-        }else java.util.Collections.addAll(args,"/bin/bash","--noprofile","--norc","-c",command);
-        synchronized(this){
-            requireUnfrozen();
-            SessionRegistry.Entry e=registry.create(prepareOnly?"Comando preparado":"Comando local",r.executable(),args.toArray(new String[0]),r.environment(),r.work().getPath(),24,80);
-            paths.put(e.id(),shell.cwd);sessionKinds.put(e.id(),"bash • comando local");sessionKinds.keySet().removeIf(id->registry.get(id)==null);return e;
         }
     }
     public synchronized String sessionKind(SessionRegistry.Entry e){return sessionKinds.getOrDefault(e.id(),"bash");}
@@ -186,7 +204,6 @@ public final class DebianTestApplication extends Application implements androidx
     public void stopRemote(){
         autoAttempted=false;DebianRemote r=remote;if(r!=null)remoteOperation(()->{try{r.stop();}catch(IllegalStateException e){android.util.Log.w("EliteDebian","Encerramento SSH não confirmado");}});
     }
-    private long next=1;
     private boolean initialized;
     private boolean instrumentationMode;
     void setInstrumentationMode(){instrumentationMode=true;}
@@ -248,11 +265,23 @@ public final class DebianTestApplication extends Application implements androidx
         requireUnfrozen();
         DebianEnvironment r=prepare();
         DebianEnvironment.Launch launch=r.interactive(this,directory,account().current());
-        SessionRegistry.Entry e=registry.create(name==null?"Sessão "+next++:name,r.executable(),
-            launch.argv,r.environment(),r.work().getPath(),24,80);
+        SessionRegistry.Entry e=name==null
+            ?registry.createNumbered(r.executable(),launch.argv,r.environment(),r.work().getPath(),24,80)
+            :registry.create(name,r.executable(),launch.argv,r.environment(),r.work().getPath(),24,80);
         paths.keySet().removeIf(id->registry.get(id)==null);
         paths.put(e.id(),launch.cwd);
+        trackShell(e);
         return e;
+    }
+    private void trackShell(SessionRegistry.Entry entry){
+        shellSessions.removeIf(id->registry.get(id)==null);
+        shellSessions.add(entry.id());
+    }
+    public synchronized boolean closesExitedShell(SessionRegistry.Entry entry){
+        if(!shellSessions.contains(entry.id()))return false;
+        // A failed SSH/SFTP client must retain its terminal output for diagnosis.
+        // Normal local shells and successful remote exits keep the existing policy.
+        return !sessionKinds.containsKey(entry.id())||Integer.valueOf(0).equals(entry.controller().exitCode());
     }
     public synchronized String path(SessionRegistry.Entry e){return paths.getOrDefault(e.id(),"/root");}
     public void recheckSharedAccess(){
@@ -261,9 +290,14 @@ public final class DebianTestApplication extends Application implements androidx
             if("/mnt/elite-shared".equals(path(entry)))registry.remove(entry.id());
         }
     }
+    synchronized void endSessionsFromNotification()throws IOException{
+        // Do not interrupt the new background APT transaction or close its only progress UI.
+        if(packagePreparing)throw new IOException("Aguarde a conclusão da operação APT antes de encerrar.");
+        endSessions();
+    }
     public synchronized void endSessions(){
         for(SessionRegistry.Entry entry:registry.entries())registry.remove(entry.id());
-        paths.clear();sessionKinds.clear();initialized=false;stopRemote();
+        paths.clear();sessionKinds.clear();shellSessions.clear();initialized=false;stopRemote();
     }
     public void foreground(){
         if(registry.activeWorkers()==0)return;

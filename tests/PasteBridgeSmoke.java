@@ -62,6 +62,53 @@ public final class PasteBridgeSmoke {
             check(s.queuedBytes()==0,"queue accounting");
         } finally {allow.countDown();s.close();check(s.awaitTermination(5000),"close");}
     }
+    private static void modeTransition(boolean initiallyEnabled,boolean enabledAfterPoll,boolean zeroFirst,
+            String value,String expected,boolean reject) throws Exception {
+        CountDownLatch polling=new CountDownLatch(1),allow=new CountDownLatch(1);
+        java.io.ByteArrayOutputStream received=new java.io.ByteArrayOutputStream();
+        SessionController s=new SessionController(()->new SessionController.Driver() {
+            private boolean enabled=initiallyEnabled,firstPoll=true,firstWrite=true;
+            public int poll(int timeout) throws IOException {
+                if(firstPoll){
+                    firstPoll=false;polling.countDown();
+                    try {if(!allow.await(5,TimeUnit.SECONDS))throw new IOException("timeout");}
+                    catch(InterruptedException e){throw new IOException(e);}
+                    if(!zeroFirst)enabled=enabledAfterPoll;
+                } else if(zeroFirst&&!firstWrite&&received.size()==0)enabled=enabledAfterPoll;
+                return NativeSession.IDLE;
+            }
+            public int inputModes(){return enabled?NativeSession.MODE_PASTE:0;}
+            public int write(byte[] b){
+                if(firstWrite&&zeroFirst){firstWrite=false;return 0;}
+                firstWrite=false;
+                int n=Math.min(b.length,137);
+                received.write(b,0,n);return n;
+            }
+            public void resize(int r,int c){}
+            public int[] snapshot(){int[] f=new int[6+NativeSession.CELL_FIELDS]; f[0]=f[1]=f[4]=f[8]=f[f.length-1]=1; f[5]=' '; f[6]=f[7]=16; return f;}
+            public int exitCode(){return -1;}
+            public void close(){}
+        },1,1);
+        try{
+            check(polling.await(5,TimeUnit.SECONDS),"transition poll");
+            check(s.frame().bracketedPaste()==initiallyEnabled,"initial mode");
+            check(s.sendPaste(value),"transition enqueue");
+            if(!reject)check(s.send(TerminalInput.key(TerminalInput.Key.ENTER)),"enter enqueue");
+            allow.countDown();
+            waitFor(()->s.queuedBytes()==0,"transition queue drain");
+            check(s.rejectedPastes()==(reject?1:0),"transition rejection count");
+            check(java.util.Arrays.equals(received.toByteArray(),expected.getBytes(StandardCharsets.UTF_8)),
+                "transition/partial-write bytes differ (initial="+initiallyEnabled+", final="+enabledAfterPoll+", retry="+zeroFirst+")");
+        }finally{allow.countDown();s.close();check(s.awaitTermination(5000),"transition close");}
+    }
+    private static void deliveryModes() throws Exception {
+        modeTransition(false,true,false,"abc","\033[200~abc\033[201~\r",false);
+        modeTransition(true,false,false,"abc","abc\r",false);
+        modeTransition(false,true,true,"abc","\033[200~abc\033[201~\r",false);
+        modeTransition(true,false,true,"a\nb","",true);
+        String large="  "+new String(new char[9000]).replace('\0','x')+"\n\tend\n";
+        modeTransition(true,true,false,large,"\033[200~"+large+"\033[201~\r",false);
+    }
     private static void realBash(Path terminfo,Path root) throws Exception {
         Path work=Files.createTempDirectory(root,"paste-");
         Path result=work.resolve("paste.txt");
@@ -72,14 +119,15 @@ public final class PasteBridgeSmoke {
             work.toString(),12,80);
         try {
             waitFor(()->s.frame()!=null && s.frame().bracketedPaste(),"bash bracketed mode");
-            check(s.sendPaste("printf one > paste.txt\nprintf two >> paste.txt"),"bash paste");
+            String script="printf one > paste.txt\r\ncat >> paste.txt <<'EOF'\r\n  two\r\n\tthree\r\nEOF\r\nprintf four >> paste.txt";
+            check(s.sendPaste(script),"bash paste");
             waitFor(()->s.queuedBytes()==0,"paste delivered");
             Thread.sleep(250);
             check(!Files.exists(result),"paste executed before enter");
             check(s.send(TerminalInput.key(TerminalInput.Key.ENTER)),"explicit enter");
             waitFor(()->{
                 try { return Files.exists(result) && new String(Files.readAllBytes(result),
-                    StandardCharsets.US_ASCII).equals("onetwo"); }
+                    StandardCharsets.US_ASCII).equals("one  two\n\tthree\nfour"); }
                 catch(IOException e) { return false; }
             },"confirmed command result");
             check(s.send(TerminalInput.text("exit\n")),"exit");
@@ -89,7 +137,7 @@ public final class PasteBridgeSmoke {
     }
     public static void main(String[] args) throws Exception {
         if(args.length!=2) throw new IllegalArgumentException("terminfo and isolated fixture directory");
-        realPty(); rejectedAfterModeChange(); realBash(Paths.get(args[0]),Paths.get(args[1]));
-        System.out.println("Paste bridge: exact delimiters, keypad mode, normal paste, unsafe multiline stale-mode rejection and Bash explicit-enter protection passed.");
+        realPty(); rejectedAfterModeChange(); deliveryModes(); realBash(Paths.get(args[0]),Paths.get(args[1]));
+        System.out.println("Paste bridge: exact delimiters, keypad mode, live mode transitions, zero/partial writes, large paste, heredoc indentation and Bash explicit-enter protection passed.");
     }
 }

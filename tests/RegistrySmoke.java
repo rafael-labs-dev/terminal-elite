@@ -161,8 +161,37 @@ public final class RegistrySmoke {
         }
         System.out.println("Registry concurrency: 12 create contenders, 8 owners, 4 rejected, rename/select/remove, rollback and zero active workers.");
     }
+    private static SessionRegistry.Entry numbered(SessionRegistry r) {
+        return r.createNumbered("/bin/sh",ARGS,ENV,"/",4,40);
+    }
+    private static void numberedSessions() throws Exception {
+        SessionRegistry r = new SessionRegistry();
+        List<SessionController> controllers = new ArrayList<>();
+        try {
+            SessionRegistry.Entry a=numbered(r), b=numbered(r), c=numbered(r);
+            for(SessionRegistry.Entry e : new SessionRegistry.Entry[]{a,b,c}) controllers.add(e.controller());
+            check(a.name().equals("Sessão 1") && b.name().equals("Sessão 2") && c.name().equals("Sessão 3"),"initial numbers");
+            check(r.remove(b.id()) && b.controller().awaitTermination(5000),"close middle session");
+            SessionRegistry.Entry d=numbered(r); controllers.add(d.controller());
+            check(d.name().equals("Sessão 2") && d.id()>c.id() && r.get(b.id())==null,"reuse label, never ID");
+            check(r.get(a.id()).controller()==a.controller() && r.get(c.id()).name().equals("Sessão 3"),"existing sessions unchanged");
+            check(r.rename(d.id(),"Trabalho"),"custom rename");
+            SessionRegistry.Entry e=numbered(r); controllers.add(e.controller());
+            check(e.name().equals("Sessão 2") && r.get(d.id()).name().equals("Trabalho"),"custom name frees number");
+            check(r.rename(d.id(),"Sessão 4"),"explicit numbered name");
+            SessionRegistry.Entry f=numbered(r); controllers.add(f.controller());
+            check(f.name().equals("Sessão 5"),"avoid collision with manually numbered name");
+            check(r.remove(a.id()) && a.controller().awaitTermination(5000),"close first session");
+            SessionRegistry.Entry g=numbered(r); controllers.add(g.controller());
+            check(g.name().equals("Sessão 1") && g.id()>f.id(),"reuse first label");
+        } finally {
+            r.close();
+            for(SessionController c : controllers) {c.close();c.awaitTermination(5000);}
+        }
+        System.out.println("Registry numbered names: lowest free label, stable IDs, custom names and gap reuse passed.");
+    }
     public static void main(String[] args) throws Exception {
-        realSessions(); retiringCapacity(); concurrentRegistry();
+        realSessions(); retiringCapacity(); concurrentRegistry(); numberedSessions();
         System.out.println("Registry: stable IDs, selection, rename, bounded live/retiring capacity, borrowed controller, isolated PTYs and explicit closure passed.");
     }
 }

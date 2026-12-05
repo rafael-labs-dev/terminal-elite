@@ -312,6 +312,7 @@ public final class DebianNotificationInstrumentation extends Instrumentation {
                 if(confirm.get()!=null)break;Thread.sleep(100);
             }
             check(confirm.get()!=null,"Second confirmation missing");
+            int endingTask=shown.getTaskId();
             runOnMainSync(()->confirm.get().getButton(AlertDialog.BUTTON_POSITIVE).performClick());
             end=SystemClock.elapsedRealtime()+12000;
             boolean removed=false;
@@ -321,6 +322,13 @@ public final class DebianNotificationInstrumentation extends Instrumentation {
                 Thread.sleep(100);
             }
             check(removed&&owner.sessions().activeWorkers()==0,"Sessions or notification remained");
+            end=SystemClock.elapsedRealtime()+10000;
+            while(!shown.isDestroyed()&&SystemClock.elapsedRealtime()<end)Thread.sleep(100);
+            check(shown.isDestroyed(),"Activity survived global end");
+            android.app.ActivityManager tasks=owner.getSystemService(android.app.ActivityManager.class);
+            for(android.app.ActivityManager.AppTask task:tasks.getAppTasks())
+                check(task.getTaskInfo().taskId!=endingTask,"Application task survived global end");
+            result.putString("task","ELITE_NOTIFICATION_TASK_REMOVED_OK");
             awaitForeground(owner,false);awaitWake(false);
             result.putString("cleanup","ELITE_NOTIFICATION_ZERO_WORKERS_WAKE_RELEASE_OK");
             result.putString("stream","ELITE_NOTIFICATION_ACTIONS_OK\n");
