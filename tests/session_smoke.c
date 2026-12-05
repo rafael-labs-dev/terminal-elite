@@ -102,6 +102,63 @@ static void two_session_zoom(void) {
     puts("E197_TWO_REAL_PTY_ZOOM_ISOLATION_OK");
 }
 
+/* E199: start new shells while the viewport is at different zoom
+ * levels, with older PTYs still active. Model binding at the current
+ * geometry before the first poll, then rapid layout/zoom changes. */
+static void check_e199_prompt(struct elite_session *s,unsigned slot,unsigned step) {
+    const struct elite_screen *screen=elite_session_screen(s);
+    unsigned cols;elite_screen_dimensions(screen,NULL,&cols);
+    const struct elite_cell *cells=elite_screen_cells(screen);
+    const uint32_t expected[]={0x256d,0x2500,' ','T','e','r','m','i','n','a','l',' ',
+        'E','l','i','t','e',' ',0x25c6,' ','/','h','o','m','e','/','e','l','i','t','e','1','4','a','u','d','i','t'};
+    for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i) {
+        if(cells[i].codepoint!=expected[i]) {
+            fprintf(stderr,"E199 slot=%u step=%u cols=%u cell=%u got=%x expected=%x rowinfo=%u\n",
+                slot,step,cols,i,cells[i].codepoint,expected[i],elite_screen_row_info(screen,0));
+            assert(cells[i].codepoint==expected[i]);
+        }
+    }
+}
+static void four_shell_lifecycle_zoom(void) {
+    char *const args[]={"bash","--noprofile","--norc","-i",NULL};
+    char *const env[]={"PATH=/usr/bin:/bin","HOME=/","HISTFILE=/dev/null",
+        "LANG=C.UTF-8","TERM=xterm-256color","COLORTERM=truecolor",
+        "PS1=\\[\\e[96m\\]╭─ \\[\\e[1;97m\\]Terminal Elite \\[\\e[96m\\]◆ \\[\\e[94m\\]/home/elite14audit\\[\\e[0m\\]\\n\\[\\e[96m\\]╰─ ⟫\\[\\e[0m\\] ",NULL};
+    struct elite_session *s[4]={0};
+    const unsigned start_cols[]={88,66,14,10};
+    for(unsigned i=0;i<4;++i) {
+        s[i]=elite_session_start("/bin/bash",args,env,"/",24,80);
+        assert(s[i]);
+        /* The original Android factory starts at 24x80. A just-bound view
+         * can request a new width before Bash has emitted its first prompt. */
+        assert(elite_session_resize(s[i],10+start_cols[i]/4,start_cols[i])==0);
+        drain(s[i]);
+        assert(elite_session_resize(s[i],32,88)==0);drain(s[i]);
+        check_e199_prompt(s[i],i+1,0);
+    }
+    const unsigned widths[]={66,40,20,14,10,14,20,40,66,88};
+    for(unsigned step=0;step<sizeof(widths)/sizeof(widths[0]);++step) {
+        unsigned cols=widths[step],rows=10+cols/4;
+        for(unsigned i=0;i<4;++i) {
+            assert(elite_session_resize(s[i],rows,cols)==0);
+            enum elite_session_event e=elite_session_poll(s[i],0);
+            assert(e==ELITE_SESSION_IDLE||e==ELITE_SESSION_OUTPUT);
+        }
+    }
+    for(unsigned i=0;i<4;++i) {drain(s[i]);check_e199_prompt(s[i],i+1,1);}
+    for(int i=3;i>=2;--i)elite_session_destroy(s[i]);
+    for(int i=1;i>=0;--i) {
+        for(unsigned step=0;step<sizeof(widths)/sizeof(widths[0]);++step) {
+            unsigned cols=widths[step];
+            assert(elite_session_resize(s[i],10+cols/4,cols)==0);
+            drain(s[i]);
+        }
+        check_e199_prompt(s[i],(unsigned)i+1,2);
+        elite_session_destroy(s[i]);
+    }
+    puts("E199_FOUR_BASH_PTY_LIFECYCLE_OK");
+}
+
 int main(void) {
     char *const env[] = {"PATH=/usr/bin:/bin", "TERM=xterm", NULL};
     char *const args[] = {
@@ -193,6 +250,7 @@ int main(void) {
     elite_session_destroy(session);
     bash_zoom();
     two_session_zoom();
+    four_shell_lifecycle_zoom();
     puts("Sessão: PTY e tela redimensionados e tamanho do kernel conferido.");
     puts("Sessão: entrada, ANSI, saída final, status e encerramento verificados.");
 }
