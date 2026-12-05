@@ -510,6 +510,19 @@ int main(void) {
     assert(contains_ascii(s,active));
     elite_screen_destroy(s);
 
+    /* A physical edit in the active viewport must not change the layout
+       policy of the sealed logical history. The edited grid still uses
+       physical coordinates and its own independent resize policy. */
+    s=elite_screen_create(3,40);assert(s);
+    feed(s,sealed);feed(s,"\r\none\r\ntwo\r\n");
+    assert(elite_screen_history_count(s)==1);
+    feed(s,"\033[1;1HX");
+    s=resize(s,3,14);
+    row(s,0,"Xne           ");
+    s=resize(s,3,40);
+    assert(contains_ascii(s,sealed));
+    elite_screen_destroy(s);
+
     puts("Reflow: shrink/grow, history restoration, cursor, hard breaks, printed spaces, wide and combining glyphs, addressed/alternate fallback passed.");
 }
 
