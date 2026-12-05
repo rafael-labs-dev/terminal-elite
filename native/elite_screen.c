@@ -22,7 +22,7 @@ static bool contains(const struct interval *a, size_t n, uint32_t cp) {
 #define IN_TABLE(a, cp) contains(a, sizeof(a)/sizeof((a)[0]), cp)
 
 enum parser_state { TEXT, ESCAPE, ESCAPE_INTERMEDIATE, CSI, CONTROL_STRING, CONTROL_STRING_ESCAPE };
-enum { PARAMETER_LIMIT = 16, DIMENSION_LIMIT = 512, PARAMETER_MAX = 10000, REPLY_LIMIT = 4096 };
+enum { PARAMETER_LIMIT = 16, DIMENSION_LIMIT = ELITE_SCREEN_DIMENSION_LIMIT, PARAMETER_MAX = 10000, REPLY_LIMIT = 4096 };
 
 struct cursor_save {
     unsigned row, column;
@@ -762,6 +762,10 @@ static void put(struct elite_screen *s, uint32_t codepoint) {
         s->column=s->columns-1;
         s->wrap=s->autowrap;
     } else s->column+=width;
+}
+
+bool elite_screen_resize_barrier(const struct elite_screen *s) {
+    return s && s->footer>=FOOTER_ENTER && !s->alternate_active;
 }
 
 void elite_screen_dimensions(const struct elite_screen *s, unsigned *rows, unsigned *columns) {
