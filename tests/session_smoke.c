@@ -58,6 +58,50 @@ static void bash_zoom(void) {
     puts("Bash PTY zoom: complete prompt and cursor restored.");
 }
 
+/* Two independent real PTYs: one redraws progress like npm, the
+ * other holds a different transcript. Selection changes must never
+ * resize or overwrite the inactive session. */
+static void assert_dimensions(struct elite_session *s,unsigned rows,unsigned cols) {
+    unsigned r,c;elite_screen_dimensions(elite_session_screen(s),&r,&c);
+    assert(r==rows&&c==cols);
+}
+static void assert_first_line(struct elite_session *s,const char *expected) {
+    const struct elite_screen *screen=elite_session_screen(s);
+    unsigned cols;elite_screen_dimensions(screen,NULL,&cols);
+    const struct elite_cell *cells=elite_screen_cells(screen);
+    assert(strlen(expected)<=cols);
+    for(size_t i=0;expected[i];++i)assert(cells[i].codepoint==(unsigned char)expected[i]);
+}
+static void two_session_zoom(void) {
+    char *const env[]={"PATH=/usr/bin:/bin","LANG=C.UTF-8","TERM=xterm-256color",NULL};
+    char *const a[]={"sh","-c","stty -echo; printf 'E197_PTY_A_0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM\\n\\342\\240\\213'; "
+        "while IFS= read -r value; do printf '\\033[1G\\033[0K\\342\\240\\231'; done",NULL};
+    char *const b[]={"sh","-c","stty -echo; printf 'E197_PTY_B_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789_FIM\\nready'; "
+        "while IFS= read -r value; do :; done",NULL};
+    struct elite_session *x=elite_session_start("/bin/sh",a,env,"/",32,88);
+    struct elite_session *y=elite_session_start("/bin/sh",b,env,"/",32,88);
+    assert(x&&y);drain(x);drain(y);
+    const unsigned widths[]={76,40,20,10,20,40,76,88};
+    unsigned prev_rows=32,prev_cols=88;
+    for(unsigned cycle=0;cycle<2;++cycle) {
+        for(unsigned i=0;i<sizeof(widths)/sizeof(widths[0]);++i) {
+            unsigned cols=widths[i],rows=10+cols/4;
+            assert(elite_session_write(x,"\n",1)==1);drain(x);
+            assert(elite_session_resize(x,rows,cols)==0);
+            assert_dimensions(x,rows,cols);
+            assert_dimensions(y,prev_rows,prev_cols);
+            assert(elite_session_resize(y,rows,cols)==0);
+            assert_dimensions(y,rows,cols);
+            assert_dimensions(x,rows,cols);
+            prev_rows=rows;prev_cols=cols;
+        }
+        assert_first_line(x,"E197_PTY_A_0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM");
+        assert_first_line(y,"E197_PTY_B_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789_FIM");
+    }
+    elite_session_destroy(x);elite_session_destroy(y);
+    puts("E197_TWO_REAL_PTY_ZOOM_ISOLATION_OK");
+}
+
 int main(void) {
     char *const env[] = {"PATH=/usr/bin:/bin", "TERM=xterm", NULL};
     char *const args[] = {
@@ -148,6 +192,7 @@ int main(void) {
     assert(cells[2].codepoint==' ');
     elite_session_destroy(session);
     bash_zoom();
+    two_session_zoom();
     puts("Sessão: PTY e tela redimensionados e tamanho do kernel conferido.");
     puts("Sessão: entrada, ANSI, saída final, status e encerramento verificados.");
 }
