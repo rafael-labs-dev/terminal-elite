@@ -286,6 +286,7 @@ public final class DebianTestActivity extends Activity {
         android.widget.EditText field=new android.widget.EditText(this);field.setSingleLine(true);field.setInputType(type);EliteDialogs.field(field);
         field.setId(android.view.View.generateViewId());caption.setLabelFor(field.getId());field.setText(value);content.addView(field);return field;
     }
+    @SuppressWarnings("deprecation") // Floating native dialog compatibility, including API 29.
     private void connectionEditor(DebianConnections.Favorite previous){
         android.widget.LinearLayout content=new android.widget.LinearLayout(this);content.setOrientation(android.widget.LinearLayout.VERTICAL);
         int inset=EliteDialogs.dp(this,16);content.setPadding(inset,0,inset,inset);
