@@ -145,7 +145,15 @@ public final class DebianPackageUiInstrumentation extends Instrumentation {
             check(owner.sessions().selectedId()==previous&&owner.sessions().entries().size()==count,"Removal created or selected a terminal session");
             check(owner.packages().detail("tree").installed==null,"Removal not reflected");
             window("Fechar");
-            phase="check";previous=owner.sessions().selectedId();press(a,"Verificar");complete(owner,previous);
+            phase="check";previous=owner.sessions().selectedId();
+            final long beforeCheck=previous;
+            final int beforeCount=owner.sessions().entries().size();
+            press(a,"Verificar");
+            until(()->owner.packageStatus().contains("concluída (código 0)")
+                &&owner.sessions().selectedId()==beforeCheck
+                &&owner.sessions().entries().size()==beforeCount
+                &&owner.sessions().entries().stream().noneMatch(e->"APT — check".equals(e.name())),30,"Check did not close and restore the previous session");
+            out.putString("check_completion","ELITE_APT_CHECK_AUTO_CLOSE_OK");
             out.putString("ui","ELITE_APT_DRAWER_SEARCH_CONFIRM_CANCEL_INSTALL_REMOVE_CHECK_OK");
             code=Activity.RESULT_OK;
         }catch(Exception|AssertionError e){out.putString("failure",phase+": "+e);}

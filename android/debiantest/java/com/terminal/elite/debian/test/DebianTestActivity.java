@@ -390,6 +390,7 @@ public final class DebianTestActivity extends Activity {
             public boolean connectionCenters(){return true;}
             public boolean updatesCenter(){return true;}
             public boolean closesExitedShell(SessionRegistry.Entry entry){return owner.closesExitedShell(entry);}
+            public String finishSuccessfulChecks(){return owner.finishSuccessfulChecks();}
             public void action(BlackNeonScreen.Action a){route(a);}
         });
     }

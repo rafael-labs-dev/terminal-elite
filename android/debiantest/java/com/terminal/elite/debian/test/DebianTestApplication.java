@@ -35,6 +35,27 @@ public final class DebianTestApplication extends Application implements androidx
 
     private final Map<Long,String> paths=new HashMap<>();
     private SessionRegistry.Entry packageOperation;
+    // Track only checks launched by the central, by immutable session ID.
+    private final Map<Long,Long> checkReturns=new HashMap<>();
+    public synchronized String finishSuccessfulChecks(){
+        boolean completed=false;
+        java.util.Iterator<Map.Entry<Long,Long>> it=checkReturns.entrySet().iterator();
+        while(it.hasNext()){
+            Map.Entry<Long,Long> check=it.next();
+            SessionRegistry.Entry entry=registry.get(check.getKey());
+            if(entry==null){it.remove();continue;}
+            if(!entry.controller().isTerminated())continue;
+            it.remove();
+            if(!Integer.valueOf(0).equals(entry.controller().exitCode()))continue;
+            boolean selected=registry.selectedId()==entry.id();
+            if(registry.remove(entry.id())){
+                paths.remove(entry.id());
+                if(selected&&registry.get(check.getValue())!=null)registry.select(check.getValue());
+                completed=true;
+            }
+        }
+        return completed?"Verificação concluída com sucesso.":null;
+    }
     public synchronized DebianPackages packages()throws IOException{return new DebianPackages(this,prepare(),account());}
     public synchronized String packageStatus(){
         com.terminal.elite.product.PackageCatalogDialog.RemovalState removal=removalState;
@@ -127,8 +148,11 @@ public final class DebianTestApplication extends Application implements androidx
             String cwd=r.interactive(this,null,profile).cwd;
             synchronized(this){
                 if(Thread.currentThread().isInterrupted())throw new IOException("Preparação interrompida");
+                long previous=registry.selectedId();
                 packageOperation=registry.create("APT — "+(name.isEmpty()?action:name),r.executable(),args,r.environment(),r.work().getPath(),24,80);
                 paths.put(packageOperation.id(),cwd);
+                checkReturns.keySet().removeIf(id->registry.get(id)==null);
+                if("check".equals(action))checkReturns.put(packageOperation.id(),previous);
             }
         }finally{synchronized(this){packagePreparing=false;}}
     }

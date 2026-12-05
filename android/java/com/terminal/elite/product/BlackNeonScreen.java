@@ -52,6 +52,7 @@ public final class BlackNeonScreen extends LinearLayout {
         default boolean connectionCenters(){return false;}
         default boolean updatesCenter(){return false;}
         default boolean closesExitedShell(SessionRegistry.Entry entry){return false;}
+        default String finishSuccessfulChecks(){return null;}
     }
     private static final int GRAPHITE=EliteDialogs.GRAPHITE, TEXT=EliteDialogs.TEXT, ACCENT=EliteDialogs.ACCENT,
         SURFACE=EliteDialogs.SURFACE, PRESSED=EliteDialogs.PRESSED, DIVIDER=EliteDialogs.BORDER;
@@ -82,6 +83,11 @@ public final class BlackNeonScreen extends LinearLayout {
     private final Runnable ticker=new Runnable() {
         @Override public void run() {
             if(!started) return;
+            String completion=host.finishSuccessfulChecks();
+            if(completion!=null){
+                notice(completion);
+                if(afterCloseSession())return;
+            }
             if(closeExitedShells())return;
             refresh();
             postDelayed(this,250);
