@@ -1,0 +1,120 @@
+/* Live Debian Bash/Readline, sudo and APT on the production PTY and
+ * screen implementation. The Docker fixture is disposable, not the
+ * Android rootfs. Inspect private C state only inside this host test. */
+#define _POSIX_C_SOURCE 200809L
+#define main replay_main
+#include "apt_reflow_probe.c"
+#undef main
+#include "../native/elite_pty.h"
+#include <poll.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <sys/wait.h>
+#include <time.h>
+extern char **environ;
+static unsigned char recent_bytes[160];
+static size_t offset;
+static void trace_feed(struct elite_screen *s,const unsigned char *p,size_t n) {
+    for(size_t i=0;i<n;++i) {
+        bool old=s->linear;
+        enum footer_phase phase=s->footer;
+        recent_bytes[offset%sizeof(recent_bytes)]=p[i];
+        ++offset;
+        elite_screen_feed(s,p+i,1);
+        if(old!=s->linear||phase!=s->footer) {
+            fprintf(stderr,"LIVE_TRANSITION offset=%zu linear=%d->%d phase=%d->%d row=%u col=%u bytes=",
+                    offset,old,s->linear,phase,s->footer,s->row,s->column);
+            size_t start=offset>sizeof(recent_bytes)?offset-sizeof(recent_bytes):0;
+            for(size_t k=start;k<offset;++k)fprintf(stderr,"%02x",recent_bytes[k%sizeof(recent_bytes)]);
+            fputc('\n',stderr);
+        }
+    }
+}
+static void send_all(int fd,const char *buf,size_t len) {
+    while(len) {
+        ssize_t n=write(fd,buf,len);
+        if(n<0&&(errno==EINTR||errno==EAGAIN)){struct pollfd p={fd,POLLOUT,0};poll(&p,1,100);continue;}
+        assert(n>0);buf+=n;len-=(size_t)n;
+    }
+}
+static unsigned pump(struct elite_screen *s,int fd,FILE *raw,int ms) {
+    struct pollfd p={fd,POLLIN,0};
+    int n=poll(&p,1,ms);
+    if(n<0&&errno==EINTR)return 0;
+    assert(n>=0);
+    if(!n)return 0;
+    unsigned char buf[8192];ssize_t count=read(fd,buf,sizeof(buf));
+    if(count<0&&(errno==EAGAIN||errno==EINTR))return 0;
+    assert(count>0);
+    fwrite(buf,1,(size_t)count,raw);fflush(raw);
+    trace_feed(s,buf,(size_t)count);
+    const uint8_t *reply_bytes;
+    size_t reply_n=elite_screen_reply(s,&reply_bytes);
+    if(reply_n){send_all(fd,(const char*)reply_bytes,reply_n);elite_screen_reply_consume(s,reply_n);}
+    return (unsigned)count;
+}
+static bool prompt_ready(struct elite_screen *s) {
+    return s->bracketed_paste && s->column>0 &&
+        s->cells[(size_t)s->row*s->columns+s->column-1].codepoint==' ';
+}
+static void await_prompt(struct elite_screen *s,int fd,FILE *raw,bool command) {
+    bool saw_output=!command;
+    unsigned idle=0;
+    for(unsigned i=0;i<2400;++i) {
+        if(pump(s,fd,raw,50)){saw_output=true;idle=0;}
+        else ++idle;
+        if(saw_output&&idle>=6&&prompt_ready(s))return;
+    }
+    fprintf(stderr,"LIVE_PROMPT_TIMEOUT row=%u col=%u bracketed=%d\n",s->row,s->column,s->bracketed_paste);
+    assert(false);
+}
+static void run_command(struct elite_screen *s,int fd,FILE *raw,const char *cmd) {
+    fprintf(stderr,"LIVE_COMMAND %s\n",cmd);
+    send_all(fd,cmd,strlen(cmd));send_all(fd,"\n",1);
+    await_prompt(s,fd,raw,true);
+    fprintf(stderr,"LIVE_COMMAND_DONE linear=%d footer=%d row=%u col=%u history=%u\n",
+            s->linear,s->footer,s->row,s->column,s->history_count);
+}
+static void check(struct elite_screen *s,const char *marker,unsigned step) {
+    if(!contains_marker(s,marker)) {
+        fprintf(stderr,"LIVE_REFLOW_LOSS step=%u linear=%d footer=%d rows=%u cols=%u cursor=%u,%u\n",
+                step,s->linear,s->footer,s->rows,s->columns,s->row,s->column);
+        assert(false);
+    }
+}
+int main(int argc,char **argv) {
+    assert(argc==2);FILE *raw=fopen(argv[1],"wb");assert(raw);
+    char *const args[]={"docker","run","--rm","-it","-e","TERM=xterm-256color","-e","LANG=C.UTF-8","-e","COLORTERM=truecolor",
+        "-e","PS1=\\[\\e[96m\\]╭─ \\[\\e[1;97m\\]Terminal Elite \\[\\e[96m\\]◆ \\[\\e[94m\\]$PWD\\[\\e[0m\\]\\n\\[\\e[96m\\]╰─ ⟫\\[\\e[0m\\] ",
+        "-e","PROMPT_COMMAND=__elite_saved_ps1=$PS1; unset PROMPT_COMMAND; if [ -r \"$HOME/.bashrc\" ]; then . \"$HOME/.bashrc\"; fi; PS1=$__elite_saved_ps1; unset __elite_saved_ps1; if [ -x /usr/bin/dircolors ] && [ -z \"${LS_COLORS:-}\" ]; then eval \"$(/usr/bin/dircolors -b)\"; fi; if ! alias ls >/dev/null 2>&1; then alias ls='ls --color=auto'; fi",
+        "elite-apt-interactive:ci","/bin/bash","--noprofile","--norc","-i",NULL};
+    struct elite_pty pty;assert(elite_pty_start(&pty,"/usr/bin/docker",args,environ,"/tmp",32,88)==0);
+    assert(fcntl(pty.master,F_SETFL,fcntl(pty.master,F_GETFL)|O_NONBLOCK)==0);
+    struct elite_screen *s=elite_screen_create(32,88);assert(s);
+    await_prompt(s,pty.master,raw,false);
+    run_command(s,pty.master,raw,"stty rows 32 cols 88; stty size");
+    run_command(s,pty.master,raw,"sudo apt update");
+    run_command(s,pty.master,raw,"sudo apt install --reinstall -y tree");
+    run_command(s,pty.master,raw,"tree --version");
+    run_command(s,pty.master,raw,"tree -L 1 /usr");
+    run_command(s,pty.master,raw,"printf '%s%s\\n' 'SESSAO_1_ABCDEFGHIJKLMNOPQRSTUVWXYZ_' '0123456789_abcdefghijklmnopqrstuvwxyz_FIM'");
+    const char *marker="SESSAO_1_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789_abcdefghijklmnopqrstuvwxyz_FIM";
+    check(s,marker,0);
+    const unsigned widths[]={72,60,48,36,24,18,14,10,14,18,24,36,48,60,72,88};
+    for(unsigned cycle=0;cycle<3;++cycle)for(unsigned i=0;i<sizeof(widths)/sizeof(widths[0]);++i) {
+        unsigned cols=widths[i],rows=32*cols/88;
+        if(rows<2)rows=2;
+        struct elite_screen *next=elite_screen_resize_copy(s,rows,cols);assert(next);
+        assert(elite_pty_resize(pty.master,rows,cols)==0);
+        elite_screen_destroy(s);s=next;
+        check(s,marker,1+cycle*32+i*2);
+        for(unsigned k=0;k<8;k++)pump(s,pty.master,raw,25);
+        check(s,marker,2+cycle*32+i*2);
+        fprintf(stderr,"LIVE_ZOOM_OK cycle=%u rows=%u cols=%u linear=%d cursor=%u,%u\n",
+                cycle,rows,cols,s->linear,s->row,s->column);
+    }
+    send_all(pty.master,"exit\n",5);
+    close(pty.master);kill(pty.child,SIGHUP);waitpid(pty.child,NULL,0);
+    elite_screen_destroy(s);fclose(raw);puts("LIVE_BASH_SUDO_APT_SIGWINCH_OK");return 0;
+}
