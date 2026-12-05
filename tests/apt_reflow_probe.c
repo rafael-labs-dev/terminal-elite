@@ -68,9 +68,12 @@ static void verify_transcript(const struct transcript *expected,const struct eli
     free(actual.cells);assert(match);
 }
 int main(int argc,char **argv) {
-    assert(argc==2);
+    assert(argc==5);
+    unsigned initial_rows=(unsigned)strtoul(argv[2],NULL,10);
+    unsigned initial_cols=(unsigned)strtoul(argv[3],NULL,10);
+    const char *package=argv[4];
     FILE *f=fopen(argv[1],"rb");assert(f);
-    struct elite_screen *s=elite_screen_create(32,88);assert(s);
+    struct elite_screen *s=elite_screen_create(initial_rows,initial_cols);assert(s);
     unsigned char recent[80]={0};size_t total=0;int b;
     while((b=fgetc(f))!=EOF) {
         unsigned char byte=(unsigned char)b;
@@ -87,8 +90,11 @@ int main(int argc,char **argv) {
     fclose(f);
     const char *marker="SESSION_1_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789_abcdefghijklmnopqrstuvwxyz_FIM";
     assert(contains_marker(s,marker));
-    assert(contains_marker(s,"Unpacking tree"));
-    assert(contains_marker(s,"Setting up tree"));
+    char unpacking[128],setting[128];
+    assert(snprintf(unpacking,sizeof(unpacking),"Unpacking %s",package)>0);
+    assert(snprintf(setting,sizeof(setting),"Setting up %s",package)>0);
+    assert(contains_marker(s,unpacking));
+    assert(contains_marker(s,setting));
     assert(contains_marker(s,"Terminal Elite"));
     assert(s->linear);
     struct transcript expected=snapshot(s);
@@ -97,9 +103,11 @@ int main(int argc,char **argv) {
     /* Compare every occupied cell, including combining marks, explicit
      * spaces, color and style, and every hard logical break. Ignore only
      * unoccupied viewport padding beyond the end of the transcript. */
-    const unsigned widths[]={66,40,24,14,10,14,24,40,66,88};
+    const unsigned widths[]={66,40,24,14,10,14,24,40,66,initial_cols};
     for(unsigned cycle=0;cycle<3;cycle++)for(unsigned i=0;i<sizeof(widths)/sizeof(widths[0]);i++) {
-        unsigned cols=widths[i];struct elite_screen *n=elite_screen_resize_copy(s,32,cols);assert(n);
+        unsigned cols=widths[i],rows=initial_rows*cols/initial_cols;
+        if(rows<2)rows=2;
+        struct elite_screen *n=elite_screen_resize_copy(s,rows,cols);assert(n);
         elite_screen_destroy(s);s=n;
         verify_transcript(&expected,s,cycle,cols);
         if(!contains_marker(s,marker)) {
