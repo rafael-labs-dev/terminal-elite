@@ -82,8 +82,8 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         return new PackageCatalogDialog.Detail(current,candidate,policy,present!=null&&present.protectedPackage,upgradable);
     }
 
-    /** Background removal uses the actual APT prompt; no unreviewed cascade or automatic cleanup. */
-    public interface RemovalLog {void update(String stage,String output);}
+    /** Output and stage from the actual background APT process. */
+    public interface OperationLog {void update(String stage,String output);}
     static boolean singleRemoval(String output,String name){
         java.util.regex.Matcher plan=java.util.regex.Pattern.compile(
             "(?m)^The following packages will be REMOVED:\\s*\\n((?:[ \\t]+[^\\n]+\\n)+)").matcher(output);
@@ -91,7 +91,9 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         return java.util.regex.Pattern.compile("(?m)^0 upgraded, 0 newly installed, 1 to remove and [0-9]+ not upgraded\\.$").matcher(output).find()
             &&!output.contains("WARNING:")&&!output.contains("essential packages");
     }
-    public void removeInBackground(String name,char[] secret,RemovalLog log)throws IOException{
+    public void changeInBackground(PackageCatalogDialog.Change change,String name,char[] secret,OperationLog log)throws IOException{
+        boolean installing=change==PackageCatalogDialog.Change.INSTALL;
+        String action=installing?"instalação":"remoção";
         Process process=null;byte[] password=null;
         java.util.concurrent.ScheduledExecutorService deadline=java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
         java.util.concurrent.atomic.AtomicBoolean decision=new java.util.concurrent.atomic.AtomicBoolean(false);
@@ -101,9 +103,15 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             DebianAccount.Profile profile=account.current();
             require(profile==null||!profile.defaultUser||profile.admin,"A conta atual não possui privilégios administrativos");
             PackageCatalogDialog.Detail d=detail(name);
-            require(d.installed!=null&&!d.protectedPackage,"Pacote não instalado ou protegido");
-            require(!("sudo".equals(name)&&profile!=null&&profile.admin),"O sudo é necessário para a conta administrativa");
-            require(account.root(30,"/usr/bin/dpkg","--audit").trim().isEmpty(),"DPKG requer recuperação antes da remoção");
+            if(installing){
+                require(d.installed==null,"Pacote já instalado");
+                require(d.candidate!=null,"Nenhuma versão candidata disponível; atualize os índices");
+                account.network();
+            }else{
+                require(d.installed!=null&&!d.protectedPackage,"Pacote não instalado ou protegido");
+                require(!("sudo".equals(name)&&profile!=null&&profile.admin),"O sudo é necessário para a conta administrativa");
+            }
+            require(account.root(30,"/usr/bin/dpkg","--audit").trim().isEmpty(),"DPKG requer recuperação antes da "+action);
             account.root(30,"/usr/bin/apt-get","check");
             List<String> command=new ArrayList<>();
             boolean personal=profile!=null&&profile.defaultUser;
@@ -123,20 +131,28 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             Collections.addAll(command,"/usr/bin/env","LC_ALL=C","DEBIAN_FRONTEND=noninteractive","/usr/bin/apt-get",
                 "-o","Dpkg::Use-Pty=0","-o","APT::Color=0","-o","APT::Get::Assume-Yes=false",
                 "-o","APT::Get::Assume-No=false","-o","APT::Get::AutomaticRemove=false",
-                "-o","APT::Get::Allow-Remove-Essential=false","-o","APT::Get::Allow-Change-Held-Packages=false",
-                "remove","--",name+"-");
-            log.update(password!=null?"Autenticando conta administrativa":"Aguardando plano real do APT","");
+                "-o","APT::Get::Allow-Remove-Essential=false","-o","APT::Get::Allow-Change-Held-Packages=false");
+            if(installing){
+                Collections.addAll(command,"--assume-yes","--no-remove","-o","Acquire::Retries=1",
+                    "-o","Acquire::http::Timeout=20","-o","Acquire::https::Timeout=20",
+                    "-o","APT::Get::AllowUnauthenticated=false","-o","Acquire::AllowInsecureRepositories=false",
+                    "-o","APT::Get::Allow-Downgrades=false","install","--",name+"="+d.candidate);
+            }else{
+                Collections.addAll(command,"remove","--",name+"-");
+            }
+            log.update(installing?"Instalando pacote":password!=null?"Autenticando conta administrativa":"Aguardando plano real do APT","");
             process=account.command(personal?profile.uid+":"+profile.gid:"0:0",personal?profile.guestHome():"/root",
                 command.toArray(new String[0])).start();
             final Process pending=process;
             // Only expire the pre-confirmation phase; never kill a running DPKG transaction on a timer.
-            deadline.schedule(()->{if(decision.compareAndSet(false,true)){expired.set(true);pending.destroy();}},60,java.util.concurrent.TimeUnit.SECONDS);
+            if(!installing)deadline.schedule(()->{if(decision.compareAndSet(false,true)){expired.set(true);pending.destroy();}},60,java.util.concurrent.TimeUnit.SECONDS);
             boolean approved=false,answered=false;
             int authPrompts=0;
             StringBuilder prefix=new StringBuilder(),chunk=new StringBuilder();
             try(java.io.OutputStream input=process.getOutputStream();
                 java.io.Reader output=new java.io.InputStreamReader(process.getInputStream(),java.nio.charset.StandardCharsets.UTF_8)){
                 if(password!=null){input.write(password);input.flush();Arrays.fill(password,(byte)0);}
+                if(installing)closeAptInput(input);
                 for(int ch;(ch=output.read())!=-1;){
                     char c=(char)ch;if(c=='\r')c='\n';
                     if(c!='\n'&&c!='\t'&&Character.isISOControl(c))continue;
@@ -159,11 +175,11 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                                 throw new IOException("Senha administrativa incorreta. Tente novamente.");
                             }
                         }
-                        if(prefix.length()>=65536||(prefix.length()>=5&&prefix.substring(prefix.length()-5).equals("[Y/n]"))){
+                        if(!installing&&(prefix.length()>=65536||(prefix.length()>=5&&prefix.substring(prefix.length()-5).equals("[Y/n]")))){
                             approved=decision.compareAndSet(false,true)&&prefix.length()<65536&&singleRemoval(prefix.toString(),name);
                             deadline.shutdownNow();
                             answered=true;
-                            input.write((approved?"y\n":"n\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));input.flush();closeRemovalInput(input);
+                            input.write((approved?"y\n":"n\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));input.flush();closeAptInput(input);
                             log.update(approved?"Removendo pacote":"Plano não autorizado; operação recusada","");
                         }
                     }
@@ -175,19 +191,23 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             }
             int code=process.waitFor();
             require(!expired.get(),"Tempo limite antes da confirmação do APT. Nenhuma remoção foi autorizada.");
-            require(approved&&code==0,"Remoção não confirmada pelo APT (código "+code+"). Nenhuma remoção em cascata é autorizada.");
+            if(installing)require(code==0,"Instalação não concluída pelo APT (código "+code+"). Consulte o log.");
+            else require(approved&&code==0,"Remoção não confirmada pelo APT (código "+code+"). Nenhuma remoção em cascata é autorizada.");
             log.update("Validando DPKG e dependências","");
-            require(account.root(30,"/usr/bin/dpkg","--audit").trim().isEmpty(),"DPKG requer recuperação após remoção");
+            require(account.root(30,"/usr/bin/dpkg","--audit").trim().isEmpty(),"DPKG requer recuperação após a "+action);
             log.update(null,account.root(30,"/usr/bin/apt-get","check")+"\n");
-            require(!installed().containsKey(name),"O pacote ainda consta como instalado");
-        }catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException("Remoção interrompida; verifique o DPKG",e);}
+            if(installing){
+                String status=account.root(30,"/usr/bin/dpkg-query","-W","-f=${db:Status-Status} ${Version}","--",name);
+                require(status.trim().equals("installed "+d.candidate),"O DPKG não confirmou a versão instalada");
+            }else require(!installed().containsKey(name),"O pacote ainda consta como instalado");
+        }catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException("Operação interrompida; verifique o DPKG",e);}
         catch(IOException e){if(expired.get())throw new IOException("Tempo limite antes da confirmação do APT. Nenhuma remoção foi autorizada.",e);throw e;}
         finally{deadline.shutdownNow();Arrays.fill(secret,'\0');if(password!=null)Arrays.fill(password,(byte)0);
             if(process!=null&&process.isAlive())process.destroy();
         }
     }
 
-    private static void closeRemovalInput(java.io.OutputStream input)throws IOException{input.close();}
+    private static void closeAptInput(java.io.OutputStream input)throws IOException{input.close();}
     public boolean canManage()throws IOException{
         DebianAccount.Profile p=account.current();return p==null||!p.defaultUser||p.admin;
     }

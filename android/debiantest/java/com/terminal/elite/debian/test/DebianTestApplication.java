@@ -58,9 +58,9 @@ public final class DebianTestApplication extends Application implements androidx
     }
     public synchronized DebianPackages packages()throws IOException{return new DebianPackages(this,prepare(),account());}
     public synchronized String packageStatus(){
-        com.terminal.elite.product.PackageCatalogDialog.RemovalState removal=removalState;
-        if(removal!=null)return removal.stage;
-        if(packageOperation==null){removal=removalState();return removal==null?null:removal.stage;}
+        com.terminal.elite.product.PackageCatalogDialog.ChangeState background=changeState;
+        if(background!=null)return background.stage;
+        if(packageOperation==null){background=changeState();return background==null?null:background.stage;}
         com.terminal.elite.engine.SessionController c=packageOperation.controller();
         return c.isTerminated()?"Última operação: "+(c.exitCode()==null?"interrompida":c.exitCode()==0?"concluída (código 0)":"falha (código "+c.exitCode()+")"):"Operação APT em execução. Consulte a sessão.";
     }
@@ -94,18 +94,19 @@ public final class DebianTestApplication extends Application implements androidx
     }
     public synchronized void releaseUpdateFreeze(){updateFrozen=false;autoAttempted=false;}
 
-    private volatile com.terminal.elite.product.PackageCatalogDialog.RemovalState removalState;
-    public com.terminal.elite.product.PackageCatalogDialog.RemovalState removalState(){
-        com.terminal.elite.product.PackageCatalogDialog.RemovalState current=removalState;
+    private volatile com.terminal.elite.product.PackageCatalogDialog.ChangeState changeState;
+    public com.terminal.elite.product.PackageCatalogDialog.ChangeState changeState(){
+        com.terminal.elite.product.PackageCatalogDialog.ChangeState current=changeState;
         if(current==null&&getSharedPreferences("elite-package-removal",MODE_PRIVATE).getBoolean("pending",false))
-            return new com.terminal.elite.product.PackageCatalogDialog.RemovalState(false,false,
+            return new com.terminal.elite.product.PackageCatalogDialog.ChangeState(false,false,
                 "Operação anterior interrompida. Verifique o DPKG antes de tentar novamente.","");
         return current;
     }
-    public boolean removalPasswordRequired()throws IOException{
+    public boolean packagePasswordRequired()throws IOException{
         DebianAccount.Profile p=account().current();return p!=null&&p.defaultUser&&!p.passwordless;
     }
-    public synchronized void startBackgroundRemoval(String name,char[] secret)throws IOException{
+    public synchronized void startBackgroundChange(com.terminal.elite.product.PackageCatalogDialog.Change change,String name,char[] secret)throws IOException{
+        boolean installing=change==com.terminal.elite.product.PackageCatalogDialog.Change.INSTALL;
         try{
             requireUnfrozen();
             if(packagePreparing||(packageOperation!=null&&!packageOperation.controller().isTerminated()))
@@ -113,23 +114,23 @@ public final class DebianTestApplication extends Application implements androidx
             if(!getSharedPreferences("elite-package-removal",MODE_PRIVATE).edit().putBoolean("pending",true).commit())
                 throw new IOException("Não foi possível registrar a operação");
             packagePreparing=true;
-            removalState=new com.terminal.elite.product.PackageCatalogDialog.RemovalState(true,false,"Preparando remoção de "+name,"");
+            changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(true,false,(installing?"Preparando instalação de ":"Preparando remoção de ")+name,"");
             new Thread(()->{
                 try{
-                    packages().removeInBackground(name,secret,(stage,output)->{
-                        com.terminal.elite.product.PackageCatalogDialog.RemovalState previous=removalState;
+                    packages().changeInBackground(change,name,secret,(stage,output)->{
+                        com.terminal.elite.product.PackageCatalogDialog.ChangeState previous=changeState;
                         String logs=previous.logs+output;
                         if(logs.length()>32768)logs=logs.substring(logs.length()-32768);
-                        removalState=new com.terminal.elite.product.PackageCatalogDialog.RemovalState(true,false,stage==null?previous.stage:stage,logs);
+                        changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(true,false,stage==null?previous.stage:stage,logs);
                     });
                     if(!getSharedPreferences("elite-package-removal",MODE_PRIVATE).edit().remove("pending").commit())
-                        throw new IOException("Remoção executada, mas registro final não confirmado");
-                    synchronized(this){packagePreparing=false;removalState=new com.terminal.elite.product.PackageCatalogDialog.RemovalState(false,true,"Remoção validada",removalState.logs);}
+                        throw new IOException("Operação executada, mas registro final não confirmado");
+                    synchronized(this){packagePreparing=false;changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(false,true,installing?"Instalação validada":"Remoção validada",changeState.logs);}
                 }catch(IOException|RuntimeException e){
-                    synchronized(this){packagePreparing=false;removalState=new com.terminal.elite.product.PackageCatalogDialog.RemovalState(false,false,
-                        "Falha: "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage()),removalState.logs);}
+                    synchronized(this){packagePreparing=false;changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(false,false,
+                        "Falha: "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage()),changeState.logs);}
                 }finally{java.util.Arrays.fill(secret,'\0');}
-            },"elite-apt-removal").start();
+            },"elite-apt-background").start();
         }catch(IOException|RuntimeException e){java.util.Arrays.fill(secret,'\0');throw e;}
     }
 
@@ -140,7 +141,7 @@ public final class DebianTestApplication extends Application implements androidx
             requireUnfrozen();
             if(packagePreparing||(packageOperation!=null&&!packageOperation.controller().isTerminated()))throw new IOException("Já existe uma operação APT nesta central");
             packagePreparing=true;
-            removalState=null;
+            changeState=null;
         }
         try{
             DebianEnvironment r=prepare();DebianAccount.Profile profile=account().current();

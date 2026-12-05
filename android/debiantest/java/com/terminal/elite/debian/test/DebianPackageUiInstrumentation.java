@@ -68,6 +68,12 @@ public final class DebianPackageUiInstrumentation extends Instrumentation {
         return false;
     }
     private void window(String text)throws Exception{until(()->clickWindow(text),15,"Confirmation control missing: "+text);}
+    private void observeResult(String text)throws Exception{
+        until(()->{
+            AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+            return root!=null&&!root.findAccessibilityNodeInfosByText(text).isEmpty();
+        },15,"Result text not displayed: "+text);
+    }
     private boolean hasText(View view,String value){
         if(view instanceof TextView&&((TextView)view).getText().toString().contains(value))return true;
         if(view instanceof ViewGroup){ViewGroup group=(ViewGroup)view;for(int i=0;i<group.getChildCount();i++)if(hasText(group.getChildAt(i),value))return true;}
@@ -135,16 +141,40 @@ public final class DebianPackageUiInstrumentation extends Instrumentation {
             phase="refresh";open(a);long previous=owner.sessions().selectedId();press(a,"Atualizar lista");window("Abrir no terminal");complete(owner,previous);
             phase="cancel";open(a);queryTree(a);window("Instalar");window("Cancelar");
             check(owner.packages().detail("tree").installed==null,"Cancellation changed package state");
-            phase="install";queryTree(a);window("Instalar");previous=owner.sessions().selectedId();window("Abrir no terminal");complete(owner,previous);
+            phase="install";queryTree(a);window("Instalar");previous=owner.sessions().selectedId();
+            int installCount=owner.sessions().entries().size();
+            observeResult("Instalar tree?");window("Instalar");
+            until(()->{
+                AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+                if(root==null)return false;
+                return root.findAccessibilityNodeInfosByText("Fechar").stream().anyMatch(n->
+                    n.getText()!=null&&"Fechar".contentEquals(n.getText())&&!n.isEnabled());
+            },15,"Install progress dialog did not block closing while active");
+            until(()->owner.changeState()!=null&&!owner.changeState().running,180,"Background install did not finish");
+            check(owner.changeState().success,"Background install failed: "+owner.changeState().stage+" "+owner.changeState().logs);
+            check(!owner.changeState().logs.isEmpty(),"APT output missing");
+            check(owner.sessions().selectedId()==previous&&owner.sessions().entries().size()==installCount,"Install created or selected a terminal session");
             check(owner.packages().detail("tree").installed!=null,"Install not reflected");
-            phase="remove";open(a);queryTree(a);window("Remover");window("Cancelar");
+            observeResult("Instalação validada");window("Fechar");
+            phase="remove";queryTree(a);window("Remover");window("Cancelar");
             check(owner.packages().detail("tree").installed!=null,"Removal cancellation altered package");
             queryTree(a);window("Remover");previous=owner.sessions().selectedId();int count=owner.sessions().entries().size();window("Confirmar remoção");
-            until(()->owner.removalState()!=null&&!owner.removalState().running,180,"Background removal did not finish");
-            check(owner.removalState().success,"Background removal failed: "+owner.removalState().stage+" "+owner.removalState().logs);
+            until(()->owner.changeState()!=null&&!owner.changeState().running,180,"Background removal did not finish");
+            check(owner.changeState().success,"Background removal failed: "+owner.changeState().stage+" "+owner.changeState().logs);
             check(owner.sessions().selectedId()==previous&&owner.sessions().entries().size()==count,"Removal created or selected a terminal session");
             check(owner.packages().detail("tree").installed==null,"Removal not reflected");
+            observeResult("Remoção validada");window("Fechar");
+            phase="install error";queryTree(a);window("Instalar");observeResult("Instalar tree?");
+            // APT state can change after the dialog opens. Simulate a successful
+            // concurrent installation in this isolated Debian before confirming.
+            owner.packages().changeInBackground(PackageCatalogDialog.Change.INSTALL,"tree",new char[0],(stage,log)->{});
+            window("Instalar");
+            until(()->owner.changeState()!=null&&!owner.changeState().running,30,"Background install error did not finish");
+            check(!owner.changeState().success&&owner.changeState().stage.contains("Pacote já instalado"),"APT precondition error missing");
+            observeResult("Falha: Pacote já instalado");
+            check(owner.sessions().selectedId()==previous&&owner.sessions().entries().size()==count,"Install error changed terminal sessions");
             window("Fechar");
+            owner.packages().changeInBackground(PackageCatalogDialog.Change.REMOVE,"tree",new char[0],(stage,log)->{});
             phase="check";previous=owner.sessions().selectedId();
             final long beforeCheck=previous;
             final int beforeCount=owner.sessions().entries().size();
