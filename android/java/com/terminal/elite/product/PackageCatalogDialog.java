@@ -103,7 +103,7 @@ public final class PackageCatalogDialog {
             activity=a;source=src;operation=op;admin=allowed;backgroundChange=background;passwordRequired=needsPassword;
             initialStatus=(operationStatus==null?"":operationStatus+"\n")+(admin?"As alterações usam o APT real.":"Conta sem privilégios administrativos: somente consulta.");
             LinearLayout content=new LinearLayout(a);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(a,16),dp(a,4),dp(a,16),dp(a,6));
-            content.addView(label(a,"APT e DPKG do ambiente Debian. Remoções na central; outras operações administrativas no terminal.",13,0xffc0cfde));
+            content.addView(label(a,"APT e DPKG do ambiente Debian. Instalação e remoção nesta central. As demais transações APT usam o terminal.",13,0xffc0cfde));
             search=new EditText(a);search.setSingleLine(true);search.setHint("Pesquisar pacotes");search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);EliteDialogs.field(search);
             content.addView(search,new LinearLayout.LayoutParams(-1,-2));
             LinearLayout queryBar=new LinearLayout(a);find=actionButton(a,"Pesquisar");updates=actionButton(a,"Atualizações");
