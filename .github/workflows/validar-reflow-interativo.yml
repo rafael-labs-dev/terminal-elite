@@ -15,7 +15,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   interactive-reflow:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -24,6 +28,7 @@ jobs:
       - name: Preparar Debian descartavel
         run: |
           set -euo pipefail
+          uname -m
           docker pull debian:13-slim
           docker image inspect debian:13-slim --format '{{json .RepoDigests}}'
           docker build -t elite-apt-interactive:ci - <<'DOCKER'
@@ -42,7 +47,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: live-debian-pty
+          name: live-debian-pty-${{ matrix.runner }}
           path: "${{ runner.temp }}/live-reflow*.bin"
           retention-days: 1
           if-no-files-found: warn
