@@ -269,7 +269,7 @@ const struct elite_cell *elite_screen_history_row(const struct elite_screen *s, 
 /* Packed metadata for a coherent snapshot: used columns (bits 0-9),
  * soft break (bit 10). Unknown/addressed layout exposes physical lines. */
 static unsigned pack_row_info(const struct elite_screen *s,struct row_meta meta) {
-    if(!s->linear || s->alternate_active) return s->columns;
+    if(meta.fixed || s->alternate_active) return s->columns;
     return min(meta.used,s->columns) | (meta.soft?1024U:0U);
 }
 unsigned elite_screen_row_info(const struct elite_screen *s,unsigned row) {
@@ -287,8 +287,8 @@ unsigned elite_screen_history_row_info(const struct elite_screen *s,size_t index
  * even when arbitrary addressing makes logical reflow unsafe. Keep explicit
  * spaces, wide continuations, concealed glyphs and visible styled blanks.
  * Do not infer logical wraps or alter full-width alternate-screen copying. */
-static unsigned selection_info(const struct elite_screen *s,const struct elite_cell *line,unsigned info) {
-    if(s->linear || s->alternate_active || !line) return info;
+static unsigned selection_info(const struct elite_screen *s,const struct elite_cell *line,unsigned info,bool fixed) {
+    if(!fixed || s->alternate_active || !line) return info;
     unsigned used=s->columns;
     while(used) {
         const struct elite_cell *cell=&line[used-1];
@@ -301,11 +301,12 @@ static unsigned selection_info(const struct elite_screen *s,const struct elite_c
 }
 unsigned elite_screen_selection_row_info(const struct elite_screen *s,unsigned row) {
     if(!s || row>=s->rows) return 0;
-    return selection_info(s,s->cells+(size_t)row*s->columns,elite_screen_row_info(s,row));
+    return selection_info(s,s->cells+(size_t)row*s->columns,elite_screen_row_info(s,row),s->meta[row].fixed);
 }
 unsigned elite_screen_history_selection_row_info(const struct elite_screen *s,size_t index) {
     const struct elite_cell *line=elite_screen_history_row(s,index);
-    return line?selection_info(s,line,elite_screen_history_row_info(s,index)):0;
+    return line?selection_info(s,line,elite_screen_history_row_info(s,index),
+        s->history_meta[(s->history_start+index)%s->history_capacity].fixed):0;
 }
 static bool history_append(struct elite_screen *s, const struct elite_cell *line, struct row_meta meta) {
     if (!history_allocate(s)) return false;
@@ -355,13 +356,31 @@ static void scroll(struct elite_screen *s, unsigned top, unsigned bottom,
     }
 }
 
+/* Cursor addressing and mutations affect individual rows, not the
+ * layout eligibility of the entire primary buffer. */
+static void fixed_row(struct elite_screen *s,unsigned row) {
+    if(row>=s->rows || s->alternate_active)return;
+    if(row)s->meta[row-1].soft=false;
+    else if(s->history_count)
+        s->history_meta[(s->history_start+s->history_count-1)%s->history_capacity].soft=false;
+    s->meta[row].fixed=true;
+    s->meta[row].soft=false;
+}
+static void fixed_range(struct elite_screen *s,unsigned first,unsigned last) {
+    for(unsigned r=first;r<=last&&r<s->rows;++r)fixed_row(s,r);
+}
+static bool normal_primary(const struct elite_screen *s) {
+    return !s->alternate_active&&!s->origin&&!s->insert&&s->autowrap&&
+        s->top==0&&s->bottom==s->rows-1;
+}
 static void advance_line(struct elite_screen *s, bool soft) {
     if(s->input_region.repainting && s->row+1<s->rows &&
        (s->meta[s->row+1].used || s->meta[s->row+1].soft) &&
        s->meta[s->row].soft!=soft) {
         s->linear=false;s->input_region=(struct elite_reflow_edit_region){0};
     }
-    s->meta[s->row].soft = soft;
+    bool physical=s->meta[s->row].fixed;
+    s->meta[s->row].soft = soft&&!physical;
     s->last_valid = s->pending_joiner = false;
     s->wrap = false;
     if (s->row == s->bottom) {
@@ -369,7 +388,7 @@ static void advance_line(struct elite_screen *s, bool soft) {
             (s->bottom == s->rows - 1 ||
              (s->footer==FOOTER_OUTPUT && s->bottom+2==s->rows))) {
             struct row_meta completed=s->meta[0];
-            if(!s->linear && s->footer!=FOOTER_OUTPUT)
+            if(completed.fixed)
                 completed=(struct row_meta){.used=s->columns,.fixed=true};
             (void)history_append(s,s->cells,completed);
         }
@@ -377,6 +396,16 @@ static void advance_line(struct elite_screen *s, bool soft) {
     }
     else if (s->row + 1 < s->rows) s->row++;
     else s->linear=false;
+    if(soft&&physical)fixed_row(s,s->row);
+    /* A fresh hard-break append row is independent of earlier addressed
+     * output. Recover the parser's tail-edit proof locally. */
+    if(!soft&&s->column==0&&normal_primary(s)&&s->footer==FOOTER_NONE&&
+       !s->meta[s->row].used&&!s->meta[s->row].fixed) {
+        bool empty_tail=true;
+        for(unsigned r=s->row+1;r<s->rows;++r)
+            if(s->meta[r].used||s->meta[r].fixed)empty_tail=false;
+        if(empty_tail)s->linear=true;
+    }
 }
 /* Horizontal editing by Readline on its single physical input row.
  * The earlier transcript is still sequential. Do not extend this to
@@ -386,14 +415,14 @@ static void advance_line(struct elite_screen *s, bool soft) {
 static unsigned linear_end_row(const struct elite_screen *s) {
     unsigned end=s->row;
     for(unsigned row=s->row+1;row<s->rows;++row)
-        if(s->meta[row].used || s->meta[row].soft) end=row;
+        if(s->meta[row].used || s->meta[row].soft || s->meta[row].fixed) end=row;
     return end;
 }
 
 static bool sequential_tail_row(const struct elite_screen *s) {
     return s->linear && !s->alternate_active &&
            !s->origin && !s->insert && s->autowrap && !s->top &&
-           s->bottom==s->rows-1 && !s->meta[s->row].soft &&
+           s->bottom==s->rows-1 && !s->meta[s->row].soft && !s->meta[s->row].fixed &&
            s->row==linear_end_row(s);
 }
 
@@ -435,12 +464,14 @@ static bool footer_tail(const struct elite_screen *s) {
 static void line_feed(struct elite_screen *s) {
     if(s->footer!=FOOTER_NONE && (s->footer!=FOOTER_OUTPUT || s->column!=0))
         s->footer=FOOTER_NONE;
-    if(s->column!=0) s->linear=false;
+    if(s->column!=0) {s->linear=false;fixed_row(s,s->row);}
     advance_line(s,false);
 }
 
 static void reverse_index(struct elite_screen *s) {
     s->linear=false;
+    if(s->row==s->top)fixed_range(s,s->top,s->bottom);
+    else if(s->row)fixed_row(s,s->row-1);
     s->last_valid = s->pending_joiner = false;
     s->wrap = false;
     if (s->row == s->top) scroll(s, s->top, s->bottom, 1, true);
@@ -448,7 +479,7 @@ static void reverse_index(struct elite_screen *s) {
 }
 
 static void edit_chars(struct elite_screen *s, unsigned n, bool insert) {
-    s->linear=false;
+    s->linear=false;fixed_row(s,s->row);
     size_t cursor = (size_t)s->row * s->columns + s->column;
     unsigned available = s->columns - s->column;
     n = min(n, available);
@@ -716,6 +747,7 @@ static void put(struct elite_screen *s, uint32_t codepoint) {
             if(s->footer==FOOTER_OUTPUT)s->footer=FOOTER_NONE;
         }
     }
+    if(!s->linear && s->footer==FOOTER_NONE)fixed_row(s,s->row);
     if (s->insert) edit_chars(s, width, true);
     erase(s,offset,offset+width);
     s->cells[offset] = (struct elite_cell){.codepoint=codepoint,.foreground=s->foreground,
@@ -786,7 +818,7 @@ static struct elite_reflow_source reflow_source(struct reflow_source_context *ct
     const struct row_meta *meta=primary?s->primary_meta:s->meta;
     unsigned end=cursor;
     for(unsigned r=cursor+1;r<s->rows;++r)
-        if(meta[r].used||meta[r].soft)end=r;
+        if(meta[r].used||meta[r].soft||meta[r].fixed)end=r;
     return (struct elite_reflow_source){
         .context=ctx,.row_at=reflow_source_row,
         .count=(size_t)s->history_count+end+1,
@@ -803,8 +835,16 @@ static struct elite_reflow_source reflow_source(struct reflow_source_context *ct
 /* The alternate grid has its own geometry; it must never select the
  * layout policy of the dormant primary transcript. On allocation or
  * emission failure the outer resize transaction retains the old screen. */
+static bool logical_viewport(const struct row_meta *meta,unsigned rows,unsigned cursor) {
+    for(unsigned r=0;r<rows;++r)
+        if(!meta[r].fixed&&(meta[r].used||meta[r].soft||r==cursor))return true;
+    return false;
+}
 static int reflow_saved_primary(const struct elite_screen *old,struct elite_screen *next) {
-    if(!old->alternate_active || !old->primary_linear || next->columns<2)return 0;
+    if(!old->alternate_active || next->columns<2 ||
+       old->primary_origin||old->primary_insert||!old->primary_autowrap||
+       old->primary_top||old->primary_bottom!=old->rows-1||
+       !logical_viewport(old->primary_meta,old->rows,old->primary_row))return 0;
     struct reflow_source_context ctx={.screen=old,.saved_primary=true};
     struct elite_reflow_source source=reflow_source(&ctx);
     struct elite_cell scratch[DIMENSION_LIMIT];
@@ -830,7 +870,7 @@ static int reflow_saved_primary(const struct elite_screen *old,struct elite_scre
     next->primary_row=(unsigned)(emitted.cursor.row-first);
     next->primary_column=emitted.cursor.column;
     next->primary_wrap=emitted.cursor.wrap;
-    next->primary_linear=true;
+    next->primary_linear=!next->primary_meta[next->primary_row].fixed;
     return 1;
 }
 
@@ -933,7 +973,8 @@ struct elite_screen *elite_screen_resize_copy(const struct elite_screen *old,
     /* Reflow a proven sequential transcript, including content after
      * a temporarily repositioned cursor. Addressed layouts and cases
      * that cannot retain the cursor in the viewport keep the grid policy. */
-    if(old->linear && !old->alternate_active && columns>=2) {
+    if(normal_primary(old)&&columns>=2&&
+       logical_viewport(old->meta,old->rows,old->row)) {
         struct reflow_source_context ctx={.screen=old};
         struct elite_reflow_source source=reflow_source(&ctx);
         struct elite_cell scratch[DIMENSION_LIMIT];
@@ -954,6 +995,7 @@ struct elite_screen *elite_screen_resize_copy(const struct elite_screen *old,
             next->row=(unsigned)(emitted.cursor.row-first);
             next->column=emitted.cursor.column;
             next->wrap=emitted.cursor.wrap;
+            next->linear=!next->meta[next->row].fixed;
             if(emitted.target.mapped && emitted.target.row>=first &&
                emitted.target.row-first<rows) {
                 next->last_cell=(emitted.target.row-first)*columns+emitted.target.column;
@@ -991,6 +1033,8 @@ struct elite_screen *elite_screen_resize_copy(const struct elite_screen *old,
     for (unsigned r = 0; r < min(rows, old->rows-shift); ++r) {
         memcpy(next->cells + (size_t)r * columns,
                old->cells + (size_t)(r+shift) * old->columns, width);
+        next->meta[r]=(struct row_meta){.used=columns,.fixed=true};
+        if(old->alternate_active)next->primary_meta[r]=(struct row_meta){.used=columns,.fixed=true};
         if (old->alternate_active)
             memcpy(next->cells + count + (size_t)r * columns,
                    old->cells + old_count + (size_t)r * old->columns, width);
@@ -1271,12 +1315,14 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
         case 'd':
             s->row = s->origin ? min(s->top + distance - 1, s->bottom)
                               : min(distance - 1, s->rows - 1);
+            if(s->footer==FOOTER_NONE)fixed_row(s,s->row);
             break;
         case 'H': case 'f': {
             unsigned column = s->parameters[1];
             s->row = s->origin ? min(s->top + distance - 1, s->bottom)
                               : min(distance - 1, s->rows - 1);
             s->column = min(column ? column - 1 : 0, s->columns - 1);
+            if(s->footer==FOOTER_NONE)fixed_row(s,s->row);
             break;
         }
         case 'r': {
@@ -1290,12 +1336,18 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
         }
         case '@': edit_chars(s, distance, true); break;
         case 'P': edit_chars(s, distance, false); break;
-        case 'X': erase(s, cursor, cursor + min(distance, s->columns - s->column)); break;
+        case 'X': fixed_row(s,s->row);erase(s, cursor, cursor + min(distance, s->columns - s->column)); break;
         case 'L': case 'M':
-            if (s->row >= s->top && s->row <= s->bottom)
+            if (s->row >= s->top && s->row <= s->bottom) {
+                fixed_range(s,s->row,s->bottom);
                 scroll(s, s->row, s->bottom, distance, command == 'L');
+                fixed_range(s,s->row,s->bottom);
+            }
             break;
-        case 'S': case 'T': scroll(s, s->top, s->bottom, distance, command == 'T'); break;
+        case 'S': case 'T':
+            fixed_range(s,s->top,s->bottom);
+            scroll(s,s->top,s->bottom,distance,command=='T');
+            fixed_range(s,s->top,s->bottom);break;
         case 's': save_cursor(s); return;
         case 'u': restore_cursor(s); return;
         case 'h': case 'l':
@@ -1305,6 +1357,10 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
         case 'J':
             if (mode == 0) {
                 erase(s, cursor, count);
+                if(!footer_erase) {
+                    fixed_row(s,s->row);
+                    memset(s->meta+s->row+1,0,(s->rows-s->row-1)*sizeof(s->meta[0]));
+                }
                 if(footer_erase) {
                     memset(s->meta+s->row,0,(s->rows-s->row)*sizeof(s->meta[0]));
                     if(s->row)s->meta[s->row-1].soft=false;
@@ -1312,7 +1368,11 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
                     s->footer=FOOTER_NONE;
                 }
             }
-            if (mode == 1) erase(s, 0, cursor + 1);
+            if (mode == 1) {
+                erase(s,0,cursor+1);
+                memset(s->meta,0,s->row*sizeof(s->meta[0]));
+                fixed_row(s,s->row);
+            }
             if (mode == 2) {
                 erase(s,0,count);
                 memset(s->meta,0,sizeof(s->meta));
@@ -1352,6 +1412,7 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
             }
             break;
         case 'K':
+            if(!tail_erase&&s->footer==FOOTER_NONE)fixed_row(s,s->row);
             if (mode == 0) {
                 unsigned retained=s->column;
                 if(retained && s->cells[cursor].width==0) --retained;
