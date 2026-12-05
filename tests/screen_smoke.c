@@ -98,9 +98,15 @@ int main(void) {
     /* Addressed primary shrink preserves the actual cursor row, even
        when it is blank. The displaced top content is still recoverable. */
     assert(elite_screen_cells(s)[0].codepoint == ' ' && elite_screen_cells(s)[1].codepoint == ' ');
-    assert(elite_screen_history_count(s)==2);
+    /* The earlier logical line is not clipped by the later CUP.
+       ABCDE reflows into three rows, followed by the original blank row. */
+    assert(elite_screen_history_count(s)==4);
     const struct elite_cell *displaced=elite_screen_history_row(s,0);
     assert(displaced && displaced[0].codepoint=='A' && displaced[1].codepoint=='B');
+    displaced=elite_screen_history_row(s,1);
+    assert(displaced && displaced[0].codepoint=='C' && displaced[1].codepoint=='D');
+    displaced=elite_screen_history_row(s,2);
+    assert(displaced && displaced[0].codepoint=='E');
     elite_screen_destroy(s);
     puts("Redimensionamento: recorte, buffers principal/alternativo e UTF-8 fragmentado verificados.");
     puts("Tela alternativa: entrada, restauração, cursor, fragmentação e modos inválidos verificados.");
