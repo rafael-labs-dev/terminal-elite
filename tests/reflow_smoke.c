@@ -458,9 +458,37 @@ int main(void) {
     if(!contains_ascii(s,before_redraw)||!contains_ascii(s,pending_input))
         fprintf(stderr,"LONG_TAIL_CR_RESIZE_LOSS old=88 new=14 cursor_on_earlier_row\n");
     assert(contains_ascii(s,before_redraw));assert(contains_ascii(s,pending_input));
-    s=resize(s,32,88);
-    assert(contains_ascii(s,before_redraw));assert(contains_ascii(s,pending_input));
-    pos(s,1,0);
+    const unsigned interrupted_widths[]={24,10,40,14,88,16,32,88};
+    for(unsigned cycle=0;cycle<4;++cycle) {
+        for(unsigned i=0;i<sizeof(interrupted_widths)/sizeof(interrupted_widths[0]);++i) {
+            s=resize(s,32,interrupted_widths[i]);
+            assert(contains_ascii(s,before_redraw));
+            assert(contains_ascii(s,pending_input));
+        }
+        pos(s,1,0);
+    }
+    elite_screen_destroy(s);
+    /* The preserved tail can contain wide and composed Unicode, not just
+       ASCII. A nonzero cursor within a long row must map back identically. */
+    s=elite_screen_create(32,88);assert(s);
+    for(unsigned i=0;i<35;++i)feed(s,"older history\r\n");
+    feed(s,before_redraw);feed(s,"\r\n");
+    feed(s,"\033[?2004hLONG_0123456789_e\xcc\x81\xe7\x95\x8c"
+           "\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x92\xbb"
+           "\xf0\x9f\x87\xa7\xf0\x9f\x87\xb7_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM");
+    const uint32_t input_unicode[]={'L','O','N','G','_', '0','1','2','3','4','5','6','7','8','9','_',
+        'e',0x301,0x754c,0x1f469,0x200d,0x1f4bb,0x1f1e7,0x1f1f7,'_',
+        'A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','X','Y','Z','_','F','I','M'};
+    feed(s,"\r\033[7C");
+    for(unsigned cycle=0;cycle<3;++cycle) {
+        for(unsigned i=0;i<sizeof(interrupted_widths)/sizeof(interrupted_widths[0]);++i) {
+            s=resize(s,32,interrupted_widths[i]);
+            assert(contains_ascii(s,before_redraw));
+            assert(contains_logical(s,input_unicode,sizeof(input_unicode)/sizeof(input_unicode[0])));
+            assert(contains_ascii(s,"older history"));
+        }
+        pos(s,31,7);
+    }
     elite_screen_destroy(s);
     puts("Reflow: shrink/grow, history restoration, cursor, hard breaks, printed spaces, wide and combining glyphs, addressed/alternate fallback passed.");
 }
