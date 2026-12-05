@@ -703,8 +703,13 @@ void elite_screen_dimensions(const struct elite_screen *s, unsigned *rows, unsig
 /* Screen adapter: region-aware parser retains ownership of the cells.
  * The independent Elite Reflow engine receives immutable rows and emits
  * a new layout; it does not mutate ANSI or process state. */
+struct reflow_source_context {
+    const struct elite_screen *screen;
+    bool saved_primary;
+};
 static bool reflow_source_row(void *context,size_t i,struct elite_reflow_source_row *row) {
-    const struct elite_screen *s=context;
+    const struct reflow_source_context *src=context;
+    const struct elite_screen *s=src->screen;
     if(i<s->history_count) {
         size_t slot=(s->history_start+i)%s->history_capacity;
         row->meta=s->history_meta[slot];
@@ -712,14 +717,15 @@ static bool reflow_source_row(void *context,size_t i,struct elite_reflow_source_
     } else {
         size_t r=i-s->history_count;
         if(r>=s->rows)return false;
-        row->meta=s->meta[r];
-        row->cells=s->cells+r*s->columns;
+        row->meta=src->saved_primary?s->primary_meta[r]:s->meta[r];
+        row->cells=s->cells+(src->saved_primary?(size_t)s->rows*s->columns:0)+r*s->columns;
     }
     return true;
 }
 struct reflow_destination {
     struct elite_screen *screen;
     size_t first_live;
+    bool saved_primary;
 };
 static bool reflow_emit(void *context,size_t physical,const struct elite_cell *cells,struct row_meta meta) {
     struct reflow_destination *dst=context;
@@ -727,19 +733,59 @@ static bool reflow_emit(void *context,size_t physical,const struct elite_cell *c
     if(physical<dst->first_live)return history_append(s,cells,meta);
     size_t r=physical-dst->first_live;
     if(r>=s->rows)return false;
-    memcpy(s->cells+r*s->columns,cells,s->columns*sizeof(*cells));
-    s->meta[r]=meta;
+    size_t base=dst->saved_primary?(size_t)s->rows*s->columns:0;
+    memcpy(s->cells+base+r*s->columns,cells,s->columns*sizeof(*cells));
+    if(dst->saved_primary)s->primary_meta[r]=meta;
+    else s->meta[r]=meta;
     return true;
 }
-static struct elite_reflow_source reflow_source(const struct elite_screen *s) {
+static struct elite_reflow_source reflow_source(struct reflow_source_context *ctx) {
+    const struct elite_screen *s=ctx->screen;
+    bool primary=ctx->saved_primary;
+    unsigned cursor=primary?s->primary_row:s->row;
+    const struct row_meta *meta=primary?s->primary_meta:s->meta;
+    unsigned end=cursor;
+    for(unsigned r=cursor+1;r<s->rows;++r)
+        if(meta[r].used||meta[r].soft)end=r;
     return (struct elite_reflow_source){
-        .context=(void *)s,.row_at=reflow_source_row,
-        .count=(size_t)s->history_count+linear_end_row(s)+1,
-        .columns=s->columns,.cursor_row=(size_t)s->history_count+s->row,
-        .cursor_column=s->column,.cursor_wrap=s->wrap,.autowrap=s->autowrap,
-        .has_target=s->last_valid,
+        .context=ctx,.row_at=reflow_source_row,
+        .count=(size_t)s->history_count+end+1,
+        .columns=s->columns,.cursor_row=(size_t)s->history_count+cursor,
+        .cursor_column=primary?s->primary_column:s->column,
+        .cursor_wrap=primary?s->primary_wrap:s->wrap,
+        .autowrap=primary?s->primary_autowrap:s->autowrap,
+        .has_target=!primary&&s->last_valid,
         .target_row=(size_t)s->history_count+s->last_cell/s->columns,
         .target_column=(unsigned)(s->last_cell%s->columns)};
+}
+
+/* The alternate grid has its own geometry; it must never select the
+ * layout policy of the dormant primary transcript. On allocation or
+ * emission failure the outer resize transaction retains the old screen. */
+static int reflow_saved_primary(const struct elite_screen *old,struct elite_screen *next) {
+    if(!old->alternate_active || !old->primary_linear || next->columns<2)return 0;
+    struct reflow_source_context ctx={.screen=old,.saved_primary=true};
+    struct elite_reflow_source source=reflow_source(&ctx);
+    struct elite_cell scratch[DIMENSION_LIMIT];
+    struct elite_reflow_layout plan;
+    if(!elite_reflow_layout_rows(&source,next->columns,scratch,NULL,NULL,&plan) ||
+       plan.cursor.row>=plan.count || plan.count-plan.cursor.row>next->rows)return 0;
+    size_t first=plan.count>next->rows?plan.count-next->rows:0;
+    size_t count=(size_t)next->rows*next->columns;
+    const struct elite_cell blank=blank_cell(ELITE_DEFAULT_COLOR,ELITE_DEFAULT_COLOR);
+    for(size_t i=0;i<count;++i)next->cells[count+i]=blank;
+    memset(next->primary_meta,0,sizeof(next->primary_meta));
+    struct reflow_destination dst={.screen=next,.first_live=first,.saved_primary=true};
+    struct elite_reflow_layout emitted;
+    if(!elite_reflow_layout_rows(&source,next->columns,scratch,reflow_emit,&dst,&emitted) ||
+       emitted.count!=plan.count || emitted.cursor.row!=plan.cursor.row ||
+       emitted.cursor.column!=plan.cursor.column || emitted.cursor.wrap!=plan.cursor.wrap ||
+       emitted.cursor.row<first || emitted.cursor.row>=emitted.count)return -1;
+    next->primary_row=(unsigned)(emitted.cursor.row-first);
+    next->primary_column=emitted.cursor.column;
+    next->primary_wrap=emitted.cursor.wrap;
+    next->primary_linear=true;
+    return 1;
 }
 
 struct elite_screen *elite_screen_resize_copy(const struct elite_screen *old,
@@ -780,7 +826,8 @@ struct elite_screen *elite_screen_resize_copy(const struct elite_screen *old,
      * a temporarily repositioned cursor. Addressed layouts and cases
      * that cannot retain the cursor in the viewport keep the grid policy. */
     if(old->linear && !old->alternate_active && columns>=2) {
-        struct elite_reflow_source source=reflow_source(old);
+        struct reflow_source_context ctx={.screen=old};
+        struct elite_reflow_source source=reflow_source(&ctx);
         struct elite_cell scratch[DIMENSION_LIMIT];
         struct elite_reflow_layout plan;
         if(elite_reflow_layout_rows(&source,columns,scratch,NULL,NULL,&plan) &&
@@ -855,6 +902,9 @@ struct elite_screen *elite_screen_resize_copy(const struct elite_screen *old,
             next->pending_joiner=old->pending_joiner;
         }
     }
+    int primary_result=reflow_saved_primary(old,next);
+    if(primary_result<0){elite_screen_destroy(next);return NULL;}
+    if(primary_result>0)return next;
     if (old->history_count) {
         if (!history_allocate(next)) {
             elite_screen_destroy(next);
