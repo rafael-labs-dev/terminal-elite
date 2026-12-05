@@ -1,146 +1,157 @@
-name: Validar insumos Debian a partir das fontes
+name: Preparar fontes da v1.0.0 no rascunho
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'scripts/reconstruir-rootfs-debian.py'
-      - 'scripts/build-debian-pty-probe.sh'
-      - 'scripts/obter-insumos-debian.py'
-      - 'scripts/debian-native/**'
-      - 'docs/insumos/workmanager-dependencias.json'
-      - 'docs/insumos/debian-security-*.json'
-      - '.github/workflows/validar-insumos-debian.yml'
-      - 'native/**'
-      - 'CMakeLists.txt'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  rootfs:
+  fontes:
+    if: github.repository == 'rafael-labs-dev/terminal-elite' && github.ref == 'refs/heads/staging-fontes-v1.0.0' && github.actor == 'rafael-labs-dev'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Recuperar layer OCI fixada e reproduzir rootfs
-        shell: bash
-        run: |
-          set -euo pipefail
-          token="$(curl -fsS --retry 2 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/debian:pull' | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')"
-          curl -fsSL --retry 2 --max-time 180 -H "Authorization: Bearer $token" \
-            'https://registry-1.docker.io/v2/library/debian/blobs/sha256:48fb00926fe468d83ca04ee6775f36350d17e0f328dfcb03aadb5de0c52ae3f6' \
-            -o "$RUNNER_TEMP/debian-layer.tar.gz"
-          unset token
-          python3 scripts/reconstruir-rootfs-debian.py "$RUNNER_TEMP/debian-layer.tar.gz" "$RUNNER_TEMP/rootfs.tar.gz"
-  jni:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: 0a04fdfe78942f766dcf34558e134b4f6921dcf4
+          path: produto
           persist-credentials: false
-      - name: Compilar JNI ARM64 diretamente das fontes
+      - name: Montar fontes e conferir todos os hashes
+        env:
+          SOURCE_COMMIT: 0a04fdfe78942f766dcf34558e134b4f6921dcf4
         shell: bash
         run: |
           set -euo pipefail
-          export ANDROID_SDK_ROOT="$ANDROID_HOME"
-          ndk="$ANDROID_HOME/ndk/27.2.12479018"
-          if [[ ! -f "$ndk/build/cmake/android.toolchain.cmake" ]]; then
-            manager=$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)
-            test -n "$manager"
-            "$manager" --sdk_root="$ANDROID_HOME" --install 'ndk;27.2.12479018'
-          fi
-          test -f "$ndk/build/cmake/android.toolchain.cmake"
-          cmake -S . -B "$RUNNER_TEMP/elite-jni" -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-21 \
-            -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON -DELITE_BUILD_JNI=ON -DBUILD_TESTING=OFF
-          cmake --build "$RUNNER_TEMP/elite-jni" -j2
-          lib="$RUNNER_TEMP/elite-jni/libelite_jni.so"
-          test -f "$lib"
-          readelf -h "$lib"
-          readelf -lW "$lib"
-          python3 scripts/verificar-exportacoes-jni.py "$lib"
-          sha256sum "$lib"
-          echo ELITE_JNI_SOURCE_BUILD_OK
-  upstream:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - name: Obter insumos fixados diretamente dos fornecedores
-        run: python3 scripts/obter-insumos-debian.py "$RUNNER_TEMP/elite-upstream"
-  native:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - name: Recuperar insumos para montagem experimental
-        run: python3 scripts/obter-insumos-debian.py "$RUNNER_TEMP/elite-upstream"
-      - name: Reconstruir compatibilidade nativa com NDK oficial
+          python3 -B - <<'PYCODE'
+          import json,hashlib,urllib.request,urllib.error,urllib.parse,re,os,time,concurrent.futures,subprocess,zipfile
+          from pathlib import Path
+          from collections import Counter
+          def pinned(p,h):
+              b=p.read_bytes()
+              assert hashlib.sha1(b"blob "+str(len(b)).encode()+b"\0"+b).hexdigest()==h
+              return json.loads(b)
+          idx=pinned(Path("docs/insumos/fontes-v1.0.0.json"),"00de19c8be2151f117b352cc311e6c32da8ad03c")
+          assert idx["source_commit"]==os.environ["SOURCE_COMMIT"] and len(idx["sources"])==223
+          root=Path(os.environ["RUNNER_TEMP"])/"source-distribution"
+          root.mkdir()
+          cache=root/"verified";cache.mkdir()
+          out=root/"entrega";out.mkdir()
+          allowed={"snapshot.debian.org","dl.google.com","repo.maven.apache.org","github.com","codeload.github.com","www.samba.org","download.samba.org"}
+          def trusted(url):
+              p=urllib.parse.urlsplit(url)
+              assert p.scheme=="https" and p.hostname in allowed and not p.username and not p.password and p.port in (None,443),url
+          class Redirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,req,fp,code,msg,headers,newurl):
+                  trusted(newurl)
+                  return super().redirect_request(req,fp,code,msg,headers,newurl)
+          def safe(v):
+              assert re.fullmatch(r"[A-Za-z0-9._+~:%-]+",v) and v not in (".",".."),v
+              return v.replace(":","%3A")
+          records=idx["sources"]
+          assert all(re.fullmatch(r"(?:debian|native|android)/[A-Za-z0-9._+~%/-]+",r["path"]) and ".." not in Path(r["path"]).parts for r in records)
+          byhash={}
+          for r in records:
+              trusted(r["url"])
+              assert re.fullmatch(r"[a-f0-9]{64}",r["sha256"])
+              if r["sha256"] in byhash:assert r["size"]==byhash[r["sha256"]]["size"]
+              byhash.setdefault(r["sha256"],r)
+          assert len({r["path"] for r in records})==len(records)
+          def fetch(r):
+              p=cache/r["sha256"];size=r["size"];limit=size if size else 32*1024*1024
+              assert 0<limit<=512*1024*1024
+              for attempt in range(3):
+                  try:
+                      h=hashlib.sha256();n=0
+                      with urllib.request.build_opener(Redirect()).open(urllib.request.Request(r["url"],headers={"User-Agent":"Terminal-Elite-source-distribution/1.0","Accept-Encoding":"identity"}),timeout=40) as f,p.open("wb") as dst:
+                          trusted(f.geturl())
+                          while True:
+                              b=f.read(1024*1024)
+                              if not b:break
+                              n+=len(b);assert n<=limit
+                              h.update(b);dst.write(b)
+                      assert (size is None or n==size) and h.hexdigest()==r["sha256"],r["path"]
+                      return dict(sha256=r["sha256"],size=n,status="verified")
+                  except Exception as e:
+                      if p.exists():p.unlink()
+                      if attempt==2:return dict(sha256=r["sha256"],status="failed",error=type(e).__name__+": "+str(e)[:240])
+                      time.sleep(5*(attempt+1))
+          results={}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+              for r in pool.map(fetch,byhash.values()):
+                  results[r["sha256"]]=r
+                  print("SOURCE",r,flush=True)
+          report=dict(scope="Unpublished release staging. Not legal clearance or public distribution.",source_commit=os.environ["SOURCE_COMMIT"],unique_downloads=len(byhash),verified=sum(r["status"]=="verified" for r in results.values()),results=list(results.values()))
+          (out/"source-distribution-report.json").write_text(json.dumps(report,indent=2)+"\n")
+          assert report["verified"]==len(byhash)
+          for r in records:r["size"]=results[r["sha256"]]["size"]
+          # Archive only public source at the fixed commit, not the private checkout or its history.
+          assert subprocess.check_output(["git","-C","produto","rev-parse","HEAD"],text=True).strip()==os.environ["SOURCE_COMMIT"]
+          app=root/"Terminal-Elite-codigo-fonte.zip"
+          subprocess.run(["git","-C","produto","archive","--format=zip","--prefix=Terminal-Elite/","-o",str(app),os.environ["SOURCE_COMMIT"]],check=True)
+          manifest={"schema":1,"product":"Terminal Elite","version":"1.0.0","source_commit":os.environ["SOURCE_COMMIT"],"sources":records,"limitations":["Source collection; exact apksig source correspondence and visual redistribution rights remain under review.","Source JARs do not alone establish complete build correspondence.","Not a public offer until the release is approved."]}
+          archive=root/"Terminal-Elite-fontes-terceiros-v1.0.0.zip"
+          with zipfile.ZipFile(archive,"w",compression=zipfile.ZIP_STORED,allowZip64=True) as z:
+              for r in sorted(records,key=lambda x:x["path"]):
+                  z.write(cache/r["sha256"],r["path"])
+              z.writestr("fontes-indice.json",json.dumps(manifest,ensure_ascii=False,indent=2)+"\n")
+              z.write(app,"Terminal-Elite-codigo-fonte.zip")
+              for p in sorted(Path("produto/android/product/assets/licencas").rglob("*")):
+                  if p.is_file():z.write(p,"avisos/"+p.name if p.parent.name=="licencas" else "avisos/"+str(p.relative_to("produto/android/product/assets/licencas")))
+          with zipfile.ZipFile(archive) as z:
+              assert len(z.namelist())==len(set(z.namelist()))
+              assert z.testzip() is None
+              for r in records:
+                  with z.open(r["path"]) as f:
+                      h=hashlib.file_digest(f,"sha256").hexdigest()
+                  assert h==r["sha256"] and z.getinfo(r["path"]).file_size==r["size"]
+          with archive.open("rb") as f:sha=hashlib.file_digest(f,"sha256").hexdigest()
+          report.update(archive_sha256=sha,archive_size=archive.stat().st_size,archive_source_entries=len(records),archive_verified=True)
+          (out/"source-distribution-report.json").write_text(json.dumps(report,indent=2)+"\n")
+          (out/"fontes-indice.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n")
+          print("ELITE_PRIVATE_SOURCE_BUNDLE_VERIFIED",len(records),len(byhash),archive.stat().st_size,sha,flush=True)
+          PYCODE
+      - name: Anexar fontes exclusivamente ao rascunho existente
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_COMMIT: 0a04fdfe78942f766dcf34558e134b4f6921dcf4
         shell: bash
         run: |
           set -euo pipefail
-          export ANDROID_SDK_ROOT="$ANDROID_HOME"
-          ndk="$ANDROID_HOME/ndk/27.2.12479018"
-          if [[ ! -f "$ndk/build/cmake/android.toolchain.cmake" ]]; then
-            manager=$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)
-            test -n "$manager"
-            "$manager" --sdk_root="$ANDROID_HOME" --install 'ndk;27.2.12479018'
-          fi
-          export ELITE_LAB="$RUNNER_TEMP/elite-native-lab"
-          mkdir -p "$ELITE_LAB/builds"
-          export ELITE_NATIVE_TOOLCHAIN_BIN="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          export ELITE_NATIVE_STRIP=llvm-strip ELITE_NATIVE_OBJCOPY=llvm-objcopy ELITE_NATIVE_OBJDUMP=llvm-objdump
-          bash scripts/debian-native/build.sh "$RUNNER_TEMP/elite-upstream/fontes-nativas" | tee "$RUNNER_TEMP/native-build.log"
-          candidate=$(sed -n 's/^CANDIDATE=//p' "$RUNNER_TEMP/native-build.log")
-          test -d "$candidate"
-          cd "$candidate"
-          sha256sum -c SHA256SUMS
-          for lib in libprobe_proot.so libprobe_loader.so libtalloc.so libandroid-shmem.so; do
-            test -f "$lib"
-            readelf -h "$lib" | grep -q AArch64
-            readelf -lW "$lib"
-            readelf -dW "$lib"
-          done
-          echo ELITE_NATIVE_SOURCE_BUILD_CANDIDATE_OK
-          printf 'ELITE_DEBIAN_NATIVE_DIR=%s\n' "$candidate" >> "$GITHUB_ENV"
-      - name: Reconstruir rootfs para montagem
-        shell: bash
-        run: |
-          set -euo pipefail
-          token="$(curl -fsS --retry 2 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/debian:pull' | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')"
-          curl -fsSL --retry 2 --max-time 180 -H "Authorization: Bearer $token" 'https://registry-1.docker.io/v2/library/debian/blobs/sha256:48fb00926fe468d83ca04ee6775f36350d17e0f328dfcb03aadb5de0c52ae3f6' -o "$RUNNER_TEMP/debian-layer.tar.gz"
-          unset token
-          python3 scripts/reconstruir-rootfs-debian.py "$RUNNER_TEMP/debian-layer.tar.gz" "$RUNNER_TEMP/rootfs.tar.gz"
-      - name: Montar APK audit sem APKs preexistentes ou segredos
-        shell: bash
-        run: |
-          set -euo pipefail
-          export ANDROID_SDK_ROOT="$ANDROID_HOME"
-          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]]; then
-            manager=$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)
-            test -n "$manager"
-            "$manager" --sdk_root="$ANDROID_HOME" --install 'platforms;android-35' 'build-tools;35.0.0'
-          fi
-          export ELITE_DEBIAN_INPUT_MODE=source-audit
-          export ELITE_DEBIAN_ROOTFS_FILE="$RUNNER_TEMP/rootfs.tar.gz"
-          export ELITE_LAB="$RUNNER_TEMP/elite-upstream"
-          export ELITE_TEST_KEY_DIR="$RUNNER_TEMP/elite-disposable-key"
-          export ELITE_TEST_BUILD_PARENT="$RUNNER_TEMP/elite-apk-build"
-          mkdir -m 700 "$ELITE_TEST_KEY_DIR" "$ELITE_TEST_BUILD_PARENT"
-          keytool -genkeypair -keystore "$ELITE_TEST_KEY_DIR/test-only.p12" -storetype PKCS12 -storepass android -keypass android -alias elite-test -dname 'CN=Terminal Elite Disposable Test' -keyalg RSA -keysize 2048 -validity 3650 -noprompt
-          bash scripts/build-debian-pty-probe.sh audit | tee "$RUNNER_TEMP/elite-source-apk.log"
-          grep -q DEBIAN_PTY_APK_OK "$RUNNER_TEMP/elite-source-apk.log"
-          grep -q ELITE_JNI_ARM64_16K_OK "$RUNNER_TEMP/elite-source-apk.log"
-          grep -q ELITE_PACKAGED_JNI_SOURCE_SHA256_OK "$RUNNER_TEMP/elite-source-apk.log"
-          apk=$(sed -n 's/^APK=//p' "$RUNNER_TEMP/elite-source-apk.log")
-          test -f "$apk"
-          sha256sum "$apk"
-          cat "$(dirname "$apk")/security-inventory.json"
-          echo ELITE_PUBLIC_SOURCE_ONLY_APK_AUDIT_OK
+          python3 -B - <<'PYCODE'
+          import hashlib,json,os,subprocess
+          from pathlib import Path
+          repo="rafael-labs-dev/terminal-elite"
+          rid=469311005
+          def check():
+              r=json.loads(subprocess.check_output(["gh","api",f"repos/{repo}/releases/{rid}"]))
+              assert r["draft"] is True and r["published_at"] is None and r["tag_name"]=="v1.0.0"
+              assert r["target_commitish"]==os.environ["SOURCE_COMMIT"]
+              a={x["name"]:x for x in r["assets"]}
+              assert a["Terminal-Elite.apk"]["digest"]=="sha256:d76e001c2017f206b6f0e087525114d4fe35930bea141bbc8a445130922f272e"
+              assert a["terminal-elite-release.json"]["digest"]=="sha256:ed2901cb562a47c8e8ac251bb4decaafc438ef0888686eeca6282bcf9aa59dc6"
+              return r
+          r=check()
+          root=Path(os.environ["RUNNER_TEMP"])/"source-distribution"
+          archive=root/"Terminal-Elite-fontes-terceiros-v1.0.0.zip"
+          report=json.loads((root/"entrega/source-distribution-report.json").read_text())
+          assert report["archive_verified"] and report["verified"]==220 and report["archive_source_entries"]==223
+          with archive.open("rb") as f:sha=hashlib.file_digest(f,"sha256").hexdigest()
+          assert sha==report["archive_sha256"] and archive.stat().st_size==report["archive_size"]
+          sums=root/"FONTES-SHA256SUMS.txt";sums.write_text(sha+"  "+archive.name+"\n")
+          upload=r["upload_url"].split("{")[0]
+          assert upload==f"https://uploads.github.com/repos/{repo}/releases/{rid}/assets"
+          for p,kind in [(archive,"application/zip"),(sums,"text/plain")]:
+              assert not any(x["name"]==p.name for x in check()["assets"])
+              # Token stays in the runner's environment and is sent only to GitHub's upload host.
+              q=upload+"?name="+p.name
+              result=subprocess.check_output(["curl","--fail","--silent","--show-error","--max-time","300","-X","POST","-H","Authorization: Bearer "+os.environ["GH_TOKEN"],"-H","Content-Type: "+kind,"--data-binary","@"+str(p),q],stderr=subprocess.DEVNULL)
+              a=json.loads(result)
+              with p.open("rb") as f:expected=hashlib.file_digest(f,"sha256").hexdigest()
+              assert a["state"]=="uploaded" and a["name"]==p.name and a["size"]==p.stat().st_size and a["digest"]=="sha256:"+expected
+              print("DRAFT_SOURCE_ASSET_VERIFIED",a["name"],a["id"],a["size"],a["digest"],flush=True)
+          r=check();assert len(r["assets"])==5
+          print("ELITE_SOURCES_STAGED_DRAFT_ONLY",r["id"],r["draft"],r["published_at"])
+          PYCODE
