@@ -16,8 +16,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /** Review app-owned dialogs in the isolated audit package. */
 public final class DebianDialogInstrumentation extends Instrumentation {
-    private boolean landscape;
-    @Override public void onCreate(Bundle b){super.onCreate(b);landscape="true".equals(b.getString("landscape"));start();}
+    private boolean landscape,renameOnly;
+    @Override public void onCreate(Bundle b){super.onCreate(b);landscape="true".equals(b.getString("landscape"));renameOnly="true".equals(b.getString("renameOnly"));start();}
     private static void check(boolean ok,String m)throws IOException{if(!ok)throw new IOException(m);}
     private static Object field(Object o,String name){
         try{java.lang.reflect.Field f=o.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(o);}
@@ -67,6 +67,43 @@ public final class DebianDialogInstrumentation extends Instrumentation {
         }finally{bitmap.recycle();}
         runOnMainSync(d::dismiss);
     }
+    private static android.widget.EditText input(View root){
+        if(root instanceof android.widget.EditText)return (android.widget.EditText)root;
+        if(root instanceof android.view.ViewGroup){
+            android.view.ViewGroup group=(android.view.ViewGroup)root;
+            for(int i=0;i<group.getChildCount();i++){
+                android.widget.EditText found=input(group.getChildAt(i));if(found!=null)return found;
+            }
+        }
+        return null;
+    }
+    private void verifyRename(DebianTestActivity a,DebianTestApplication owner)throws Exception{
+        BlackNeonScreen screen=a.screen();SessionRegistry registry=owner.sessions();
+        SessionRegistry.Entry entry=registry.selected();check(entry!=null,"Missing fixture session");
+        int count=registry.entries().size();String original=entry.name();
+        runOnMainSync(()->{
+            call(screen,"nameDialog",SessionRegistry.Entry.class,entry);
+            AlertDialog dialog=(AlertDialog)field(screen,"sessionDialog");
+            android.widget.EditText edit=input(dialog.getWindow().getDecorView());
+            if(edit==null)throw new AssertionError("Missing name input");
+            for(String bad:new String[]{"","   ",new String(new char[81]).replace('\u0000','x')}){
+                edit.setText(bad);dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+                if(!dialog.isShowing()||edit.getError()==null||!original.equals(registry.get(entry.id()).name()))
+                    throw new AssertionError("Invalid name changed session or dismissed dialog");
+            }
+            edit.setText("E175_RENAME_OK");dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            if(dialog.isShowing()||!"E175_RENAME_OK".equals(registry.get(entry.id()).name()))
+                throw new AssertionError("Valid name not applied");
+            if(registry.selectedId()!=entry.id()||registry.entries().size()!=count||registry.get(entry.id()).controller()!=entry.controller())
+                throw new AssertionError("Session identity changed");
+            call(screen,"nameDialog",SessionRegistry.Entry.class,registry.get(entry.id()));
+            AlertDialog cancel=(AlertDialog)field(screen,"sessionDialog");
+            input(cancel.getWindow().getDecorView()).setText("E175_CANCEL");
+            cancel.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+        });
+        waitForIdleSync();
+        check("E175_RENAME_OK".equals(registry.get(entry.id()).name()),"Cancel changed name");
+    }
     @Override public void onStart(){
         Bundle out=new Bundle();int code=Activity.RESULT_CANCELED;
         DebianTestApplication owner=(DebianTestApplication)getTargetContext().getApplicationContext();
@@ -93,6 +130,9 @@ public final class DebianDialogInstrumentation extends Instrumentation {
             }
             check(selected!=null,"Requested orientation unavailable");
             final DebianTestActivity a=selected;
+            if(renameOnly){
+                verifyRename(a,owner);out.putString("stream","ELITE_E175_RENAME_VALIDATION_OK\n");code=Activity.RESULT_OK;
+            }else{
             for(BlackNeonScreen.Action action:new BlackNeonScreen.Action[]{BlackNeonScreen.Action.PACKAGES,BlackNeonScreen.Action.SETTINGS,BlackNeonScreen.Action.STORAGE,BlackNeonScreen.Action.HELP,BlackNeonScreen.Action.ABOUT}){
                 runOnMainSync(()->call(a,"route",BlackNeonScreen.Action.class,action));
                 verify(a,(AlertDialog)field(a,"dialog"),action.name().toLowerCase(java.util.Locale.ROOT));
@@ -108,6 +148,7 @@ public final class DebianDialogInstrumentation extends Instrumentation {
             runOnMainSync(()->call(screen,"confirmClose",SessionRegistry.Entry.class,entry));
             verify(a,(AlertDialog)field(screen,"sessionDialog"),"close");
             out.putString("stream",landscape?"ELITE_DIALOG_LANDSCAPE_OK\n":"ELITE_DIALOG_PORTRAIT_OK\n");code=Activity.RESULT_OK;
+            }
         }catch(Exception|AssertionError e){out.putString("stream","ELITE_DIALOG_FAILED "+e.getMessage()+"\n");}
         finally{owner.unregisterActivityLifecycleCallbacks(observer);DebianTestActivity a=active.get();if(a!=null)runOnMainSync(a::finish);owner.sessions().close();}
         finish(code,out);

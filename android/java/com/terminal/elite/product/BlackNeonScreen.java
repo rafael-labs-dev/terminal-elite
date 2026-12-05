@@ -589,11 +589,25 @@ public final class BlackNeonScreen extends LinearLayout {
         EditText edit=new EditText(getContext());edit.setSingleLine(true);edit.setHint("Nome da sessão");EliteDialogs.field(edit);
         if(entry!=null){edit.setText(entry.name());edit.selectAll();}
         LinearLayout input=column();input.setPadding(dp(16),dp(8),dp(16),dp(8));input.addView(edit,new LayoutParams(-1,-2));
-        showSessionDialog(EliteDialogs.builder(getContext()).setTitle(entry==null?"Criar sessão com nome":"Renomear sessão").setView(input)
-            .setNegativeButton("Cancelar",null).setPositiveButton(entry==null?"Criar sessão":"Salvar",(d,w)->{
-                try{if(entry==null)create(edit.getText().toString());else{host.sessions().rename(entry.id(),edit.getText().toString());refresh();renderRows();}}
-                catch(IllegalArgumentException error){notice("Nome inválido (1–80 caracteres).");}
-            }));
+        if(entry==null){
+            showSessionDialog(EliteDialogs.builder(getContext()).setTitle("Criar sessão com nome").setView(input)
+                .setNegativeButton("Cancelar",null).setPositiveButton("Criar sessão",(d,w)->create(edit.getText().toString())));
+            return;
+        }
+        showSessionDialog(EliteDialogs.builder(getContext()).setTitle("Renomear sessão").setView(input)
+            .setNegativeButton("Cancelar",null).setPositiveButton("Salvar",null));
+        AlertDialog dialog=sessionDialog;
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            try{
+                if(!host.sessions().rename(entry.id(),edit.getText().toString())){
+                    edit.setError("Sessão indisponível.");return;
+                }
+            }catch(IllegalArgumentException error){
+                edit.setError("Nome inválido (1–80 caracteres, sem caracteres de controle).");
+                edit.requestFocus();return;
+            }
+            dialog.dismiss();refresh();renderRows();
+        });
     }
     private void confirmClose(SessionRegistry.Entry e){
         SessionRegistry sessions=host.sessions();
