@@ -4,7 +4,7 @@
 #include "../native/elite_screen.c"
 #include <assert.h>
 
-static bool contains(struct elite_screen *s,const char *line) {
+static bool contains_marker(struct elite_screen *s,const char *line) {
     size_t matched=0,n=strlen(line);
     for(size_t r=0;r<s->history_count+s->rows;r++) {
         const struct elite_cell *cells=r<s->history_count?elite_screen_history_row(s,r):
@@ -40,13 +40,13 @@ int main(int argc,char **argv) {
     }
     fclose(f);
     const char *marker="SESSION_1_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789_abcdefghijklmnopqrstuvwxyz_FIM";
-    assert(contains(s,marker));
+    assert(contains_marker(s,marker));
     fprintf(stderr,"APT_BEFORE_ZOOM linear=%d rows=%u cols=%u history=%u\n",s->linear,s->rows,s->columns,s->history_count);
     const unsigned widths[]={66,40,24,14,10,14,24,40,66,88};
     for(unsigned cycle=0;cycle<3;cycle++)for(unsigned i=0;i<sizeof(widths)/sizeof(widths[0]);i++) {
         unsigned cols=widths[i];struct elite_screen *n=elite_screen_resize_copy(s,32,cols);assert(n);
         elite_screen_destroy(s);s=n;
-        if(!contains(s,marker)) {
+        if(!contains_marker(s,marker)) {
             fprintf(stderr,"APT_REFLOW_LOSS cycle=%u width=%u linear=%d\n",cycle,cols,s->linear);
             elite_screen_destroy(s);return 1;
         }
