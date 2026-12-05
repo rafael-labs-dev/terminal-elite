@@ -143,6 +143,13 @@ public final class DebianUxInstrumentation extends Instrumentation {
             await(()->s.frame()!=null&&s.frame().revision()>revision&&
                 s.frame().cursorRow()==1&&contains(s.frame(),prompt),10000,"Fresh prompt not complete");
             final int normal=s.frame().columns();
+            final String marker="E183_ZOOM_0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz_9876543210_FIM";
+            final String command="echo "+marker;
+            send(s,command+"\r");
+            await(()->s.frame()!=null&&s.frame().cursorRow()>1&&s.frame().cursorColumn()==5&&
+                logicalContains(s.frame(),command)&&logicalContains(s.frame(),marker),10000,
+                "Wrapped Bash command or output missing before zoom");
+            final int promptRow=s.frame().cursorRow();
             for(int cycle=0;cycle<3;cycle++){
                 for(int i=0;i<3;i++){
                     runOnMainSync(()->zoomGesture(v,true));
@@ -161,7 +168,9 @@ public final class DebianUxInstrumentation extends Instrumentation {
                 check(contains(s.frame(),prompt),"Prompt remained split after pinch");
                 runOnMainSync(()->v.setTextSizeSp(14f));
                 await(()->matchesGeometry(v,s.frame())&&s.frame().columns()==normal,10000,"Restored zoom geometry mismatch");
-                check(contains(s.frame(),prompt)&&s.frame().cursorRow()==1,"Original prompt/cursor not restored");
+                check(contains(s.frame(),prompt)&&s.frame().cursorRow()==promptRow,"Original prompt/cursor not restored");
+                check(logicalContains(s.frame(),command)&&logicalContains(s.frame(),marker),
+                      "Wrapped Bash command or output lost after zoom");
             }
         }finally{runOnMainSync(()->v.setTextSizeSp(original));}
     }

@@ -347,10 +347,14 @@ static void advance_line(struct elite_screen *s, bool soft) {
 /* Horizontal editing by Readline on its single physical input row.
  * The earlier transcript is still sequential. Do not extend this to
  * wrapped input, arbitrary addressed layouts, or alternate screens. */
+static bool readline_tail_row(const struct elite_screen *s) {
+    return s->linear && s->bracketed_paste && !s->alternate_active &&
+           !s->origin && !s->insert && s->autowrap && !s->top &&
+           s->bottom==s->rows-1 && !s->meta[s->row].soft;
+}
+
 static bool readline_tail(const struct elite_screen *s) {
-    if(!s->linear || !s->bracketed_paste || s->alternate_active ||
-       s->origin || s->insert || !s->autowrap || s->top ||
-       s->bottom!=s->rows-1 || s->meta[s->row].soft) return false;
+    if(!readline_tail_row(s)) return false;
     if(s->row) return !s->meta[s->row-1].soft;
     if(s->history_count) {
         size_t last=(s->history_start+s->history_count-1)%s->history_capacity;
@@ -597,7 +601,13 @@ static void put(struct elite_screen *s, uint32_t codepoint) {
         bool tail_replace=readline_tail(s) && previous->width==width &&
             s->column+width<=s->meta[s->row].used &&
             (width==1 || s->cells[offset+1].width==0);
-        if(!identical && !tail_replace) s->linear=false;
+        /* Readline forces autowrap with a space and CR at the margin.
+         * Its first real glyph replaces that placeholder, not prior text. */
+        bool wrap_placeholder=readline_tail_row(s) && !readline_tail(s) &&
+            s->column==0 && s->meta[s->row].used==1 &&
+            previous->codepoint==' ' && previous->width==1 &&
+            previous->written && !previous->mark_count;
+        if(!identical && !tail_replace && !wrap_placeholder) s->linear=false;
     }
     if (s->insert) edit_chars(s, width, true);
     erase(s,offset,offset+width);
@@ -1294,3 +1304,4 @@ void elite_screen_finish(struct elite_screen *s) {
     s->pending_joiner=false;
     s->state=TEXT;
 }
+

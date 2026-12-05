@@ -307,5 +307,34 @@ int main(void) {
     feed(s,"\033[A");s=resize(s,9,14);feed(s,"\033[B");
     assert(elite_screen_row_info(s,0)==14);
     elite_screen_destroy(s);
+    /* Readline writes a placeholder space after the right margin and
+       returns to column zero before echoing the next typed character. */
+    s=elite_screen_create(46,90);assert(s);
+    const char *long_prompt="\033[?2004h╭─ Terminal Elite ◆ /home/elite14audit\r\r\n╰─ ⟫ ";
+    const char *command_prefix="echo E182_ZOOM_0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz_98765";
+    const char *output="E182_ZOOM_0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz_9876543210_FIM";
+    feed(s,long_prompt);
+    feed(s,command_prefix);
+    feed(s," \r43210_FIM\r\n\033[?2004l\r");
+    feed(s,output);
+    feed(s,"\r\n");
+    feed(s,long_prompt);
+    const unsigned physical_widths[]={86,72,66,54,44,32,28,23,20,16,14,16,18,23,25,30,37,52,70,90};
+    for(size_t i=0;i<sizeof(physical_widths)/sizeof(physical_widths[0]);++i) {
+        unsigned cols=physical_widths[i];
+        s=resize(s,10+cols/2,cols);
+        feed(s,"\r\033[K\r╰─ ⟫ ");
+    }
+    p=elite_screen_cells(s);
+    for(size_t i=0;output[i];++i) assert(p[3*90+i].codepoint==(unsigned char)output[i]);
+    for(size_t i=0;command_prefix[i];++i) assert(p[90+5+i].codepoint==(unsigned char)command_prefix[i]);
+    const char *continued_command="43210_FIM";
+    for(size_t i=0;continued_command[i];++i)
+        assert(p[2*90+i].codepoint==(unsigned char)continued_command[i]);
+    const char *directory="/home/elite14audit";
+    for(size_t i=0;directory[i];++i) assert(p[4*90+20+i].codepoint==(unsigned char)directory[i]);
+    pos(s,5,5);
+    elite_screen_destroy(s);
     puts("Reflow: shrink/grow, history restoration, cursor, hard breaks, printed spaces, wide and combining glyphs, addressed/alternate fallback passed.");
 }
+
