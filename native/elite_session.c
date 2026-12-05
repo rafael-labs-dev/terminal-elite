@@ -15,6 +15,8 @@ struct elite_session {
     struct elite_pty pty;
     struct elite_screen *screen;
     bool eof;
+    bool resize_pending;
+    unsigned pending_rows,pending_columns;
     bool exited;
     int status;
 };
@@ -90,28 +92,45 @@ void elite_session_destroy(struct elite_session *session) {
     free(session);
 }
 
-int elite_session_resize(struct elite_session *session, unsigned rows, unsigned columns) {
-    if (!session) {
-        errno = EINVAL;
-        return -1;
-    }
-    if (session->eof) {
-        errno = EPIPE;
-        return -1;
-    }
-    unsigned current_rows, current_columns;
-    elite_screen_dimensions(session->screen, &current_rows, &current_columns);
-    if (current_rows == rows && current_columns == columns) return 0;
-    struct elite_screen *next = elite_screen_resize_copy(session->screen, rows, columns);
-    if (!next) return -1;
-    if (elite_pty_resize(session->pty.master, rows, columns) < 0) {
-        int error = errno;
+static int resize_now(struct elite_session *session,unsigned rows,unsigned columns) {
+    unsigned current_rows,current_columns;
+    elite_screen_dimensions(session->screen,&current_rows,&current_columns);
+    if(current_rows==rows&&current_columns==columns)return 0;
+    struct elite_screen *next=elite_screen_resize_copy(session->screen,rows,columns);
+    if(!next)return -1;
+    if(elite_pty_resize(session->pty.master,rows,columns)<0) {
+        int error=errno;
         elite_screen_destroy(next);
-        errno = error;
+        errno=error;
         return -1;
     }
     elite_screen_destroy(session->screen);
-    session->screen = next;
+    session->screen=next;
+    return 0;
+}
+
+int elite_session_resize(struct elite_session *session,unsigned rows,unsigned columns) {
+    if(!session || !rows || !columns ||
+       rows>ELITE_SCREEN_DIMENSION_LIMIT||columns>ELITE_SCREEN_DIMENSION_LIMIT) {
+        errno=EINVAL;
+        return -1;
+    }
+    if(session->eof){errno=EPIPE;return -1;}
+    /* A reserved progress region still belongs to the guest's previous
+     * geometry. Coalesce resize requests rather than split that transaction. */
+    if(elite_screen_resize_barrier(session->screen)) {
+        session->resize_pending=true;
+        session->pending_rows=rows;
+        session->pending_columns=columns;
+        return 0;
+    }
+    session->resize_pending=false;
+    return resize_now(session,rows,columns);
+}
+static int apply_pending_resize(struct elite_session *session) {
+    if(!session->resize_pending||elite_screen_resize_barrier(session->screen))return 0;
+    if(resize_now(session,session->pending_rows,session->pending_columns)<0)return -1;
+    session->resize_pending=false;
     return 0;
 }
 
@@ -159,10 +178,12 @@ enum elite_session_event elite_session_poll(struct elite_session *session, int t
     if (count > 0) {
         elite_screen_feed(session->screen, bytes, (size_t)count);
         if(flush_replies(session)<0) return ELITE_SESSION_ERROR;
+        if(apply_pending_resize(session)<0)return ELITE_SESSION_ERROR;
         return ELITE_SESSION_OUTPUT;
     }
     if (count == 0 || errno == EIO) {
         session->eof = true;
+        session->resize_pending=false;
         elite_screen_finish(session->screen);
         elite_screen_reply_consume(session->screen,elite_screen_reply(session->screen,NULL));
         return ELITE_SESSION_EOF;
