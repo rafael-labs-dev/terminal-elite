@@ -100,7 +100,34 @@ public final class DebianNotificationInstrumentation extends Instrumentation {
         check(owner.sessions().activeWorkers()==0&&!manager.areNotificationsEnabled(),"Cleanup or permission state mismatch");
         result.putString("cleanup","ELITE_NOTIFICATION_ZERO_WORKERS_WAKE_RELEASE_OK");
     }
+    // Use an already-running disposable shell as a stand-in for the APT controller.
+    // No package transaction or live production session is interrupted by this test.
+    private void verifyAptEndGuard(DebianTestApplication owner,Bundle result)throws Exception{
+        check(!"com.terminal.elite".equals(owner.getPackageName()),"Disposable audit package required");
+        SessionRegistry.Entry active=owner.sessions().selected();
+        check(active!=null&&!active.controller().isTerminated(),"Live fixture required");
+        int count=owner.sessions().entries().size();
+        java.lang.reflect.Field preparing=DebianTestApplication.class.getDeclaredField("packagePreparing");
+        java.lang.reflect.Field operation=DebianTestApplication.class.getDeclaredField("packageOperation");
+        preparing.setAccessible(true);operation.setAccessible(true);
+        synchronized(owner){
+            check(!preparing.getBoolean(owner)&&operation.get(owner)==null,"Clean APT fixture required");
+            try{
+                for(boolean background:new boolean[]{true,false}){
+                    preparing.setBoolean(owner,background);
+                    operation.set(owner,background?null:active);
+                    boolean rejected=false;
+                    try{owner.endSessionsFromNotification();}
+                    catch(IOException expected){rejected=expected.getMessage().contains("operação APT");}
+                    check(rejected,"Global end accepted an active APT operation");
+                    check(owner.sessions().entries().size()==count&&!active.controller().isTerminated(),"APT guard changed sessions");
+                }
+            }finally{preparing.setBoolean(owner,false);operation.set(owner,null);}
+        }
+        result.putString("apt_end_guard","ELITE_APT_ACTIVE_END_GUARD_OK");
+    }
     private void verifyLifecycle(DebianTestApplication owner,DebianTestActivity shown,Bundle result)throws Exception{
+        verifyAptEndGuard(owner,result);
         awaitForeground(owner,true);awaitWake(false);
         // External-style launcher action without the private process token must not open confirmation.
         runOnMainSync(()->shown.startActivity(new Intent(owner,DebianTestActivity.class)

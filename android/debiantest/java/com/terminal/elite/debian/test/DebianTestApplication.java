@@ -291,8 +291,9 @@ public final class DebianTestApplication extends Application implements androidx
         }
     }
     synchronized void endSessionsFromNotification()throws IOException{
-        // Do not interrupt the new background APT transaction or close its only progress UI.
-        if(packagePreparing)throw new IOException("Aguarde a conclusão da operação APT antes de encerrar.");
+        // Protect both background transactions and the live PTY of a central APT operation.
+        if(packagePreparing||(packageOperation!=null&&!packageOperation.controller().isTerminated()))
+            throw new IOException("Aguarde a conclusão da operação APT antes de encerrar.");
         endSessions();
     }
     public synchronized void endSessions(){
