@@ -174,6 +174,71 @@ public final class DebianUxInstrumentation extends Instrumentation {
             }
         }finally{runOnMainSync(()->v.setTextSizeSp(original));}
     }
+    private static boolean unicodeOutput(SessionController.HistoryFrame history,String expected){
+        StringBuilder line=new StringBuilder();
+        boolean widths=true;
+        for(int index=0;index<history.historyRows()+history.rows();index++){
+            int back=Math.max(0,history.historyRows()-index),row=Math.max(0,index-history.historyRows());
+            int info=history.rowInfo(back,row);
+            for(int col=0;col<Math.min(history.columns(),info&1023);col++){
+                int width=history.width(back,row,col);
+                if(width==0)continue;
+                int cp=history.codepoint(back,row,col);
+                if(cp==0x754c||cp==0x1f469||cp==0x1f1e7)
+                    widths&=width==2&&col+1<history.columns()&&history.width(back,row,col+1)==0;
+                if(cp=='e'&&history.mark(back,row,col,0)==0x301)widths&=width==1;
+                line.appendCodePoint(cp);
+                for(int k=0;k<NativeSession.MARK_LIMIT;k++){
+                    int mark=history.mark(back,row,col,k);
+                    if(mark==0)break;
+                    line.appendCodePoint(mark);
+                }
+            }
+            if((info&1024)==0){
+                if(line.toString().equals(expected))return widths;
+                line.setLength(0);widths=true;
+            }
+        }
+        return false;
+    }
+    private void checkUnicodeHistory(SessionController s,String expected)throws Exception{
+        long request=s.requestHistory();
+        await(()->s.historyFrame()!=null&&s.historyFrame().request()>=request&&
+            s.historyFrame().compatible(s.frame()),10000,"Unicode history snapshot missing");
+        check(unicodeOutput(s.historyFrame(),expected),"Unicode output or cell widths changed across zoom");
+    }
+    private void verifyUnicodeZoom(TerminalView v,SessionController s)throws Exception{
+        float original=v.textSizeSp();
+        try{
+            runOnMainSync(()->v.setTextSizeSp(14f));
+            await(()->matchesGeometry(v,s.frame()),10000,"Initial Unicode zoom geometry mismatch");
+            int normal=s.frame().columns();
+            String prompt="Terminal Elite ◆ /root";
+            String prefix="E183_UNICODE_0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ_";
+            String expected=prefix+"e\u0301界👩‍💻🇧🇷_FIM";
+            send(s,"printf '"+prefix+"e\\u0301\\u754c\\U0001F469\\u200d\\U0001F4BB\\U0001F1E7\\U0001F1F7_FIM\\n'\r");
+            await(()->s.frame()!=null&&s.frame().bracketedPaste()&&contains(s.frame(),"_FIM"),10000,
+                "Unicode command did not complete");
+            checkUnicodeHistory(s,expected);
+            for(int cycle=0;cycle<3;cycle++){
+                for(int i=0;i<3;i++){
+                    runOnMainSync(()->zoomGesture(v,true));
+                    await(()->matchesGeometry(v,s.frame()),10000,"Enlarged Unicode zoom geometry mismatch");
+                }
+                check(v.textSizeSp()>=40f&&s.frame().historyRows()>0,"Unicode stress zoom did not reach scrollback");
+                checkUnicodeHistory(s,expected);
+                for(int i=0;i<3;i++){
+                    runOnMainSync(()->zoomGesture(v,false));
+                    await(()->matchesGeometry(v,s.frame()),10000,"Reduced Unicode zoom geometry mismatch");
+                }
+                runOnMainSync(()->v.setTextSizeSp(14f));
+                await(()->matchesGeometry(v,s.frame())&&s.frame().columns()==normal,10000,
+                    "Restored Unicode zoom geometry mismatch");
+                checkUnicodeHistory(s,expected);
+                check(contains(s.frame(),prompt),"Prompt not restored after Unicode zoom");
+            }
+        }finally{runOnMainSync(()->v.setTextSizeSp(original));}
+    }
     // Inspect only exact known fixture/toolbar labels in the IME window.
     // Never dump, copy or log any other keyboard history.
     private boolean clickKeyboardLabel(String label)throws InterruptedException{
@@ -266,7 +331,8 @@ public final class DebianUxInstrumentation extends Instrumentation {
             if(zoomOnly){
                 phase="zoom-only";
                 verifyZoom(v,s);
-                out.putString("stream","ELITE_PINCH_CONTENT_GEOMETRY_OK\n");code=Activity.RESULT_OK;
+                verifyUnicodeZoom(v,s);
+                out.putString("stream","ELITE_PINCH_CONTENT_GEOMETRY_OK\nELITE_PINCH_UNICODE_HISTORY_OK\n");code=Activity.RESULT_OK;
             }else if(gboard){
                 String status=verifyGboard(a,owner,v,s);
                 out.putString("stream",status+"\n");code=Activity.RESULT_OK;
