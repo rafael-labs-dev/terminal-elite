@@ -52,7 +52,7 @@ Quando houver uma versão estável disponível, obtenha o APK exclusivamente na 
 1. Confira os requisitos e as notas da versão.
 2. Verifique a integridade do APK pelo SHA-256 fornecido com a Release.
 3. Abra o APK e siga a confirmação do instalador do Android.
-4. Para atualizar, preserve os dados e utilize a central **Atualizações e novidades** ou uma versão oficial compatível. Não desinstale o aplicativo para atualizar.
+4. Para atualizar, baixe um APK oficial compatível e instale-o sobre a versão existente, preservando os dados. Não desinstale o aplicativo para atualizar. A central **Atualizações e novidades** consulta versões e notas; a instalação integrada permanece indisponível até sua homologação.
 
 <details>
 <summary>Como verificar a integridade de um APK oficial?</summary>
