@@ -139,7 +139,7 @@ public final class DebianPackageUiInstrumentation extends Instrumentation {
             until(()->screen.screen()!=null&&owner.sessions().selected()!=null,45,"Terminal unavailable");
             phase="query recovery";open(a);queryRecovery(a);window("Fechar");
             phase="refresh";open(a);long previous=owner.sessions().selectedId();press(a,"Atualizar lista");window("Abrir no terminal");complete(owner,previous);
-            phase="cancel";open(a);queryTree(a);observeResult("tree");window("Fechar");
+            phase="cancel";open(a);queryTree(a);observeResult("Candidato:");window("Fechar");
             check(owner.packages().detail("tree").installed==null,"Cancellation changed package state");
             phase="install";queryTree(a);previous=owner.sessions().selectedId();
             int installCount=owner.sessions().entries().size();
@@ -164,7 +164,7 @@ public final class DebianPackageUiInstrumentation extends Instrumentation {
             check(owner.sessions().selectedId()==previous&&owner.sessions().entries().size()==count,"Removal created or selected a terminal session");
             check(owner.packages().detail("tree").installed==null,"Removal not reflected");
             observeResult("Remoção validada");window("Fechar");
-            phase="install error";queryTree(a);observeResult("tree");
+            phase="install error";queryTree(a);observeResult("Candidato:");
             // APT state can change after the dialog opens. Simulate a successful
             // concurrent installation in this isolated Debian before confirming.
             owner.packages().changeInBackground(PackageCatalogDialog.Change.INSTALL,"tree",new char[0],(stage,log)->{});
