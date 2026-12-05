@@ -445,6 +445,23 @@ int main(void) {
         }
     }
     elite_screen_destroy(dc);elite_screen_destroy(shell);
+    /* A resize may occur after CR but before a redraw of a long input
+       line. The cursor can map to an earlier physical row even though
+       the whole transcript is sequential and fits in the new viewport.
+       The text to its right and all earlier output must remain intact. */
+    s=elite_screen_create(32,88);assert(s);
+    const char *before_redraw="LONG_OUTPUT_0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM";
+    const char *pending_input="LONG_INPUT_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789_FIM";
+    feed(s,before_redraw);feed(s,"\r\n\033[?2004h");
+    feed(s,pending_input);feed(s,"\r");
+    s=resize(s,18,14);
+    if(!contains_ascii(s,before_redraw)||!contains_ascii(s,pending_input))
+        fprintf(stderr,"LONG_TAIL_CR_RESIZE_LOSS old=88 new=14 cursor_on_earlier_row\n");
+    assert(contains_ascii(s,before_redraw));assert(contains_ascii(s,pending_input));
+    s=resize(s,32,88);
+    assert(contains_ascii(s,before_redraw));assert(contains_ascii(s,pending_input));
+    pos(s,1,0);
+    elite_screen_destroy(s);
     puts("Reflow: shrink/grow, history restoration, cursor, hard breaks, printed spaces, wide and combining glyphs, addressed/alternate fallback passed.");
 }
 
