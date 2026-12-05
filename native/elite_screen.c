@@ -1021,11 +1021,15 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
     bool tail_erase=command=='K' && sequential_tail_row(s) &&
         (mode==0 || (mode==2 && independent_tail(s))) &&
         s->background==ELITE_DEFAULT_COLOR && !(s->attributes&ELITE_INVERSE);
-    /* Horizontal-only motion on the independent input row preserves its
-     * occupied extent. All vertical/addressed edits stay conservative. */
+    /* Readline horizontal motion and a return to column one on an
+     * independent sequential tail preserve its occupied extent. Node's
+     * readline.cursorTo(0) uses CHA even when a progress spinner has
+     * already written a glyph and bracketed paste is disabled.
+     * Only the current independent row is eligible: vertical/addressed
+     * layouts, wrapped continuations and alternate screens stay conservative. */
     bool tail_motion=(readline_tail(s) &&
         (command=='C' || command=='a' || command=='D' || command=='G' || command=='`')) ||
-        (independent_tail(s) && s->meta[s->row].used==0 && distance==1 &&
+        (independent_tail(s) && distance==1 &&
          (command=='G' || command=='`'));
     /* Relative vertical motion alone does not edit any row. Preserve the
      * proof only while the cursor makes an unmodified excursion from the
