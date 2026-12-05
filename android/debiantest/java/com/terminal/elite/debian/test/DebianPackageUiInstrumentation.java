@@ -168,9 +168,14 @@ public final class DebianPackageUiInstrumentation extends Instrumentation {
             // APT state can change after the dialog opens. Simulate a successful
             // concurrent installation in this isolated Debian before confirming.
             owner.packages().changeInBackground(PackageCatalogDialog.Change.INSTALL,"tree",new char[0],(stage,log)->{});
+            PackageCatalogDialog.ChangeState prior=owner.changeState();
             window("Instalar");
-            until(()->owner.changeState()!=null&&!owner.changeState().running,30,"Background install error did not finish");
-            check(!owner.changeState().success&&owner.changeState().stage.contains("Pacote já instalado"),"APT precondition error missing");
+            until(()->{
+                PackageCatalogDialog.ChangeState state=owner.changeState();
+                return state!=null&&state!=prior&&!state.running;
+            },30,"Background install error did not finish");
+            check(!owner.changeState().success&&owner.changeState().stage.contains("Pacote já instalado"),
+                "APT precondition error missing: "+owner.changeState().stage);
             observeResult("Falha: Pacote já instalado");
             check(owner.sessions().selectedId()==previous&&owner.sessions().entries().size()==count,"Install error changed terminal sessions");
             window("Fechar");
