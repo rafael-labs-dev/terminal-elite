@@ -83,7 +83,11 @@ int main(void) {
     feed(s, "\033[?1049l");
     assert(cells[0].codepoint == 'A' && cells[3].codepoint == 'D' && cells[4].codepoint == ' ');
     elite_screen_cursor(s, &row, &column);
-    assert(row == 0 && column == 3);
+    /* The saved logical cursor is the insertion point after D, not the
+       previously saturated physical column. It must append, not overwrite. */
+    assert(row == 0 && column == 4);
+    feed(s,"E");
+    assert(cells[3].codepoint=='D' && cells[4].codepoint=='E');
     feed(s, "\033[3;5H");
     resized = elite_screen_resize_copy(s, 1, 2);
     assert(resized);
