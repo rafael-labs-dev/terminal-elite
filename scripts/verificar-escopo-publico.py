@@ -7,7 +7,7 @@ ROOT_FILES = {".gitignore", "CMakeLists.txt", "LICENSE", "README.md",
               "CONTRIBUTING.md", "SECURITY.md"}
 DOCS = {"docs/insumos/README.md", "docs/insumos/debian-security-debs.json",
         "docs/insumos/debian-security-sources.json",
-        "docs/insumos/workmanager-dependencias.json"}
+        "docs/insumos/workmanager-dependencias.json", "docs/insumos/fontes-v1.0.0.json"}
 
 def allowed(path):
     p = PurePosixPath(path)
