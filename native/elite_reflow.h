@@ -14,6 +14,28 @@
  */
 struct row_meta { unsigned used; bool soft; bool fixed; };
 
+/* A highlighted, contiguous input region may be repainted by Readline
+ * without altering its logical text. Relative motion is bounded to the
+ * region; earlier completed output is not part of the transaction.
+ * This is a provenance record, not a switch enabling arbitrary TUI
+ * cursor addressing. Unsupported edits invalidate the proof. */
+struct elite_reflow_edit_region {
+    bool active,repainting;
+    unsigned row,column;
+};
+static inline bool elite_reflow_edit_contains(
+        const struct elite_reflow_edit_region *edit,
+        unsigned row,unsigned column,unsigned end_row) {
+    return edit->active && row<=end_row &&
+        (row>edit->row || (row==edit->row && column>=edit->column));
+}
+static inline bool elite_reflow_same_glyph(const struct elite_cell *cell,
+        uint32_t codepoint,unsigned width) {
+    return cell->written && cell->codepoint==codepoint &&
+        cell->width==width && !cell->mark_count;
+}
+
+
 struct elite_reflow_source_row {
     const struct elite_cell *cells;
     struct row_meta meta;
