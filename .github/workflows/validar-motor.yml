@@ -13,7 +13,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   motor:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -24,4 +28,4 @@ jobs:
           set -euo pipefail
           cmake -S . -B "$RUNNER_TEMP/elite-host" -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang
           cmake --build "$RUNNER_TEMP/elite-host" -j2
-          ctest --test-dir "$RUNNER_TEMP/elite-host" --output-on-failure
+          ctest --test-dir "$RUNNER_TEMP/elite-host" --output-on-failure --verbose
