@@ -30,6 +30,10 @@ void elite_screen_destroy(struct elite_screen *screen);
  * The original remains valid on failure and until the caller destroys it. */
 struct elite_screen *elite_screen_resize_copy(const struct elite_screen *screen,
                                                unsigned rows, unsigned columns);
+/* A recognized application-owned progress region uses its existing
+ * geometry until its save/restore and margin-release transaction ends. */
+bool elite_screen_resize_barrier(const struct elite_screen *screen);
+enum { ELITE_SCREEN_DIMENSION_LIMIT = 512 };
 void elite_screen_dimensions(const struct elite_screen *screen,
                              unsigned *rows, unsigned *columns);
 void elite_screen_feed(struct elite_screen *screen, const uint8_t *bytes, size_t length);
