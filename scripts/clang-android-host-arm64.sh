@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
-lab=/home/rafa/terminal-elite-lab
+# Optional legacy ARM64-host wrapper. The caller supplies an existing toolchain area.
+: "${ELITE_LAB:?Defina ELITE_LAB para a area existente de toolchains}"
+[[ "$ELITE_LAB" == /* && -d "$ELITE_LAB/toolchains" ]] || { echo "ELITE_LAB deve apontar para um diretorio absoluto com toolchains existentes" >&2; exit 2; }
+lab="$ELITE_LAB"
 ndk="$lab/toolchains/android-sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64"
 lld="$lab/toolchains/host-lld-21/usr/lib/llvm-21/bin"
 compiler=/usr/bin/clang
