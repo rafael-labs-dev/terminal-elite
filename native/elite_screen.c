@@ -750,6 +750,7 @@ static struct elite_reflow_source reflow_source(struct reflow_source_context *ct
     return (struct elite_reflow_source){
         .context=ctx,.row_at=reflow_source_row,
         .count=(size_t)s->history_count+end+1,
+        .live_start=s->history_count,
         .columns=s->columns,.cursor_row=(size_t)s->history_count+cursor,
         .cursor_column=primary?s->primary_column:s->column,
         .cursor_wrap=primary?s->primary_wrap:s->wrap,
@@ -771,6 +772,11 @@ static int reflow_saved_primary(const struct elite_screen *old,struct elite_scre
     if(!elite_reflow_layout_rows(&source,next->columns,scratch,NULL,NULL,&plan) ||
        plan.cursor.row>=plan.count || plan.count-plan.cursor.row>next->rows)return 0;
     size_t first=plan.count>next->rows?plan.count-next->rows:0;
+    /* A dormant primary buffer retains the scrollback boundary when
+     * its new viewport has spare rows. Only the logical fragment that
+     * crosses that boundary may migrate into the viewport. */
+    if(plan.live_start_row>first && plan.live_start_row<=plan.cursor.row)
+        first=plan.live_start_row;
     size_t count=(size_t)next->rows*next->columns;
     const struct elite_cell blank=blank_cell(ELITE_DEFAULT_COLOR,ELITE_DEFAULT_COLOR);
     for(size_t i=0;i<count;++i)next->cells[count+i]=blank;
