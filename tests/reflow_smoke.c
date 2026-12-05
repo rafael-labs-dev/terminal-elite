@@ -1,5 +1,6 @@
 #include "../native/elite_screen.h"
 #include <assert.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 static void feed(struct elite_screen *s,const char *v) {
@@ -15,6 +16,44 @@ static void pos(struct elite_screen *s,unsigned r,unsigned c) {
 }
 static struct elite_screen *resize(struct elite_screen *s,unsigned r,unsigned c) {
     struct elite_screen *n=elite_screen_resize_copy(s,r,c);assert(n);elite_screen_destroy(s);return n;
+}
+/* Match a complete logical line across both history and the live viewport,
+ * retaining the exact Unicode scalar sequence and validating cell widths. */
+static bool contains_logical(struct elite_screen *s,const uint32_t *expected,size_t count) {
+    unsigned rows,cols;elite_screen_dimensions(s,&rows,&cols);
+    size_t history=elite_screen_history_count(s),matched=0;
+    bool valid=true;
+    for(size_t i=0;i<history+rows;++i) {
+        const struct elite_cell *line=i<history?elite_screen_history_row(s,i):
+            elite_screen_cells(s)+(i-history)*cols;
+        unsigned info=i<history?elite_screen_history_row_info(s,i):
+            elite_screen_row_info(s,(unsigned)(i-history));
+        unsigned used=info&1023U;
+        assert(used<=cols);
+        for(unsigned c=0;c<used;) {
+            const struct elite_cell *cell=&line[c];
+            unsigned width=cell->width;
+            assert(width>=1&&width<=2&&c+width<=cols);
+            if(width==2)assert(c+1<used&&line[c+1].width==0);
+            if(matched>=count||expected[matched]!=cell->codepoint)valid=false;
+            ++matched;
+            for(unsigned k=0;k<cell->mark_count;++k) {
+                if(matched>=count||expected[matched]!=cell->marks[k])valid=false;
+                ++matched;
+            }
+            c+=width;
+        }
+        if(!(info&1024U)) {
+            if(valid&&matched==count)return true;
+            matched=0;valid=true;
+        }
+    }
+    return false;
+}
+static bool contains_ascii(struct elite_screen *s,const char *value) {
+    uint32_t expected[256];size_t n=strlen(value);assert(n<=256);
+    for(size_t i=0;i<n;++i)expected[i]=(unsigned char)value[i];
+    return contains_logical(s,expected,n);
 }
 int main(void) {
     struct elite_screen *s=elite_screen_create(3,5);assert(s);
@@ -364,6 +403,48 @@ int main(void) {
     s=resize(s,4,8);s=resize(s,4,16);
     row(s,0,"123456789012345 ");row(s,1,"new             ");pos(s,1,3);
     elite_screen_destroy(s);
+    /* npm 10.9.9 display.js uses cursorTo(0) then clearLine(1).
+       Node readline emits CSI 1G followed by CSI 0K, even with
+       bracketed paste disabled. A nonempty spinner row must not
+       poison the entire session's earlier transcript. */
+    struct elite_screen *dc=elite_screen_create(32,88);
+    struct elite_screen *shell=elite_screen_create(32,88);
+    assert(dc&&shell);
+    const char *dc_line="E197_DC_0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz_FIM";
+    const char *shell_line="E197_SHELL_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789_FIM";
+    const uint32_t unicode_line[]={'E','1','9','7','_', 'e',0x301,0x754c,
+        0x1f469,0x200d,0x1f4bb,0x1f1e7,0x1f1f7,'_','F','I','M'};
+    for(unsigned i=0;i<36;++i)feed(dc,"prior output\r\n");
+    feed(dc,dc_line);feed(dc,"\r\n");
+    feed(dc,"E197_e\xcc\x81\xe7\x95\x8c"
+            "\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x92\xbb"
+            "\xf0\x9f\x87\xa7\xf0\x9f\x87\xb7_FIM\r\n");
+    feed(dc,"\033[?2004l\xe2\xa0\x8b");
+    feed(shell,shell_line);feed(shell,"\r\n");feed(shell,long_prompt);
+    const unsigned cycle_cols[]={76,56,38,24,14,10,14,24,38,56,76,88};
+    for(unsigned cycle=0;cycle<4;++cycle) {
+        for(unsigned step=0;step<sizeof(cycle_cols)/sizeof(cycle_cols[0]);++step) {
+            unsigned cols=cycle_cols[step],rows=10+cols/4;
+            /* Change only the selected session. Resize can arrive between
+               the cursor move and erase, as well as between spinner frames. */
+            feed(dc,"\033[1G");
+            dc=resize(dc,rows,cols);
+            feed(dc,"\033[0K\xe2\xa0\x99");
+            if(!contains_ascii(dc,dc_line)) {
+                fprintf(stderr,"E197 npm session lost line cycle=%u cols=%u\n",cycle,cols);
+                assert(contains_ascii(dc,dc_line));
+            }
+            assert(contains_logical(dc,unicode_line,sizeof(unicode_line)/sizeof(unicode_line[0])));
+            assert(contains_ascii(shell,shell_line));
+            assert(!contains_ascii(dc,shell_line));
+            shell=resize(shell,rows,cols);
+            feed(shell,"\r\033[K\r╰─ ⟫ ");
+            assert(contains_ascii(shell,shell_line));
+            assert(!contains_ascii(shell,dc_line));
+            assert(contains_ascii(dc,dc_line));
+        }
+    }
+    elite_screen_destroy(dc);elite_screen_destroy(shell);
     puts("Reflow: shrink/grow, history restoration, cursor, hard breaks, printed spaces, wide and combining glyphs, addressed/alternate fallback passed.");
 }
 
