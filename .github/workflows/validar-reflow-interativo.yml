@@ -37,11 +37,12 @@ jobs:
           set -euo pipefail
           cc -std=c11 -O2 -Wall -Wextra -Werror tests/interactive_reflow_probe.c native/elite_pty.c -o "$RUNNER_TEMP/live-reflow"
           timeout 240 "$RUNNER_TEMP/live-reflow" "$RUNNER_TEMP/live-reflow.bin"
+          timeout 240 "$RUNNER_TEMP/live-reflow" "$RUNNER_TEMP/live-reflow-batch.bin" batch
       - name: Conservar saida sintetica
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: live-debian-pty
-          path: "${{ runner.temp }}/live-reflow.bin"
+          path: "${{ runner.temp }}/live-reflow*.bin"
           retention-days: 1
           if-no-files-found: warn
