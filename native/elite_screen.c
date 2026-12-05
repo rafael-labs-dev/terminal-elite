@@ -347,10 +347,20 @@ static void advance_line(struct elite_screen *s, bool soft) {
 /* Horizontal editing by Readline on its single physical input row.
  * The earlier transcript is still sequential. Do not extend this to
  * wrapped input, arbitrary addressed layouts, or alternate screens. */
+/* A successful reflow can put the cursor inside an already written
+ * logical line. The cursor is not an end-of-transcript marker. */
+static unsigned linear_end_row(const struct elite_screen *s) {
+    unsigned end=s->row;
+    for(unsigned row=s->row+1;row<s->rows;++row)
+        if(s->meta[row].used || s->meta[row].soft) end=row;
+    return end;
+}
+
 static bool sequential_tail_row(const struct elite_screen *s) {
     return s->linear && !s->alternate_active &&
            !s->origin && !s->insert && s->autowrap && !s->top &&
-           s->bottom==s->rows-1 && !s->meta[s->row].soft;
+           s->bottom==s->rows-1 && !s->meta[s->row].soft &&
+           s->row==linear_end_row(s);
 }
 
 static bool readline_tail_row(const struct elite_screen *s) {
@@ -673,7 +683,8 @@ static bool reflow_line(struct reflow *r,bool soft) {
     return true;
 }
 static bool reflow_pass(const struct elite_screen *old,struct reflow *r) {
-    size_t limit=(size_t)old->history_count+old->row+1;
+    size_t cursor=(size_t)old->history_count+old->row;
+    size_t limit=(size_t)old->history_count+linear_end_row(old)+1;
     unsigned cols=r->out->columns;
     for(size_t i=0;i<limit;++i) {
         struct row_meta meta;
@@ -688,7 +699,7 @@ static bool reflow_pass(const struct elite_screen *old,struct reflow *r) {
             line=old->cells+row*old->columns;
         }
         unsigned used=meta.used;
-        if(i+1==limit && !old->wrap && old->column>used) used=old->column;
+        if(i==cursor && !old->wrap && old->column>used) used=old->column;
         if(used>old->columns) return false;
         for(unsigned c=used;c<old->columns;++c)
             if(line[c].background!=ELITE_DEFAULT_COLOR || (line[c].attributes&ELITE_INVERSE)) return false;
@@ -700,7 +711,7 @@ static bool reflow_pass(const struct elite_screen *old,struct reflow *r) {
             /* A resize can arrive between CR and the rest of a Readline
              * redraw. Map the real cursor instead of truncating the grid
              * just because the cursor is temporarily inside its tail. */
-            if(i+1==limit && !old->wrap && old->column>=c &&
+            if(i==cursor && !old->wrap && old->column>=c &&
                old->column<c+width) {
                 r->cursor_seen=true;
                 r->cursor_row=r->total;
@@ -720,13 +731,15 @@ static bool reflow_pass(const struct elite_screen *old,struct reflow *r) {
             r->used+=width;
             c+=width;
         }
+        /* Map the insertion position at this source row's end even
+         * when subsequent soft-wrapped content still has to be emitted. */
+        if(i==cursor && !r->cursor_seen) {
+            r->cursor_seen=true;
+            r->cursor_row=r->total;
+            r->cursor_column=min(r->used,cols-1);
+            r->cursor_wrap=r->used==cols && r->out->autowrap;
+        }
         if(!meta.soft || i+1==limit) {
-            if(i+1==limit && !r->cursor_seen) {
-                r->cursor_seen=true;
-                r->cursor_row=r->total;
-                r->cursor_column=min(r->used,cols-1);
-                r->cursor_wrap=r->used==cols && r->out->autowrap;
-            }
             if(!reflow_line(r,false)) return false;
         }
     }
@@ -766,22 +779,21 @@ struct elite_screen *elite_screen_resize_copy(const struct elite_screen *old,
     if (columns != old->columns) next->saved.wrap = next->primary_saved.wrap = false;
 
     size_t count = (size_t)rows * columns;
-    /* A cursor at the logical end is unambiguous; arbitrary addressed
-     * layouts and one-column wide-glyph clipping retain the grid policy. */
+    /* Reflow a proven sequential transcript, including content after
+     * a temporarily repositioned cursor. Addressed layouts and cases
+     * that cannot retain the cursor in the viewport keep the grid policy. */
     if(old->linear && !old->alternate_active && columns>=2) {
         struct reflow r={.out=next};
-        /* A temporarily repositioned cursor is safe when the tail still
-         * fits on its final physical row. Otherwise retain the conservative
-         * grid policy: later content cannot be discarded by reflow_pass
-         * on a subsequent resize. */
+        /* Both the mapped cursor and the complete remaining tail must
+         * fit in the viewport; earlier physical rows can enter history. */
         if(reflow_pass(old,&r) && r.cursor_seen &&
-           r.cursor_row+1==r.total) {
+           r.cursor_row<r.total && r.total-r.cursor_row<=rows) {
             size_t first=r.total>rows?r.total-rows:0;
             memset(next->meta,0,sizeof(next->meta));
             blank_range(next,0,count);
             r=(struct reflow){.out=next,.first_live=first,.emit=true};
             if(!reflow_pass(old,&r) || !r.cursor_seen ||
-               r.cursor_row<first || r.cursor_row+1!=r.total) {
+               r.cursor_row<first || r.cursor_row>=r.total) {
                 elite_screen_destroy(next);
                 return NULL;
             }
