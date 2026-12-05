@@ -16,12 +16,11 @@ variant="${1:-pty}"
 mkdir -p "$out/assets" "$out/stage/lib/arm64-v8a" "$out/classes" "$out/dex"
 if [[ "$input_mode" == source-audit ]]; then
     [[ "$variant" == audit ]] || { echo "Source candidates are audit-only" >&2; exit 1; }
-    : "${ELITE_DEBIAN_ROOTFS_FILE:?}" "${ELITE_DEBIAN_JNI_FILE:?}"
-    printf '%s  %s\n' f4174763674745d5aa978ea067da5da0c9d9bf0d9e780f3a5d12d6379f99de0a "$ELITE_DEBIAN_ROOTFS_FILE" 108f71f374e9aca1a8f5f652020a38d07f38f83c609c235f3b216af267d233b0 "$ELITE_DEBIAN_JNI_FILE" | sha256sum -c -
-    python3 scripts/verificar-exportacoes-jni.py "$ELITE_DEBIAN_JNI_FILE"
+    : "${ELITE_DEBIAN_ROOTFS_FILE:?}"
+    # The public audit builds JNI below from this checkout, not from a historical APK or external ELF.
+    printf '%s  %s\n' f4174763674745d5aa978ea067da5da0c9d9bf0d9e780f3a5d12d6379f99de0a "$ELITE_DEBIAN_ROOTFS_FILE" | sha256sum -c -
     cp "$ELITE_DEBIAN_ROOTFS_FILE" "$out/assets/rootfs.tar.gz"
-    cp "$ELITE_DEBIAN_JNI_FILE" "$out/stage/lib/arm64-v8a/libelite_jni.so"
-    echo ELITE_PUBLIC_ROOTFS_JNI_CANDIDATE_OK
+    echo ELITE_PUBLIC_ROOTFS_PIN_OK
 else
     : "${ELITE_DEBIAN_PROBE_APK:?}" "${ELITE_TEST_BASE_APK:?}"
 printf '%s  %s\n' 4d43c1d1690988c6bbb86d661fbf023c7be692de2940b1ab1578a7f67780a6dd "$ELITE_DEBIAN_PROBE_APK" 1f1345445ac6a91f42380b706c6d67dc96e6dec0e328653c1c4f1f4e33a2a822 "$ELITE_TEST_BASE_APK" | sha256sum -c -
@@ -47,9 +46,9 @@ for name,sha in items.items():
 print("PINNED_DEBIAN_BOOTSTRAP_OK" if variant=="review" else "PINNED_DEBIAN_BOOTSTRAP_JNI_OK")
 PY
 fi
-# A production-shaped review must never use the historical JNI from an APK.
+# Both the disposable source audit and production-shaped review build JNI from this checkout.
 # Reuse the official pinned NDK and CMake configuration already used in CI.
-if [[ "$variant" == review ]]; then
+if [[ "$variant" == review || "$input_mode" == source-audit ]]; then
     ndk="$ANDROID_SDK_ROOT/ndk/27.2.12479018"
     if [[ ! -f "$ndk/build/cmake/android.toolchain.cmake" ]]; then
         echo "Official review requires pinned NDK 27.2.12479018" >&2
@@ -251,7 +250,7 @@ fi
 "$tools/zipalign" -c -P 16 4 "$apk"
 sha256sum "$apk"
 echo "APK=$apk"
-if [[ "$variant" == review ]]; then
+if [[ "$variant" == review || "$input_mode" == source-audit ]]; then
     python3 - "$apk" "$out/native/libelite_jni.so" <<'JNI'
 from zipfile import ZipFile
 from pathlib import Path
