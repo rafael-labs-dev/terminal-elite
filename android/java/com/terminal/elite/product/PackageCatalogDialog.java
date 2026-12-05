@@ -170,42 +170,59 @@ public final class PackageCatalogDialog {
                     if(closed)return;busy=false;enabled();
                     String msg=item.description+"\n\nInstalado: "+(d.installed==null?"Não":d.installed)+"\nCandidato: "+(d.candidate==null?"Indisponível":d.candidate)+(d.protectedPackage?"\nPacote protegido pelo gerenciador.":"")+"\n\n"+d.policy;
                     AlertDialog.Builder builder=EliteDialogs.builder(activity).setTitle(item.name).setMessage(msg).setNegativeButton("Fechar",null);
-                    if(admin&&backgroundChange!=null&&d.installed==null&&d.candidate!=null)
-                        builder.setPositiveButton("Instalar",(x,w)->confirmBackgroundChange(Change.INSTALL,item.name));
+                    boolean installable=admin&&backgroundChange!=null&&d.installed==null&&d.candidate!=null;
+                    if(installable&&passwordRequired){
+                        showInstallWithPassword(builder,item.name);
+                        return;
+                    }
+                    if(installable)builder.setPositiveButton("Instalar",(x,w)->startBackgroundChange(Change.INSTALL,item.name,new char[0]));
                     if(admin&&d.upgradable)builder.setPositiveButton("Atualizar",(x,w)->confirm("upgrade",item.name,"Atualizar "+item.name+"?","A versão candidata será aplicada pelo APT sem remoções automáticas."));
                     if(admin&&d.installed!=null&&!d.protectedPackage){
-                        builder.setNeutralButton("Remover",(x,w)->{if(backgroundChange!=null)confirmBackgroundChange(Change.REMOVE,item.name);else confirm("remove",item.name,"Remover "+item.name+"?","Revise os pacotes afetados no terminal. O APT solicitará confirmação.");});
+                        builder.setNeutralButton("Remover",(x,w)->{if(backgroundChange!=null)confirmRemoval(item.name);else confirm("remove",item.name,"Remover "+item.name+"?","Revise os pacotes afetados no terminal. O APT solicitará confirmação.");});
                     }
                     child=builder.create();child.show();
                 });
             }catch(IOException|RuntimeException e){failed(e);}});
         }
 
-        void confirmBackgroundChange(Change change,String name){
+        private EditText administrativePassword(){
+            EditText password=new EditText(activity);
+            password.setSingleLine(true);
+            password.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            password.setHint("Senha administrativa");EliteDialogs.field(password);
+            return password;
+        }
+        private void showInstallWithPassword(AlertDialog.Builder builder,String name){
+            LinearLayout body=new LinearLayout(activity);
+            body.setPadding(dp(activity,16),dp(activity,4),dp(activity,16),dp(activity,8));
+            EditText password=administrativePassword();
+            body.addView(password,new LinearLayout.LayoutParams(-1,-2));
+            AlertDialog details=builder.setView(body).setPositiveButton("Instalar",null).create();
+            showPasswordAction(details,password,Change.INSTALL,name);
+        }
+        private void confirmRemoval(String name){
             if(closed||busy||!admin)return;
-            boolean installing=change==Change.INSTALL;
-            if(installing&&!passwordRequired){
-                startBackgroundChange(change,name,new char[0]);
-                return;
-            }
             LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);
             body.setPadding(dp(activity,16),dp(activity,4),dp(activity,16),dp(activity,8));
-            body.addView(label(activity,installing
-                ?"Informe a senha administrativa para autorizar a instalação de "+name+"."
-                :"Remover somente "+name+"? Se o APT exigir alterações em outros pacotes, a operação será recusada. Nenhuma limpeza automática será executada.",14,EliteDialogs.TEXT));
-            EditText password=new EditText(activity);
-            password.setSingleLine(true);password.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-            password.setHint("Senha administrativa");EliteDialogs.field(password);
+            body.addView(label(activity,"Remover somente "+name+"? Se o APT exigir alterações em outros pacotes, a operação será recusada. Nenhuma limpeza automática será executada.",14,EliteDialogs.TEXT));
+            EditText password=administrativePassword();
             if(passwordRequired)body.addView(password);
-            AlertDialog confirmation=EliteDialogs.builder(activity).setTitle(installing?"Senha administrativa":"Remover "+name+"?").setView(body)
-                .setNegativeButton("Cancelar",null).setPositiveButton(installing?"Autorizar":"Confirmar remoção",null).create();
-            child=confirmation;confirmation.setOnDismissListener(d->password.setText(""));
-            confirmation.setOnShowListener(d->confirmation.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-                char[] secret=new char[password.length()];password.getText().getChars(0,secret.length,secret,0);
-                if(passwordRequired&&secret.length==0){password.setError("Informe a senha");return;}
-                password.setText("");confirmation.dismiss();
-                startBackgroundChange(change,name,secret);
-            }));confirmation.show();
+            AlertDialog confirmation=EliteDialogs.builder(activity).setTitle("Remover "+name+"?").setView(body)
+                .setNegativeButton("Cancelar",null).setPositiveButton("Confirmar remoção",null).create();
+            showPasswordAction(confirmation,password,Change.REMOVE,name);
+        }
+        private void showPasswordAction(AlertDialog dialog,EditText password,Change change,String name){
+            child=dialog;
+            dialog.setOnDismissListener(d->password.setText(""));
+            dialog.setOnShowListener(d->{
+                dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                    if(passwordRequired&&password.length()==0){password.setError("Informe a senha");return;}
+                    char[] secret=new char[password.length()];password.getText().getChars(0,secret.length,secret,0);
+                    dialog.dismiss();
+                    startBackgroundChange(change,name,secret);
+                });
+            });dialog.show();
         }
         void startBackgroundChange(Change change,String name,char[] secret){
             try{
