@@ -835,6 +835,10 @@ static struct elite_reflow_source reflow_source(struct reflow_source_context *ct
 /* The alternate grid has its own geometry; it must never select the
  * layout policy of the dormant primary transcript. On allocation or
  * emission failure the outer resize transaction retains the old screen. */
+static bool fixed_viewport(const struct row_meta *meta,unsigned rows) {
+    for(unsigned r=0;r<rows;++r)if(meta[r].fixed)return true;
+    return false;
+}
 static bool logical_viewport(const struct row_meta *meta,unsigned rows,unsigned cursor) {
     for(unsigned r=0;r<rows;++r)
         if(!meta[r].fixed&&(meta[r].used||meta[r].soft||r==cursor))return true;
@@ -982,6 +986,11 @@ struct elite_screen *elite_screen_resize_copy(const struct elite_screen *old,
         if(elite_reflow_layout_rows(&source,columns,scratch,NULL,NULL,&plan) &&
            plan.cursor.row<plan.count && plan.count-plan.cursor.row<=rows) {
             size_t first=plan.count>rows?plan.count-rows:0;
+            /* Mixed physical/logical viewports retain their history
+             * boundary when the new viewport has spare space. */
+            if(fixed_viewport(old->meta,old->rows) &&
+               plan.live_start_row>first && plan.live_start_row<=plan.cursor.row)
+                first=plan.live_start_row;
             memset(next->meta,0,sizeof(next->meta));
             blank_range(next,0,count);
             struct reflow_destination dst={.screen=next,.first_live=first};
