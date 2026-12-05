@@ -335,6 +335,35 @@ int main(void) {
     for(size_t i=0;directory[i];++i) assert(p[4*90+20+i].codepoint==(unsigned char)directory[i]);
     pos(s,5,5);
     elite_screen_destroy(s);
+    /* A progress indicator may clear its current physical line with EL2
+       and return to column one with CHA while bracketed paste is off.
+       Neither operation edits the earlier sequential transcript. */
+    s=elite_screen_create(32,48);assert(s);
+    feed(s,"E194_PREVIOUS_OUTPUT_0123456789_ABCDEFGHIJ\r\n"
+           "\033[?2004lold progress\033[2K\033[1G"
+           "new progress\033[2K\033[1Gcompleted\r\n");
+    feed(s,long_prompt);
+    s=resize(s,9,14);feed(s,"\r\033[K\r╰─ ⟫ ");
+    s=resize(s,32,48);feed(s,"\r\033[K\r╰─ ⟫ ");
+    p=elite_screen_cells(s);
+    const char *e194_output="E194_PREVIOUS_OUTPUT_0123456789_ABCDEFGHIJ";
+    for(size_t i=0;e194_output[i];++i) {
+        if(p[i].codepoint!=(unsigned char)e194_output[i])
+            fprintf(stderr,"E194 EL2/CHA cell=%zu got=%x expected=%x\n",i,p[i].codepoint,(unsigned char)e194_output[i]);
+        assert(p[i].codepoint==(unsigned char)e194_output[i]);
+    }
+    assert(p[48].codepoint=='c'&&p[48+8].codepoint=='d');
+    for(size_t i=0;directory[i];++i)
+        assert(p[2*48+20+i].codepoint==(unsigned char)directory[i]);
+    pos(s,3,5);
+    elite_screen_destroy(s);
+    /* Whole-line erase at the independent input tail must not restore
+       old text after widening, including when the cursor was not at zero. */
+    s=elite_screen_create(4,16);assert(s);
+    feed(s,"123456789012345\r\n\033[?2004hdiscard\033[2K\rnew");
+    s=resize(s,4,8);s=resize(s,4,16);
+    row(s,0,"123456789012345 ");row(s,1,"new             ");pos(s,1,3);
+    elite_screen_destroy(s);
     puts("Reflow: shrink/grow, history restoration, cursor, hard breaks, printed spaces, wide and combining glyphs, addressed/alternate fallback passed.");
 }
 
