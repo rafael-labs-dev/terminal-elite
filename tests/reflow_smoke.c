@@ -523,6 +523,29 @@ int main(void) {
     assert(contains_ascii(s,sealed));
     elite_screen_destroy(s);
 
+    /* A primary-buffer addressed edit is a local grid operation, not a
+       permanent loss of the layout policy of every other logical line. */
+    s=elite_screen_create(32,88);assert(s);
+    const char *before_grid="BEFORE_GRID_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789_FIM";
+    const char *after_grid="AFTER_GRID_0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM";
+    feed(s,before_grid);feed(s,"\r\n");
+    feed(s,"\033[2;1HGRID_ROW\033[2;1HX\r\n");
+    feed(s,after_grid);feed(s,"\r\n");
+    feed(s,"prompt> ");
+    for(unsigned cycle=0;cycle<100;++cycle) {
+        const unsigned w[]={66,40,24,14,10,14,24,40,66,88};
+        for(unsigned i=0;i<sizeof(w)/sizeof(w[0]);++i) {
+            s=resize(s,32,w[i]);
+            if(!contains_ascii(s,before_grid)||!contains_ascii(s,after_grid))
+                fprintf(stderr,"MIXED_PRIMARY_REFLOW_LOSS cycle=%u cols=%u\n",cycle,w[i]);
+            assert(contains_ascii(s,before_grid));
+            assert(contains_ascii(s,after_grid));
+            assert(contains_ascii(s,"prompt> "));
+        }
+    }
+    elite_screen_destroy(s);
+    puts("MIXED_PRIMARY_1000_RESIZES_OK");
+
     puts("Reflow: shrink/grow, history restoration, cursor, hard breaks, printed spaces, wide and combining glyphs, addressed/alternate fallback passed.");
 }
 
