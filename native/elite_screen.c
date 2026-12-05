@@ -276,7 +276,10 @@ unsigned elite_screen_row_info(const struct elite_screen *s,unsigned row) {
 }
 unsigned elite_screen_history_row_info(const struct elite_screen *s,size_t index) {
     if(!s || s->alternate_active || index>=s->history_count) return 0;
-    return pack_row_info(s,s->history_meta[(s->history_start+index)%s->history_capacity]);
+    struct row_meta m=s->history_meta[(s->history_start+index)%s->history_capacity];
+    /* Completed rows have independent provenance, regardless of which
+     * kind of viewport is currently active. */
+    return m.fixed?s->columns:(min(m.used,s->columns)|(m.soft?1024U:0U));
 }
 /* Copying completed primary rows need not serialize unwritten grid padding
  * even when arbitrary addressing makes logical reflow unsafe. Keep explicit
@@ -351,8 +354,12 @@ static void advance_line(struct elite_screen *s, bool soft) {
     if (s->row == s->bottom) {
         if (!s->alternate_active && s->top == 0 &&
             (s->bottom == s->rows - 1 ||
-             (s->footer==FOOTER_OUTPUT && s->bottom+2==s->rows)))
-            (void)history_append(s, s->cells,s->meta[0]);
+             (s->footer==FOOTER_OUTPUT && s->bottom+2==s->rows))) {
+            struct row_meta completed=s->meta[0];
+            if(!s->linear && s->footer!=FOOTER_OUTPUT)
+                completed=(struct row_meta){.used=s->columns,.fixed=true};
+            (void)history_append(s,s->cells,completed);
+        }
         scroll(s, s->top, s->bottom, 1, false);
     }
     else if (s->row + 1 < s->rows) s->row++;
@@ -794,6 +801,67 @@ static int reflow_saved_primary(const struct elite_screen *old,struct elite_scre
     return 1;
 }
 
+/* A fixed viewport cannot revoke the layout proof of completed lines.
+ * Reflow each contiguous logical history region separately; never merge
+ * it with a fixed row or with the currently addressed live grid. */
+struct history_slice {
+    const struct elite_screen *screen;
+    size_t first,count;
+};
+static bool history_source_row(void *context,size_t i,struct elite_reflow_source_row *row) {
+    const struct history_slice *slice=context;
+    const struct elite_screen *s=slice->screen;
+    if(i>=slice->count)return false;
+    size_t slot=(s->history_start+slice->first+i)%s->history_capacity;
+    row->meta=s->history_meta[slot];
+    if(i+1==slice->count)row->meta.soft=false;
+    row->cells=s->history+slot*s->columns;
+    return true;
+}
+static bool history_reflow_emit(void *context,size_t index,const struct elite_cell *cells,struct row_meta meta) {
+    (void)index;
+    return history_append(context,cells,meta);
+}
+static bool copy_fixed_history_row(const struct elite_screen *old,struct elite_screen *next,size_t index) {
+    struct elite_cell cells[DIMENSION_LIMIT];
+    struct elite_cell blank=blank_cell(ELITE_DEFAULT_COLOR,ELITE_DEFAULT_COLOR);
+    size_t slot=(old->history_start+index)%old->history_capacity;
+    for(unsigned c=0;c<next->columns;++c)cells[c]=blank;
+    memcpy(cells,old->history+slot*old->columns,
+           min(next->columns,old->columns)*sizeof(*cells));
+    repair_row(cells,next->columns,blank);
+    return history_append(next,cells,(struct row_meta){.used=next->columns,.fixed=true});
+}
+static bool resize_history_regions(const struct elite_screen *old,struct elite_screen *next) {
+    size_t first=0;
+    struct elite_cell scratch[DIMENSION_LIMIT];
+    while(first<old->history_count) {
+        size_t slot=(old->history_start+first)%old->history_capacity;
+        if(old->history_meta[slot].fixed || next->columns<2) {
+            if(!copy_fixed_history_row(old,next,first++))return false;
+            continue;
+        }
+        size_t end=first+1;
+        while(end<old->history_count &&
+              !old->history_meta[(old->history_start+end)%old->history_capacity].fixed)++end;
+        struct history_slice slice={.screen=old,.first=first,.count=end-first};
+        struct elite_reflow_source source={.context=&slice,.row_at=history_source_row,
+            .count=slice.count,.columns=old->columns,.cursor_row=slice.count-1,
+            .autowrap=true};
+        struct elite_reflow_layout plan;
+        if(elite_reflow_layout_rows(&source,next->columns,scratch,NULL,NULL,&plan)) {
+            struct elite_reflow_layout emitted;
+            if(!elite_reflow_layout_rows(&source,next->columns,scratch,history_reflow_emit,next,&emitted) ||
+                emitted.count!=plan.count)return false;
+        } else {
+            for(size_t i=first;i<end;++i)
+                if(!copy_fixed_history_row(old,next,i))return false;
+        }
+        first=end;
+    }
+    return true;
+}
+
 struct elite_screen *elite_screen_resize_copy(const struct elite_screen *old,
                                                unsigned rows, unsigned columns) {
     if (!old) {
@@ -911,29 +979,15 @@ struct elite_screen *elite_screen_resize_copy(const struct elite_screen *old,
     int primary_result=reflow_saved_primary(old,next);
     if(primary_result<0){elite_screen_destroy(next);return NULL;}
     if(primary_result>0)return next;
-    if (old->history_count) {
-        if (!history_allocate(next)) {
-            elite_screen_destroy(next);
-            return NULL;
-        }
-        unsigned retained = min(old->history_count, next->history_capacity);
-        unsigned first = old->history_count - retained;
-        struct elite_cell blank = blank_cell(ELITE_DEFAULT_COLOR, ELITE_DEFAULT_COLOR);
-        for (unsigned i = 0; i < retained; ++i) {
-            size_t slot = (old->history_start + first + i) % old->history_capacity;
-            struct elite_cell *dst = next->history + (size_t)i * columns;
-            for (unsigned c = 0; c < columns; ++c) dst[c] = blank;
-            memcpy(dst, old->history + slot * old->columns, width);
-            repair_row(dst, columns, blank);
-        }
-        next->history_count = retained;
+    if(!resize_history_regions(old,next)) {
+        elite_screen_destroy(next);return NULL;
     }
     /* Use a destination-width scratch row for simultaneous width changes;
      * never read beyond the source row or leave a clipped wide half. */
     struct elite_cell displaced[DIMENSION_LIMIT];
     struct elite_cell history_blank=blank_cell(ELITE_DEFAULT_COLOR,ELITE_DEFAULT_COLOR);
     for(unsigned r=0;r<shift;++r) {
-        struct row_meta physical={.used=columns,.soft=false};
+        struct row_meta physical={.used=columns,.fixed=true};
         for(unsigned c=0;c<columns;++c) displaced[c]=history_blank;
         memcpy(displaced,old->cells+(size_t)r*old->columns,width);
         repair_row(displaced,columns,history_blank);
