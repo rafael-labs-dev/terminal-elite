@@ -22,6 +22,7 @@ struct elite_reflow_source {
     void *context;
     bool (*row_at)(void *,size_t,struct elite_reflow_source_row *);
     size_t count;
+    size_t live_start;
     unsigned columns;
     size_t cursor_row;
     unsigned cursor_column;
@@ -36,7 +37,7 @@ struct elite_reflow_position {
     bool mapped,wrap;
 };
 struct elite_reflow_layout {
-    size_t count;
+    size_t count,live_start_row;
     struct elite_reflow_position cursor,target;
 };
 typedef bool (*elite_reflow_sink)(void *,size_t,const struct elite_cell *,
@@ -91,6 +92,8 @@ static inline bool elite_reflow_layout_rows(const struct elite_reflow_source *sr
         if(i==src->cursor_row && !src->cursor_wrap && src->cursor_column>used)
             used=src->cursor_column;
         if(used>src->columns)return false;
+        if(i==src->live_start)
+            result->live_start_row=w.row+(w.used==width && used?1U:0U);
         /* Styled trailing blank cells are visible geometry, not padding. */
         for(unsigned c=used;c<src->columns;++c)
             if(line.cells[c].background!=ELITE_DEFAULT_COLOR ||
