@@ -56,6 +56,11 @@ def unpack(source, output, manifest):
                         dst=res/f.stem/n[4:];dst.parent.mkdir(parents=True,exist_ok=True);dst.write_bytes(z.read(n))
                     elif n=="classes.jar" or n.startswith("libs/") and n.endswith(".jar"):
                         jar(z.read(n),jars/(f.stem+"-"+n.replace("/","_")))
+                    elif n.startswith("META-INF/") and not n.endswith("/") and any(x in PurePosixPath(n).name.upper() for x in ("LICENSE","NOTICE","COPYING","COPYRIGHT","THIRD-PARTY","THIRD_PARTY")):
+                        # AAR-level notices are not necessarily present in classes.jar.
+                        target=notices/(f.stem+"-aar-"+n.replace("/","_"))
+                        require(not target.exists(),"Duplicate AAR notice "+n)
+                        target.write_bytes(z.read(n))
                 if name.startswith("work-runtime-"):
                     for node in lib:
                         if node.tag=="uses-permission":

@@ -1,0 +1,117 @@
+Terminal Elite — dependências Android de terceiros
+
+O inventário das 35 dependências AndroidX, Kotlin, coroutines, JetBrains Annotations e Guava ListenableFuture utilizadas na montagem está em workmanager/INVENTARIO.json, acompanhado dos POMs originais e dos avisos encontrados nos arquivos distribuídos.
+
+Licença declarada nos POMs: Apache License, Version 2.0. O artefato listenablefuture-1.0 herda a licença do POM pai com.google.guava:guava-parent:26.0-android, preservado em Guava-listenablefuture-parent-26.0-android.pom.txt.
+Texto da licença Apache 2.0: workmanager/work-runtime-2.10.5-aar-META-INF_androidx_work_work-runtime_LICENSE.txt (extraído sem alterações do AAR oficial do WorkManager).
+O componente apksig do Android Build Tools possui aviso separado em Android-build-tools-35-NOTICE.txt.
+Os respectivos direitos autorais, marcas e avisos pertencem aos mantenedores e titulares de cada componente. A licença do Terminal Elite não substitui as licenças individuais.
+
+Arquivos de código-fonte disponibilizados pelos fornecedores para as versões utilizadas:
+annotation-1.6.0.jar
+  https://dl.google.com/dl/android/maven2/androidx/annotation/annotation/1.6.0/annotation-1.6.0-sources.jar
+  SHA-256: 5e281c2fa5b123375a2b14a0756ee8c1bf3492eb882a6b1c3ba2775c4987283d
+annotation-experimental-1.4.1.aar
+  https://dl.google.com/dl/android/maven2/androidx/annotation/annotation-experimental/1.4.1/annotation-experimental-1.4.1-sources.jar
+  SHA-256: 783a221a7c1093ff8932053998a69a24489f7930806a32b55366108146d29c1d
+annotation-jvm-1.6.0.jar
+  https://dl.google.com/dl/android/maven2/androidx/annotation/annotation-jvm/1.6.0/annotation-jvm-1.6.0-sources.jar
+  SHA-256: c7b943eab2c9a1c9e815fa93ffc0edef15c7431b3fb7f509e0d00a86d8d50f5a
+annotations-13.0.jar
+  https://repo.maven.apache.org/maven2/org/jetbrains/annotations/13.0/annotations-13.0-sources.jar
+  SHA-256: 42a5e144b8e81d50d6913d1007b695e62e614705268d8cf9f13dbdc478c2c68e
+collection-1.0.0.jar
+  https://dl.google.com/dl/android/maven2/androidx/collection/collection/1.0.0/collection-1.0.0-sources.jar
+  SHA-256: 3dcefe7a84308582986dda5e2cf66fd3bd279f076e3a58c377e6ed66d5233b9d
+concurrent-futures-1.1.0.jar
+  https://dl.google.com/dl/android/maven2/androidx/concurrent/concurrent-futures/1.1.0/concurrent-futures-1.1.0-sources.jar
+  SHA-256: cc06fb6045a6c066f50e237a3c2126bc88c16d358a57b3612ba633c9f530b0a0
+concurrent-futures-ktx-1.1.0.jar
+  https://dl.google.com/dl/android/maven2/androidx/concurrent/concurrent-futures-ktx/1.1.0/concurrent-futures-ktx-1.1.0-sources.jar
+  SHA-256: 1490f45d9a2a3781548eca5231629f378828d685b3b035fb07e29a287e930165
+core-1.12.0.aar
+  https://dl.google.com/dl/android/maven2/androidx/core/core/1.12.0/core-1.12.0-sources.jar
+  SHA-256: 9c9799fd4f8b6b35d7b27199706cbaa73af74b5063ced4cb1be4be12b3baa3eb
+core-common-2.1.0.jar
+  https://dl.google.com/dl/android/maven2/androidx/arch/core/core-common/2.1.0/core-common-2.1.0-sources.jar
+  SHA-256: 01ef2736c9b688658d7446e8396099ff0c598d9a7e753131d566f953270c5878
+core-runtime-2.1.0.aar
+  https://dl.google.com/dl/android/maven2/androidx/arch/core/core-runtime/2.1.0/core-runtime-2.1.0-sources.jar
+  SHA-256: 913acdee357814e814745466a46a793e8ad7410086ba4548458b83cd6a98424b
+interpolator-1.0.0.aar
+  https://dl.google.com/dl/android/maven2/androidx/interpolator/interpolator/1.0.0/interpolator-1.0.0-sources.jar
+  SHA-256: fa13ada71fe7bd9461f622f418e7c16a18e85da7708fb505c75229a9b8830345
+kotlin-stdlib-1.8.22.jar
+  https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/1.8.22/kotlin-stdlib-1.8.22-sources.jar
+  SHA-256: e60342da94ab52368157917916775b7f2f03bbd728aad3c9e86c3f02a93dbeec
+kotlin-stdlib-common-1.8.22.jar
+  https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib-common/1.8.22/kotlin-stdlib-common-1.8.22-sources.jar
+  SHA-256: 598996a205da366f31854b818b60da3afacb1302902005988c8826eeb2916532
+kotlin-stdlib-jdk7-1.8.22.jar
+  https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk7/1.8.22/kotlin-stdlib-jdk7-1.8.22-sources.jar
+  SHA-256: ea10d3e5e6e695d8a5283cbf116321acae6ba42d0bdd3eda50f7c34a26fa25cb
+kotlin-stdlib-jdk8-1.8.22.jar
+  https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.8.22/kotlin-stdlib-jdk8-1.8.22-sources.jar
+  SHA-256: 40e9a80f6b953d12389623760d438e69914098d0c4d7053f70f90533ec041259
+kotlinx-coroutines-android-1.7.3.jar
+  https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-android/1.7.3/kotlinx-coroutines-android-1.7.3-sources.jar
+  SHA-256: b190455e69fb1b60b009835298e91c6eff6d86d13f8e8cf396d0b17ac7a94e43
+kotlinx-coroutines-core-1.7.3.jar
+  https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core/1.7.3/kotlinx-coroutines-core-1.7.3-sources.jar
+  SHA-256: 86ce259182afe7dd82cfe97da50a736a6194a91cfe19b8336799890bbd0e81b1
+kotlinx-coroutines-core-jvm-1.7.3.jar
+  https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.7.3/kotlinx-coroutines-core-jvm-1.7.3-sources.jar
+  SHA-256: efabad4b6a46957325d956487a226234f26c2f519cddfcb7480c61c79e3ad95b
+lifecycle-common-2.6.2.jar
+  https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-common/2.6.2/lifecycle-common-2.6.2-sources.jar
+  SHA-256: 9b194a75aa6724bdac277be839eddd5d49192d64389d5ac02d1f6bb6c334124e
+lifecycle-livedata-2.6.2.aar
+  https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-livedata/2.6.2/lifecycle-livedata-2.6.2-sources.jar
+  SHA-256: 5e55ddad2a4a2cf7c33650059f11274a579db92dd88a04800912d70576227f61
+lifecycle-livedata-core-2.6.2.aar
+  https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-livedata-core/2.6.2/lifecycle-livedata-core-2.6.2-sources.jar
+  SHA-256: cacbe1dc9c099df7fd37069266986eeb8c4447c3e08c4a31762c7466a0082568
+lifecycle-runtime-2.6.2.aar
+  https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-runtime/2.6.2/lifecycle-runtime-2.6.2-sources.jar
+  SHA-256: 07129c61c68a7c4333aeabe1712827c33677f973db29bc11b99044463899b13d
+lifecycle-service-2.6.2.aar
+  https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-service/2.6.2/lifecycle-service-2.6.2-sources.jar
+  SHA-256: c2e96c98f1acf6775b943cd44b8eab32cd73b7cfd4adedd9b99465264510f1c8
+listenablefuture-1.0.jar
+  https://repo.maven.apache.org/maven2/com/google/guava/listenablefuture/1.0/listenablefuture-1.0-sources.jar
+  SHA-256: 3d1bd8d4a39b293612a40e547ec51d9ce34fa638d7adeae83871cdbe2923b161
+profileinstaller-1.3.0.aar
+  https://dl.google.com/dl/android/maven2/androidx/profileinstaller/profileinstaller/1.3.0/profileinstaller-1.3.0-sources.jar
+  SHA-256: 1d53d3dd1665143812f7fab691ca25f2f65d6c4daf7b6e607945b8f601d6244c
+room-common-2.6.1.jar
+  https://dl.google.com/dl/android/maven2/androidx/room/room-common/2.6.1/room-common-2.6.1-sources.jar
+  SHA-256: c25a322bcf9f5740e85d8179796c78b2a85dd5f826b9824fbea6adaa47229dea
+room-ktx-2.6.1.aar
+  https://dl.google.com/dl/android/maven2/androidx/room/room-ktx/2.6.1/room-ktx-2.6.1-sources.jar
+  SHA-256: 3118f596d5c3e70a2f8934db3d9655a71753f8d313dff794ab6b3ee1bf967547
+room-runtime-2.6.1.aar
+  https://dl.google.com/dl/android/maven2/androidx/room/room-runtime/2.6.1/room-runtime-2.6.1-sources.jar
+  SHA-256: 22e6a36236755e5603a7488db357b8cb87d6d1e13f67766a38a0326859628444
+sqlite-2.4.0.aar
+  https://dl.google.com/dl/android/maven2/androidx/sqlite/sqlite/2.4.0/sqlite-2.4.0-sources.jar
+  SHA-256: a6777c99f104a2d01afcb95137c9de494220cd968f91f3dd04ece79c3e8d8b13
+sqlite-framework-2.4.0.aar
+  https://dl.google.com/dl/android/maven2/androidx/sqlite/sqlite-framework/2.4.0/sqlite-framework-2.4.0-sources.jar
+  SHA-256: 3614148d2064b62debd45ef7b14297f5d75bd397c4747cb6d63ebab70903117e
+startup-runtime-1.1.1.aar
+  https://dl.google.com/dl/android/maven2/androidx/startup/startup-runtime/1.1.1/startup-runtime-1.1.1-sources.jar
+  SHA-256: 53e03bc065b26b2227b5fdca6776cbfa0d1a69afb8f3c1e96c1743fa54320196
+tracing-1.2.0.aar
+  https://dl.google.com/dl/android/maven2/androidx/tracing/tracing/1.2.0/tracing-1.2.0-sources.jar
+  SHA-256: 3daf3a210e213f1675e6ea9ae2a9c0b9c837b42805835b65d999eca58fbddc90
+tracing-ktx-1.2.0.aar
+  https://dl.google.com/dl/android/maven2/androidx/tracing/tracing-ktx/1.2.0/tracing-ktx-1.2.0-sources.jar
+  SHA-256: a2998626297e803d410f3b800f04bed974def11ac9936538485a46cd4ff21c6d
+versionedparcelable-1.1.1.aar
+  https://dl.google.com/dl/android/maven2/androidx/versionedparcelable/versionedparcelable/1.1.1/versionedparcelable-1.1.1-sources.jar
+  SHA-256: 135016af471acf4cd9583d36ceb779710c6b46812ccaaef7c526d5d60eae6b0b
+work-runtime-2.10.5.aar
+  https://dl.google.com/dl/android/maven2/androidx/work/work-runtime/2.10.5/work-runtime-2.10.5-sources.jar
+  SHA-256: 5135ff8236c58a2e0a6b1d10399b4975899084d6c721d66a6496515ad1119aca
+
+Os hashes identificam os arquivos de fontes obtidos dos fornecedores durante a auditoria; não atestam, isoladamente, a reprodução integral dos binários.
