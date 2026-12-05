@@ -72,6 +72,48 @@ static void assert_first_line(struct elite_session *s,const char *expected) {
     assert(strlen(expected)<=cols);
     for(size_t i=0;expected[i];++i)assert(cells[i].codepoint==(unsigned char)expected[i]);
 }
+/* Keep the guest and its screen on one geometry while an application
+ * owns a temporary bottom progress row. Requests during that transaction
+ * coalesce; only the last requested size is committed on release. */
+static void progress_resize_transaction(void) {
+    char *const env[]={"PATH=/usr/bin:/bin","TERM=xterm-256color",NULL};
+    char *const args[]={"sh","-c",
+        "stty -echo; printf 'BEFORE_PROGRESS_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM\\n\\n\\n'; "
+        "printf '\\0337\\033[0;15r\\0338\\033[1A'; "
+        "printf '\\0337\\033[16;1fPROGRESS\\0338'; "
+        "IFS= read -r v; "
+        "printf '\\0337\\033[0;16r\\0338\\033[1A\\033[J'; "
+        "printf 'AFTER_PROGRESS_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM\\n'; "
+        "IFS= read -r v; printf 'KERNEL_SIZE='; stty size; "
+        "IFS= read -r v",NULL};
+    struct elite_session *s=elite_session_start("/bin/sh",args,env,"/",16,88);
+    assert(s);drain(s);
+    assert(elite_session_resize(s,0,14)==-1&&errno==EINVAL);
+    assert(elite_session_resize(s,8,14)==0);
+    assert_dimensions(s,16,88);
+    assert(elite_session_resize(s,12,48)==0);
+    assert_dimensions(s,16,88);
+    assert(elite_session_resize(s,32,88)==0);
+    assert_dimensions(s,16,88);
+    assert(elite_session_write(s,"\n",1)==1);
+    drain(s);assert_dimensions(s,32,88);
+    assert(elite_session_write(s,"\n",1)==1);drain(s);
+    const struct elite_screen *screen=elite_session_screen(s);
+    unsigned rows,cols;elite_screen_dimensions(screen,&rows,&cols);
+    const struct elite_cell *cells=elite_screen_cells(screen);
+    const char *want="KERNEL_SIZE=32 88";
+    bool found=false;
+    for(unsigned r=0;r<rows;++r) {
+        bool equal=true;
+        for(unsigned c=0;want[c];++c)
+            if(cells[(size_t)r*cols+c].codepoint!=(unsigned char)want[c])equal=false;
+        if(equal)found=true;
+    }
+    assert(found);
+    elite_session_destroy(s);
+    puts("PROGRESS_PTY_RESIZE_TRANSACTION_OK");
+}
+
 static void two_session_zoom(void) {
     char *const env[]={"PATH=/usr/bin:/bin","LANG=C.UTF-8","TERM=xterm-256color",NULL};
     char *const a[]={"sh","-c","stty -echo; printf 'E197_PTY_A_0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM\\n\\342\\240\\213'; "
@@ -249,6 +291,7 @@ int main(void) {
     assert(cells[2].codepoint==' ');
     elite_session_destroy(session);
     bash_zoom();
+    progress_resize_transaction();
     two_session_zoom();
     four_shell_lifecycle_zoom();
     puts("Sessão: PTY e tela redimensionados e tamanho do kernel conferido.");
