@@ -340,11 +340,13 @@ int main(void) {
     s=resize(s,9,14);s=resize(s,32,48);
     assert(elite_screen_row_info(s,0)==48);
     elite_screen_destroy(s);
-    /* A resize in the middle of an excursion invalidates its proof:
-       old coordinates must never be used to revive discarded metadata. */
+    /* A resize in the middle of an excursion remaps the cursor;
+       movement alone cannot revoke the logical metadata of intact text. */
     s=elite_screen_create(32,48);assert(s);feed(s,real_prompt);
     feed(s,"\033[A");s=resize(s,9,14);feed(s,"\033[B");
-    assert(elite_screen_row_info(s,0)==14);
+    assert(contains_logical(s,expected,sizeof(expected)/sizeof(expected[0])));
+    s=resize(s,32,48);
+    assert(contains_logical(s,expected,sizeof(expected)/sizeof(expected[0])));
     elite_screen_destroy(s);
     /* Readline writes a placeholder space after the right margin and
        returns to column zero before echoing the next typed character. */
