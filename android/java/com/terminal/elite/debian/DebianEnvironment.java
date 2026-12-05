@@ -258,9 +258,10 @@ public final class DebianEnvironment {
             // Readline excludes ANSI spans from cursor-width calculation.
             // PWD is expanded at each prompt; control characters are displayed safely.
             "PS1=\\[\\e[96m\\]╭─ \\[\\e[1;97m\\]Terminal Elite \\[\\e[96m\\]◆ \\[\\e[94m\\]${PWD//[[:cntrl:]]/?}\\[\\e[0m\\]\\n\\[\\e[96m\\]╰─ ⟫\\[\\e[0m\\] ",
-            // Initialize native Debian colors once per interactive shell.
+            // Load the guest user startup once, then restore the approved Elite prompt.
+            // Preserve user aliases/hooks and use native Debian colors as a fallback.
             // No modifications to user startup files or installed rootfs.
-            "PROMPT_COMMAND=unset PROMPT_COMMAND; if [ -x /usr/bin/dircolors ]; then eval \"$(/usr/bin/dircolors -b)\"; fi; alias ls='ls --color=auto'",
+            "PROMPT_COMMAND=__elite_saved_ps1=$PS1; unset PROMPT_COMMAND; if [ -r \"$HOME/.bashrc\" ]; then . \"$HOME/.bashrc\"; fi; PS1=$__elite_saved_ps1; unset __elite_saved_ps1; if [ -x /usr/bin/dircolors ] && [ -z \"${LS_COLORS:-}\" ]; then eval \"$(/usr/bin/dircolors -b)\"; fi; if ! alias ls >/dev/null 2>&1; then alias ls='ls --color=auto'; fi",
             "/bin/bash","--noprofile","--norc","-i");
         return new Launch(cwd,args.toArray(new String[0]));
     }

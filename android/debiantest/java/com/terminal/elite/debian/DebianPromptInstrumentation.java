@@ -40,11 +40,36 @@ public final class DebianPromptInstrumentation extends Instrumentation {
     private static void send(SessionController c,String s)throws IOException{
         check(c.send((s+"\n").getBytes(StandardCharsets.UTF_8)),"PTY input refused");
     }
+    private void verifyUserStartup(DebianEnvironment e,Bundle out)throws Exception{
+        // Only the disposable audit rootfs is touched, never a real user's HOME.
+        java.io.File rc=new java.io.File(e.home(),".bashrc");
+        check(rc.getCanonicalFile().equals(rc.getAbsoluteFile()),"Unexpected startup file alias");
+        boolean existed=rc.exists();
+        check(!existed||rc.isFile(),"Startup fixture must be a regular file");
+        byte[] original=existed?java.nio.file.Files.readAllBytes(rc.toPath()):new byte[0];
+        String extra="\nexport ELITE_STARTUP_FIXTURE=loaded\nELITE_STARTUP_COUNT=$((${ELITE_STARTUP_COUNT:-0}+1))\nPS1='WRONG_PROMPT'\nalias elite_startup_probe='true'\n";
+        try{
+            java.nio.file.Files.write(rc.toPath(),extra.getBytes(StandardCharsets.UTF_8),java.nio.file.StandardOpenOption.CREATE,java.nio.file.StandardOpenOption.APPEND);
+            DebianEnvironment.Launch l=e.interactive(getTargetContext(),null);
+            try(SessionController c=new SessionController(e.executable(),l.argv,e.environment(),e.work().getPath(),30,120)){
+                waitFor(()->prompt(c.frame(),"/root"),"Elite prompt not preserved after user startup");
+                send(c,"test \"$ELITE_STARTUP_FIXTURE\" = loaded && test \"$ELITE_STARTUP_COUNT\" = 1 && alias elite_startup_probe >/dev/null && printf '\\nELITE_STARTUP_RC_OK\\n'");
+                waitFor(()->findColor(c.frame(),"ELITE_STARTUP_RC_OK")>=0&&prompt(c.frame(),"/root"),"User startup not loaded");
+                send(c,"test \"$ELITE_STARTUP_COUNT\" = 1 && printf '\\nELITE_STARTUP_ONCE_OK\\n'");
+                waitFor(()->findColor(c.frame(),"ELITE_STARTUP_ONCE_OK")>=0&&prompt(c.frame(),"/root"),"Startup repeated or prompt changed");
+            }
+            out.putString("startup","ELITE_USER_STARTUP_ONCE_PROMPT_OK");
+        }finally{
+            if(existed)java.nio.file.Files.write(rc.toPath(),original);
+            else java.nio.file.Files.deleteIfExists(rc.toPath());
+        }
+    }
     @Override public void onStart(){
         Bundle out=new Bundle();int status=Activity.RESULT_CANCELED;
         try{
             check("com.terminal.elite.debian.audit".equals(getTargetContext().getPackageName()),"Audit package required");
             DebianEnvironment e=DebianEnvironment.prepare(getTargetContext());
+            verifyUserStartup(e,out);
             DebianEnvironment.Launch l=e.interactive(getTargetContext(),null);
             try(SessionController c=new SessionController(e.executable(),l.argv,e.environment(),e.work().getPath(),30,120)){
                 waitFor(()->prompt(c.frame(),"/root"),"Root two-line prompt missing");
