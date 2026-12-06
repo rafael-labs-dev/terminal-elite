@@ -82,6 +82,11 @@ static void progress_resize_transaction(void) {
         "printf '\\0337\\033[0;15r\\0338\\033[1A'; "
         "printf '\\0337\\033[16;1fPROGRESS\\0338'; "
         "IFS= read -r v; "
+        "printf '\\n\\0337\\033[0;15r\\0338\\033[1A'; "
+        "printf '\\0337\\033[16;1fPROGRESS\\0338'; "
+        "printf 'Unpacking figlet with a full package description\\n'; "
+        "IFS= read -r v; "
+        "printf '\\n'; "
         "printf '\\0337\\033[0;16r\\0338\\033[1A\\033[J'; "
         "printf 'AFTER_PROGRESS_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM\\n'; "
         "IFS= read -r v; printf 'KERNEL_SIZE='; stty size; "
@@ -91,6 +96,7 @@ static void progress_resize_transaction(void) {
     assert(elite_session_resize(s,0,14)==-1&&errno==EINVAL);
     assert(elite_session_resize(s,8,14)==0);
     assert_dimensions(s,16,88);
+    assert(elite_session_write(s,"\n",1)==1);drain(s);
     assert(elite_session_resize(s,12,48)==0);
     assert_dimensions(s,16,88);
     assert(elite_session_resize(s,32,88)==0);

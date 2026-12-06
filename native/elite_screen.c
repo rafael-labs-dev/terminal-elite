@@ -505,7 +505,7 @@ static void save_cursor(struct elite_screen *s) {
     if(s->footer==FOOTER_OUTPUT && footer_tail(s) && !s->column && !s->wrap)
         s->footer=FOOTER_SAVED;
     else if(independent_tail(s) && !s->column && !s->wrap &&
-            s->rows>=3 && !s->meta[s->rows-1].used)
+            s->rows>=2 && !s->meta[s->rows-1].used)
         s->footer=FOOTER_PREPARE;
     else s->footer=FOOTER_NONE;
     s->linear=false;
@@ -1233,11 +1233,13 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
     bool footer_erase=false;
     if(s->footer!=FOOTER_NONE && command!='m') {
         enum footer_phase phase=s->footer;
-        if(phase==FOOTER_PREPARE && command=='r' &&
+        /* APT can reapply the reservation after its SIGWINCH handler
+         * runs, including at the same size during the first paint. */
+        if((phase==FOOTER_PREPARE || phase==FOOTER_SAVED) && command=='r' &&
            distance==1 && s->parameters[1]==s->rows-1)
             s->footer=FOOTER_ENTER;
         else if(phase==FOOTER_ENTER_RETURN && command=='A' &&
-                distance==1 && s->row>0 && !s->column)
+                distance==1 && (s->row>0 || s->rows==2) && !s->column)
             s->footer=FOOTER_OUTPUT;
         else if(phase==FOOTER_SAVED && (command=='H'||command=='f') &&
                 distance==s->rows && s->parameters[1]<=1)
@@ -1246,7 +1248,7 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
                 distance==1 && (!s->parameters[1]||s->parameters[1]==s->rows))
             s->footer=FOOTER_RELEASE;
         else if(phase==FOOTER_RELEASE_RETURN && command=='A' &&
-                distance==1 && s->row>0 && !s->column)
+                distance==1 && (s->row>0 || s->rows==2) && !s->column)
             s->footer=FOOTER_RELEASE_UP;
         else if(phase==FOOTER_RELEASE_UP && command=='J' && mode==0 &&
                 !s->column && s->top==0 && s->bottom==s->rows-1 &&
@@ -1341,7 +1343,11 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
         case 'r': {
             unsigned top = distance - 1;
             unsigned bottom = s->parameters[1] ? s->parameters[1] - 1 : s->rows - 1;
-            if (top >= bottom || bottom >= s->rows) return;
+            /* Only a recognized footer can reserve the second row of a
+             * two-row screen. Its one scrolling row still feeds history. */
+            bool single_row_footer=s->footer==FOOTER_ENTER && s->rows==2 &&
+                top==0 && bottom==0;
+            if ((top >= bottom && !single_row_footer) || bottom >= s->rows) return;
             s->top = top;
             s->bottom = bottom;
             home_cursor(s);

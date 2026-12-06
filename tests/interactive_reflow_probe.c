@@ -11,6 +11,7 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <sys/ioctl.h>
 #include <sys/wait.h>
 #include <time.h>
 extern char **environ;
@@ -79,8 +80,8 @@ static void run_command(struct elite_screen *s,int fd,FILE *raw,const char *cmd)
 }
 static void check(struct elite_screen *s,const char *marker,unsigned step) {
     if(!contains_marker(s,marker)) {
-        fprintf(stderr,"LIVE_REFLOW_LOSS step=%u linear=%d footer=%d rows=%u cols=%u cursor=%u,%u\n",
-                step,s->linear,s->footer,s->rows,s->columns,s->row,s->column);
+        fprintf(stderr,"LIVE_REFLOW_LOSS marker=\"%s\" step=%u linear=%d footer=%d rows=%u cols=%u cursor=%u,%u\n",
+                marker,step,s->linear,s->footer,s->rows,s->columns,s->row,s->column);
         assert(false);
     }
 }
@@ -98,6 +99,11 @@ static void session_send(struct elite_session *session,const char *data) {
         assert(n>0);data+=n;left-=(size_t)n;
     }
 }
+static void check_session_geometry(struct elite_session *session) {
+    struct winsize size;
+    assert(ioctl(session->pty.master,TIOCGWINSZ,&size)==0);
+    assert(session->screen->rows==size.ws_row && session->screen->columns==size.ws_col);
+}
 static void active_apt_zoom(char *const args[]) {
     struct elite_session *session=elite_session_start("/usr/bin/docker",args,environ,"/tmp",17,88);
     assert(session);
@@ -109,17 +115,21 @@ static void active_apt_zoom(char *const args[]) {
     assert(ready);
     const char *before="ELITE_ACTIVE_BEFORE_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789_FIM";
     const char *after="ELITE_ACTIVE_AFTER_0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM";
+    const char *status="ELITE_DPKG_STATUS=installed";
+    const char *alternatives="update-alternatives: using /usr/bin/figlet-figlet "
+        "to provide /usr/bin/figlet (figlet) in auto mode";
     const char *batch="\033[200~printf '%s%s\\n' 'ELITE_ACTIVE_BEFORE_ABCDEFGHIJKLMNOPQRSTUVWXYZ_' '0123456789_FIM'\n"
         "sudo apt install -y figlet\n"
         "figlet 'Terminal Elite'\n"
+        "dpkg-query -W -f='ELITE_DPKG_STATUS=${db:Status-Status}\\n' figlet\n"
         "printf '%s%s\\n' 'ELITE_ACTIVE_AFTER_0123456789_' 'ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM'\033[201~";
     session_send(session,batch);
     for(unsigned k=0;k<10;++k)assert(elite_session_poll(session,25)!=ELITE_SESSION_ERROR);
     session_send(session,"\n");
     const unsigned widths[]={66,44,24,14,10,14,24,44,66,88};
-    unsigned step=0,idle=0;
-    bool started=false,done=false,saw_unpack=false,saw_prepare=false;
-    for(unsigned k=0;k<3600&&!done;++k) {
+    unsigned step=0,idle=0,progress_resizes=0;
+    bool started=false,returning=false,saw_unpack=false,saw_prepare=false,saw_alternatives=false;
+    for(unsigned k=0;k<3600&&idle<6;++k) {
         enum elite_session_event e=elite_session_poll(session,50);
         assert(e==ELITE_SESSION_OUTPUT||e==ELITE_SESSION_IDLE);
         struct elite_screen *screen=session->screen;
@@ -127,32 +137,45 @@ static void active_apt_zoom(char *const args[]) {
         if(!started)continue;
         if(contains_marker(screen,"Preparing to unpack"))saw_prepare=true;
         if(contains_marker(screen,"Unpacking figlet"))saw_unpack=true;
-        if(e==ELITE_SESSION_OUTPUT)idle=0;else ++idle;
-        done=contains_marker(screen,after)&&prompt_ready(screen)&&idle>=6;
-        if(done)break;
+        if(contains_marker(screen,alternatives))saw_alternatives=true;
+        /* Once Readline starts the final prompt, stop triggering redraws
+         * and let that PTY output settle before checking the transcript. */
+        if(screen->bracketed_paste)returning=true;
+        if(returning) {
+            if(e==ELITE_SESSION_OUTPUT)idle=0;else ++idle;
+            continue;
+        }
         /* Keep every prior output checkpoint within the bounded history;
          * transient progress decorations are deliberately not compared. */
-        if(k%2==0) {
+        bool reserved=elite_screen_resize_barrier(screen);
+        if(k%2==0 || (reserved && !progress_resizes)) {
             unsigned cols=widths[step%10],rows=17*cols/88;
             if(rows<2)rows=2;
             check(screen,before,200+step);
             fprintf(stderr,"ACTIVE_APT_RESIZE step=%u request=%ux%u actual=%ux%u footer=%d linear=%d prepare=%d unpack=%d\n",
                 step,rows,cols,screen->rows,screen->columns,screen->footer,screen->linear,saw_prepare,saw_unpack);
+            if(reserved)++progress_resizes;
             assert(elite_session_resize(session,rows,cols)==0);
+            check_session_geometry(session);
             screen=session->screen;
             check(screen,before,200+step);
             if(saw_prepare)check(screen,"Preparing to unpack",200+step);
             if(saw_unpack)check(screen,"Unpacking figlet",200+step);
+            if(saw_alternatives)check(screen,alternatives,200+step);
             ++step;
         }
     }
-    assert(done && step>0 && saw_unpack);
+    assert(returning && idle==6 && prompt_ready(session->screen));
+    assert(step>0 && progress_resizes>0 && saw_prepare && saw_unpack && saw_alternatives);
     assert(elite_session_resize(session,17,88)==0);
     for(unsigned k=0;k<12;++k)assert(elite_session_poll(session,25)!=ELITE_SESSION_ERROR);
     check(session->screen,before,500);check(session->screen,after,501);
-    if(saw_prepare)check(session->screen,"Preparing to unpack",502);
+    check(session->screen,"Preparing to unpack",502);
     check(session->screen,"Unpacking figlet",503);
-    fprintf(stderr,"LIVE_APT_ACTIVE_SESSION_RESIZE_OK steps=%u\n",step);
+    check(session->screen,alternatives,504);
+    check(session->screen,status,505);
+    check_session_geometry(session);
+    fprintf(stderr,"LIVE_APT_ACTIVE_SESSION_RESIZE_OK steps=%u progress_resizes=%u\n",step,progress_resizes);
     session_send(session,"exit\n");
     elite_session_destroy(session);
 }

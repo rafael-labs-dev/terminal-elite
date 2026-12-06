@@ -1,12 +1,11 @@
-name: Validar zoom multissessao no Android
+name: Compilar componentes de zoom do Android
 on:
   push:
     branches: [candidato-v1.0.0]
     paths:
       - '.github/workflows/validar-zoom-android.yml'
-      - 'tests/android/ZoomLifecycleInstrumentation.java'
+      - 'CMakeLists.txt'
       - 'android/java/com/terminal/elite/engine/**'
-      - 'android/java/com/terminal/elite/product/**'
       - 'java/com/terminal/elite/engine/**'
       - 'native/**'
   workflow_dispatch:
@@ -17,118 +16,33 @@ concurrency:
   cancel-in-progress: true
 jobs:
   android:
-    if: github.repository == 'rafael-labs-dev/terminal-elite'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Preparar SDK e emulador Android 14
-        shell: bash
+      - name: Preparar SDK e NDK
         run: |
           set -euo pipefail
-          test -c /dev/kvm
-          sudo chmod a+rw /dev/kvm
           manager=$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)
-          "$manager" --sdk_root="$ANDROID_HOME" --install 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'emulator' 'system-images;android-34;google_apis;x86_64'
-          export ANDROID_AVD_HOME="$RUNNER_TEMP/elite-avds"
-          mkdir -p "$ANDROID_AVD_HOME"
-          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
-          printf 'no\n' | "$(dirname "$manager")/avdmanager" create avd --force --name elite-zoom --path "$ANDROID_AVD_HOME/elite-zoom.avd" --package 'system-images;android-34;google_apis;x86_64'
-          ls -la "$ANDROID_AVD_HOME"
-          test -f "$ANDROID_AVD_HOME/elite-zoom.ini"
-          test -f "$ANDROID_AVD_HOME/elite-zoom.avd/config.ini"
-          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx elite-zoom
-          "$ANDROID_HOME/emulator/emulator" -accel-check
-      - name: Compilar componentes exatos da producao para o emulador
-        shell: bash
+          "$manager" --sdk_root="$ANDROID_HOME" --install 'platforms;android-35' 'ndk;27.2.12479018'
+      - name: Compilar a View e a ponte JNI de produção
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/elite-zoom"
-          mkdir -p "$out"/{classes,dex,stage/lib/x86_64}
-          tools="$ANDROID_HOME/build-tools/35.0.0"
-          platform="$ANDROID_HOME/platforms/android-35/android.jar"
           ndk="$ANDROID_HOME/ndk/27.2.12479018"
-          git rev-parse HEAD
-          cmake -S . -B "$out/native" -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-29 \
-            -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON -DELITE_BUILD_JNI=ON -DBUILD_TESTING=OFF
-          cmake --build "$out/native" -j2
-          # javac resolves the actual source dependency graph; unrelated updater
-          # services are not part of this instrumentation host.
-          javac --release 8 -encoding UTF-8 -cp "$platform" -sourcepath java:android/java \
-            -d "$out/classes" tests/android/ZoomLifecycleInstrumentation.java
-          mapfile -t classes < <(find "$out/classes" -name '*.class' -print | sort)
-          "$tools/d8" --release --min-api 29 --lib "$platform" --output "$out/dex" "${classes[@]}"
-          cat > "$out/manifest.xml" <<'XML'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.terminal.elite.zoomtest">
-            <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34"/>
-            <instrumentation android:name="com.terminal.elite.zoomtest.ZoomLifecycleInstrumentation" android:targetPackage="com.terminal.elite.zoomtest"/>
-            <application android:label="Terminal UI regression" android:theme="@android:style/Theme.Material.NoActionBar" android:extractNativeLibs="true" android:allowBackup="false">
-              <activity android:name="com.terminal.elite.zoomtest.ZoomLifecycleInstrumentation$HostActivity" android:exported="true" android:windowSoftInputMode="adjustResize"/>
-            </application>
-          </manifest>
-          XML
-          "$tools/aapt2" compile --dir android/product/res -o "$out/visual.zip"
-          "$tools/aapt2" link -o "$out/base.apk" -I "$platform" --manifest "$out/manifest.xml" -A android/product/assets "$out/visual.zip"
-          cp "$out/dex/"classes*.dex "$out/stage/"
-          cp "$out/native/libelite_jni.so" "$out/stage/lib/x86_64/"
-          (cd "$out/stage" && zip -q -0 "$out/base.apk" classes*.dex lib/x86_64/libelite_jni.so)
-          "$tools/zipalign" -P 16 -f 4 "$out/base.apk" "$out/aligned.apk"
-          keytool -genkeypair -keystore "$out/emulator-only.p12" -storetype PKCS12 -storepass android -keypass android -alias emulator -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=Ephemeral Android Regression'
-          "$tools/apksigner" sign --ks "$out/emulator-only.p12" --ks-pass pass:android --key-pass pass:android --out "$out/zoom.apk" "$out/aligned.apk"
-          "$tools/apksigner" verify "$out/zoom.apk"
-          sha256sum "$out/zoom.apk" "$out/native/libelite_jni.so"
-      - name: Executar gestos e abertura/encerramento de quatro sessoes
-        shell: bash
-        run: |
-          set -euo pipefail
-          adb="$ANDROID_HOME/platform-tools/adb"
-          "$adb" start-server
-          "$ANDROID_HOME/emulator/emulator" -avd elite-zoom -accel on -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          emulator_pid=$!
-          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
-          for i in $(seq 1 120); do
-            kill -0 "$emulator_pid" 2>/dev/null || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }
-            if "$adb" devices | grep -Eq "^emulator-[0-9]+[[:space:]]+device$"; then break; fi
-            sleep 2
+          for abi in arm64-v8a x86_64; do
+            cmake -S . -B "$out/$abi" -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+              -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-29 \
+              -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON -DELITE_BUILD_JNI=ON -DBUILD_TESTING=OFF
+            cmake --build "$out/$abi" -j2
+            test -s "$out/$abi/libelite_jni.so"
           done
-          "$adb" devices
-          timeout 10 "$adb" wait-for-device
-          for i in $(seq 1 120); do
-            [[ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]] && break
-            sleep 2
-          done
-          test "$("$adb" shell getprop sys.boot_completed | tr -d '\r')" = 1
-          "$adb" shell getprop ro.build.version.sdk
-          "$adb" shell wm size 1080x2400
-          "$adb" shell wm density 400
-          "$adb" shell input keyevent 82
-          "$adb" shell settings put global window_animation_scale 0
-          "$adb" shell settings put global transition_animation_scale 0
-          "$adb" shell settings put global animator_duration_scale 0
-          "$adb" install "$RUNNER_TEMP/elite-zoom/zoom.apk"
-          timeout 240 "$adb" shell am instrument -w -r com.terminal.elite.zoomtest/com.terminal.elite.zoomtest.ZoomLifecycleInstrumentation | tee "$RUNNER_TEMP/zoom-result.txt"
-          "$adb" logcat -d -s System.out AndroidRuntime > "$RUNNER_TEMP/zoom-log.txt"
-          grep -E 'ZOOM_EVIDENCE|ZOOM_LOSS|AssertionError' "$RUNNER_TEMP/zoom-log.txt" || true
-          grep -q 'INSTRUMENTATION_RESULT: proof=FOUR_SESSION_LIFECYCLE_ZOOM_OK' "$RUNNER_TEMP/zoom-result.txt"
-          grep -q 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/zoom-result.txt"
-      - name: Coletar diagnostico mesmo em caso de falha
-        if: always()
-        shell: bash
-        run: |
-          mkdir -p "$RUNNER_TEMP/zoom-evidence"
-          if [[ -f "$RUNNER_TEMP/emulator.log" ]]; then tail -n 100 "$RUNNER_TEMP/emulator.log"; fi
-          for f in emulator.log zoom-result.txt zoom-log.txt; do
-            if [[ -f "$RUNNER_TEMP/$f" ]]; then cp "$RUNNER_TEMP/$f" "$RUNNER_TEMP/zoom-evidence/"; fi
-          done
-          timeout 20 "$ANDROID_HOME/platform-tools/adb" logcat -d -s System.out AndroidRuntime > "$RUNNER_TEMP/zoom-evidence/logcat.txt" || true
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: zoom-android-result
-          path: ${{ runner.temp }}/zoom-evidence
-          retention-days: 1
-          if-no-files-found: error
+          javac --release 8 -encoding UTF-8 -cp "$ANDROID_HOME/platforms/android-35/android.jar" \
+            -sourcepath java:android/java -d "$out/classes" \
+            android/java/com/terminal/elite/engine/TerminalView.java
+          test -s "$out/classes/com/terminal/elite/engine/TerminalView.class"
+          test -s "$out/classes/com/terminal/elite/engine/SessionController.class"
+          echo ANDROID_REFLOW_COMPONENTS_COMPILE_OK

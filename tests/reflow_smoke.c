@@ -548,6 +548,33 @@ int main(void) {
     elite_screen_destroy(s);
     puts("MIXED_PRIMARY_1000_RESIZES_OK");
 
+    /* At maximum zoom there may be only one text row above the APT
+     * footer. Its scrollback must still retain complete logical lines. */
+    s=elite_screen_create(2,24);assert(s);
+    const char *unpacked="Unpacking figlet (2.2.5-3+b2) ...";
+    const uint32_t updated[]={'S','e','t','t','i','n','g',' ','u','p',' ',
+        'e',0x301,' ',0x754c,' ','A','B','C','D','E','F','G','H','I','J','K'};
+    feed(s,"\n\0337\033[0;1r\0338\033[1A\0337\033[2;0fProgress\0338");
+    assert(elite_screen_resize_barrier(s));
+    feed(s,unpacked);feed(s,"\r\n");
+    feed(s,"\n\0337\033[0;1r\0338\033[1A\0337\033[2;0fProgress\0338");
+    assert(elite_screen_resize_barrier(s));
+    feed(s,"\033[32mSetting up e\xcc\x81 \xe7\x95\x8c ABCDEFGHIJK\033[0m\r\n");
+    feed(s,"\r\n\0337\033[0;2r\0338\033[1A\033[J");
+    assert(!elite_screen_resize_barrier(s));
+    feed(s,"prompt> ");
+    const unsigned footer_widths[]={10,44,14,88,24};
+    for(unsigned cycle=0;cycle<400;++cycle) {
+        for(unsigned i=0;i<sizeof(footer_widths)/sizeof(footer_widths[0]);++i) {
+            s=resize(s,2+i,footer_widths[i]);
+            assert(contains_ascii(s,unpacked));
+            assert(contains_logical(s,updated,sizeof(updated)/sizeof(updated[0])));
+            assert(contains_ascii(s,"prompt> "));
+        }
+    }
+    elite_screen_destroy(s);
+    puts("APT_TWO_ROW_FOOTER_2000_RESIZES_OK");
+
     puts("Reflow: shrink/grow, history restoration, cursor, hard breaks, printed spaces, wide and combining glyphs, addressed/alternate fallback passed.");
 }
 
