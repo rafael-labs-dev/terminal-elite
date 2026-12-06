@@ -118,7 +118,8 @@ int elite_session_resize(struct elite_session *session,unsigned rows,unsigned co
     if(session->eof){errno=EPIPE;return -1;}
     /* A reserved progress region still belongs to the guest's previous
      * geometry. Coalesce resize requests rather than split that transaction. */
-    if(elite_screen_resize_barrier(session->screen)) {
+    if(elite_screen_resize_barrier(session->screen) ||
+       elite_screen_resize_would_hide_cursor(session->screen,rows,columns)) {
         session->resize_pending=true;
         session->pending_rows=rows;
         session->pending_columns=columns;
@@ -128,7 +129,8 @@ int elite_session_resize(struct elite_session *session,unsigned rows,unsigned co
     return resize_now(session,rows,columns);
 }
 static int apply_pending_resize(struct elite_session *session) {
-    if(!session->resize_pending||elite_screen_resize_barrier(session->screen))return 0;
+    if(!session->resize_pending || elite_screen_resize_barrier(session->screen) ||
+       elite_screen_resize_would_hide_cursor(session->screen,session->pending_rows,session->pending_columns))return 0;
     if(resize_now(session,session->pending_rows,session->pending_columns)<0)return -1;
     session->resize_pending=false;
     return 0;

@@ -55,7 +55,41 @@ static bool contains_ascii(struct elite_screen *s,const char *value) {
     for(size_t i=0;i<n;++i)expected[i]=(unsigned char)value[i];
     return contains_logical(s,expected,n);
 }
+static void readline_command_repaint(void) {
+    struct elite_screen *s=elite_screen_create(8,44);assert(s);
+    const char *install="sudo apt install --reinstall -y tree";
+    feed(s,"\033[?2004h$ \033[7msudo apt update\033[m\r\n\r\033[7m");
+    feed(s,install);feed(s,"\033[m\033[A\r\033[C\033[C");
+    feed(s,"sudo apt update\r\n\r");feed(s,install);
+    feed(s,"\r\n\033[?2004lSetting up tree\r\n");
+    for(unsigned i=0;i<1000;++i) {
+        s=resize(s,i%2?8:2,i%2?44:10);
+        assert(contains_ascii(s,"$ sudo apt update"));
+        assert(contains_ascii(s,install));
+        assert(contains_ascii(s,"Setting up tree"));
+    }
+    elite_screen_destroy(s);
+}
+
+static void oversized_footer_paint(void) {
+    struct elite_screen *s=elite_screen_create(4,14);assert(s);
+    feed(s,"sudo apt install figlet\r\n\n\0337\033[0;3r\0338\033[1A");
+    for(unsigned i=0;i<3;++i) {
+        feed(s,"\0337\033[4;0f\033[42mProgress: [ 20%]\033[m [========] \0338");
+        assert(elite_screen_resize_barrier(s));
+        feed(s,"Unpacking figlet\r\n");
+    }
+    feed(s,"Setting up figlet\r\n\r\n\0337\033[0;4r\0338\033[1A\033[J");
+    assert(!elite_screen_resize_barrier(s));
+    s=resize(s,17,88);
+    assert(contains_ascii(s,"sudo apt install figlet"));
+    assert(contains_ascii(s,"Setting up figlet"));
+    elite_screen_destroy(s);
+}
+
 int main(void) {
+    oversized_footer_paint();
+    readline_command_repaint();
     struct elite_screen *s=elite_screen_create(3,5);assert(s);
     feed(s,"abcdefghijK");
     s=resize(s,4,8);row(s,0,"abcdefgh");row(s,1,"ijK     ");pos(s,1,3);

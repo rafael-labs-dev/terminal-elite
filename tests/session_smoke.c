@@ -120,6 +120,22 @@ static void progress_resize_transaction(void) {
     puts("PROGRESS_PTY_RESIZE_TRANSACTION_OK");
 }
 
+/* At CR the cursor precedes all 29 cells. Shrinking to two ten-cell
+ * rows would put it above the viewport. Keep the original geometry until
+ * the child commits the line and then apply the latest height request. */
+static void pending_overwrite_zoom(void) {
+    char *const env[]={"PATH=/usr/bin:/bin",NULL};
+    char *const args[]={"sh","-c","stty -echo; printf 'Reading package lists... 100%%\\r'; "
+        "read answer; printf 'Reading package lists... Done\\n'; read answer",NULL};
+    struct elite_session *s=elite_session_start("/bin/sh",args,env,"/",8,44);
+    assert(s);drain(s);
+    assert(elite_session_resize(s,2,10)==0);assert_dimensions(s,8,44);
+    assert(elite_session_write(s,"\n",1)==1);drain(s);assert_dimensions(s,2,10);
+    assert(elite_session_resize(s,8,44)==0);
+    assert_first_line(s,"Reading package lists... Done");
+    elite_session_destroy(s);
+}
+
 static void two_session_zoom(void) {
     char *const env[]={"PATH=/usr/bin:/bin","LANG=C.UTF-8","TERM=xterm-256color",NULL};
     char *const a[]={"sh","-c","stty -echo; printf 'E197_PTY_A_0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM\\n\\342\\240\\213'; "
@@ -298,6 +314,7 @@ int main(void) {
     elite_session_destroy(session);
     bash_zoom();
     progress_resize_transaction();
+    pending_overwrite_zoom();
     two_session_zoom();
     four_shell_lifecycle_zoom();
     puts("Sessão: PTY e tela redimensionados e tamanho do kernel conferido.");

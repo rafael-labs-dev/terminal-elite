@@ -107,7 +107,7 @@ int main(int argc,char **argv) {
      * spaces, color and style, and every hard logical break. Ignore only
      * unoccupied viewport padding beyond the end of the transcript. */
     const unsigned widths[]={66,40,24,14,10,14,24,40,66,initial_cols};
-    for(unsigned cycle=0;cycle<3;cycle++)for(unsigned i=0;i<sizeof(widths)/sizeof(widths[0]);i++) {
+    for(unsigned cycle=0;cycle<200;cycle++)for(unsigned i=0;i<sizeof(widths)/sizeof(widths[0]);i++) {
         unsigned cols=widths[i],rows=initial_rows*cols/initial_cols;
         if(rows<2)rows=2;
         struct elite_screen *n=elite_screen_resize_copy(s,rows,cols);assert(n);

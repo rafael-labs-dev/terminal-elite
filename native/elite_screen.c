@@ -41,7 +41,7 @@ struct cursor_save {
  * release it. Only the verified sequence may restore logical reflow. */
 enum footer_phase {
     FOOTER_NONE, FOOTER_PREPARE, FOOTER_ENTER, FOOTER_ENTER_RETURN,
-    FOOTER_OUTPUT, FOOTER_SAVED, FOOTER_PAINT,
+    FOOTER_OUTPUT, FOOTER_SAVED, FOOTER_PAINT, FOOTER_PAINT_CLIPPED,
     FOOTER_RELEASE, FOOTER_RELEASE_RETURN, FOOTER_RELEASE_UP
 };
 
@@ -426,6 +426,17 @@ static bool sequential_tail_row(const struct elite_screen *s) {
            s->row==linear_end_row(s);
 }
 
+/* A resize may place the cursor inside the final logical line. CR-based
+ * overwrites stay within that paragraph as long as every intervening row
+ * is a soft continuation. Addressed grids and hard breaks end the proof. */
+static bool sequential_tail_paragraph(const struct elite_screen *s) {
+    if(!s->linear || !normal_primary(s))return false;
+    unsigned end=linear_end_row(s);
+    for(unsigned r=s->row;r<=end;++r)
+        if(s->meta[r].fixed || (r<end && !s->meta[r].soft))return false;
+    return true;
+}
+
 static bool readline_tail_row(const struct elite_screen *s) {
     return s->bracketed_paste && sequential_tail_row(s);
 }
@@ -516,7 +527,7 @@ static void save_cursor(struct elite_screen *s) {
 
 static void restore_cursor(struct elite_screen *s) {
     if(s->footer==FOOTER_ENTER)s->footer=FOOTER_ENTER_RETURN;
-    else if(s->footer==FOOTER_PAINT)s->footer=FOOTER_OUTPUT;
+    else if(s->footer==FOOTER_PAINT || s->footer==FOOTER_PAINT_CLIPPED)s->footer=FOOTER_OUTPUT;
     else if(s->footer==FOOTER_RELEASE)s->footer=FOOTER_RELEASE_RETURN;
     else s->footer=FOOTER_NONE;
     s->linear=false;
@@ -642,6 +653,7 @@ static bool complete_narrow_modifier(struct elite_screen *s,uint32_t codepoint) 
 }
 
 static void put(struct elite_screen *s, uint32_t codepoint) {
+    if(s->footer==FOOTER_PAINT_CLIPPED)return;
     bool join=s->pending_joiner;
     s->pending_joiner=false;
     if(codepoint==0x20e3 && !join && complete_keycap(s)) return;
@@ -694,8 +706,13 @@ static void put(struct elite_screen *s, uint32_t codepoint) {
         codepoint=0xfffd;
     }
     if(s->footer==FOOTER_PAINT) {
-        if(s->row!=s->rows-1 || s->wrap || s->column+width>s->columns)
-            s->footer=FOOTER_NONE;
+        /* The saved-cursor paint owns exactly one row. A guest can
+         * still send a bar measured for a wider terminal. */
+        if(s->wrap || s->column+width>s->columns) {
+            s->footer=FOOTER_PAINT_CLIPPED;
+            s->last_valid=s->pending_joiner=false;
+            return;
+        }
     } else if(s->footer==FOOTER_OUTPUT) {
         if(s->row>s->bottom || (!s->wrap && s->column<s->meta[s->row].used && !footer_tail(s)))
             s->footer=FOOTER_NONE;
@@ -727,7 +744,7 @@ static void put(struct elite_screen *s, uint32_t codepoint) {
             (width==1 || s->cells[offset+1].width==0);
         /* CR-based progress updates use the same independent physical
          * tail as Readline, including when bracketed paste is disabled. */
-        bool tail_replace=(independent_tail(s) || footer_tail(s)) && previous->width==width &&
+        bool tail_replace=(sequential_tail_paragraph(s) || footer_tail(s)) && previous->width==width &&
             s->column+width<=s->meta[s->row].used &&
             (width==1 || s->cells[offset+1].width==0);
         /* Readline forces autowrap with a space and CR at the margin.
@@ -834,6 +851,23 @@ static struct elite_reflow_source reflow_source(struct reflow_source_context *ct
         .has_target=!primary&&s->last_valid,
         .target_row=(size_t)s->history_count+s->last_cell/s->columns,
         .target_column=(unsigned)(s->last_cell%s->columns)};
+}
+
+/* A pending overwrite (CR followed by output, including Readline redraw)
+ * must keep its cursor and the cells to its right together. If the next
+ * viewport cannot hold that suffix, let the PTY finish the edit before
+ * committing the requested geometry. A later request supersedes it. */
+bool elite_screen_resize_would_hide_cursor(const struct elite_screen *s,
+                                           unsigned rows,unsigned columns) {
+    if(!s || !normal_primary(s) || !s->linear || columns<2 ||
+       (s->row==linear_end_row(s) && (s->wrap || s->column>=s->meta[s->row].used)))
+        return false;
+    struct reflow_source_context ctx={.screen=s};
+    struct elite_reflow_source source=reflow_source(&ctx);
+    struct elite_reflow_layout plan;
+    struct elite_cell scratch[DIMENSION_LIMIT];
+    return elite_reflow_layout_rows(&source,columns,scratch,NULL,NULL,&plan) &&
+           plan.count-plan.cursor.row>rows;
 }
 
 /* The alternate grid has its own geometry; it must never select the
@@ -1293,8 +1327,15 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
         else if(command=='B')target_row=min(s->rows-1,target_row+distance);
         else if(command=='C')target_col=min(s->columns-1,target_col+distance);
         else if(command=='D')target_col-=min(target_col,distance);
+        /* Readline returns to column zero and walks across the prompt
+         * before repainting its input. Cursor motion does not edit cells.
+         * Writes still check the actual column against the edit region. */
+        unsigned proof_col=target_col;
+        if(s->input_region.repainting && (command=='C'||command=='D') &&
+           target_row==s->input_region.row && proof_col<s->input_region.column)
+            proof_col=s->input_region.column;
         if((command=='A'||command=='B'||command=='C'||command=='D') &&
-           input_region_at(s,target_row,target_col)) {
+           input_region_at(s,target_row,proof_col)) {
             input_motion=true;
             s->input_region.repainting=true;
         }
