@@ -39,6 +39,7 @@ import android.text.InputType;
 public final class TerminalView extends View {
     public interface InputRejectedListener { void onInputRejected(); }
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final int[] backgroundColors=new int[512];
     private final char[] glyph=new char[2*(1+NativeSession.MARK_LIMIT)];
     private SessionController session;
     private SessionController.Frame displayed;
@@ -641,6 +642,18 @@ public final class TerminalView extends View {
         return super.performAccessibilityAction(action,args);
     }
 
+    private void drawBackgroundRuns(Canvas canvas,int columns,float y) {
+        for(int start=0;start<columns;) {
+            int end=TerminalBackgroundRuns.end(backgroundColors,start,columns);
+            int color=backgroundColors[start];
+            if(color!=0) {
+                paint.setColor(color);
+                canvas.drawRect(start*cellWidth,y,end*cellWidth,y+cellHeight,paint);
+            }
+            start=end;
+        }
+    }
+
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         if(getBackground()==null) canvas.drawColor(TerminalPalette.DEFAULT_BACKGROUND);
@@ -670,21 +683,19 @@ public final class TerminalView extends View {
                 int bg=TerminalPalette.background(fg,bgCode,attrs);
                 // Only the default, non-inverted cell is transparent over artwork.
                 // An explicit color that happens to equal the default stays opaque.
-                if(bg!=TerminalPalette.DEFAULT_BACKGROUND ||
-                    (getBackground()!=null && (bgCode!=16 || (attrs&TerminalPalette.INVERSE)!=0))) {
-                    paint.setColor(bg);
-                    canvas.drawRect(c*cellWidth,y,(c+1)*cellWidth,y+cellHeight,paint);
-                }
+                backgroundColors[c]=bg!=TerminalPalette.DEFAULT_BACKGROUND ||
+                    (getBackground()!=null && (bgCode!=16 || (attrs&TerminalPalette.INVERSE)!=0)) ? bg : 0;
             }
+            drawBackgroundRuns(canvas,cols,y);
             if(solidCursor && r==frame.cursorRow() && frame.cursorColumn()<cols) {
                 paint.setColor(0xfff1f5fa);
                 float x=frame.cursorColumn()*cellWidth;
                 canvas.drawRect(x,y,x+cellWidth,y+cellHeight,paint);
             }
             if(selecting) {
-                paint.setColor(0x8040bfd4);
-                for(int c=0;c<cols;c++) if(selection.contains(r,c))
-                    canvas.drawRect(c*cellWidth,y,(c+1)*cellWidth,y+cellHeight,paint);
+                for(int c=0;c<cols;c++)
+                    backgroundColors[c]=selection.contains(r,c)?0x8040bfd4:0;
+                drawBackgroundRuns(canvas,cols,y);
             }
             for(int c=0;c<cols;c++) {
                 int cp=historical?old.codepoint(back,r,c):frame.codepoint(r,c);

@@ -8,6 +8,7 @@ on:
       - 'android/java/com/terminal/elite/engine/**'
       - 'java/com/terminal/elite/engine/**'
       - 'native/**'
+      - 'tests/BackgroundRunsSmoke.java'
   workflow_dispatch:
 permissions:
   contents: read
@@ -46,3 +47,9 @@ jobs:
           test -s "$out/classes/com/terminal/elite/engine/TerminalView.class"
           test -s "$out/classes/com/terminal/elite/engine/SessionController.class"
           echo ANDROID_REFLOW_COMPONENTS_COMPILE_OK
+      - name: Validar agrupamento de fundos e seleção
+        run: |
+          out="$RUNNER_TEMP/elite-render-check"
+          javac --release 8 -encoding UTF-8 -d "$out" \
+            java/com/terminal/elite/engine/TerminalBackgroundRuns.java tests/BackgroundRunsSmoke.java
+          java -cp "$out" com.terminal.elite.engine.BackgroundRunsSmoke

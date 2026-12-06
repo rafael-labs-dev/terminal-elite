@@ -90,7 +90,56 @@ static void oversized_footer_paint(void) {
     elite_screen_destroy(s);
 }
 
+static void stale_footer_geometry(void) {
+    struct elite_screen *s=elite_screen_create(17,88);assert(s);
+    feed(s,"BEFORE_ABCDEFGHIJKLMNOPQRSTUVWXYZ\r\n");
+    s=resize(s,2,10);
+    /* Captured ordering: the guest sampled 17 rows before TIOCSWINSZ
+     * committed two rows. Reapply at the new size during the first paint. */
+    feed(s,"\n\0337\033[0;16r\0338\033[1A");
+    assert(elite_screen_resize_barrier(s));
+    feed(s,"\0337\033[17;0f\033[42mProgress: [ 20%]\033[m\0338");
+    assert(elite_screen_cells(s)[10].codepoint=='P');
+    feed(s,"\n\0337\033[0;1r\0338\033[1A");
+    feed(s,"\0337\033[2;0f\033[42mProgress: [ 20%]\033[m\0338");
+    feed(s,"Preparing to unpack tree with complete metadata\r\n");
+    feed(s,"\0337\033[2;0f\033[42mProgress: [ 80%]\033[m\0338");
+    feed(s,"Setting up tree with complete metadata\r\n");
+    feed(s,"\r\n\0337\033[0;2r\0338\033[1A\033[J");
+    assert(!elite_screen_resize_barrier(s));
+    s=resize(s,17,88);
+    assert(contains_ascii(s,"BEFORE_ABCDEFGHIJKLMNOPQRSTUVWXYZ"));
+    assert(contains_ascii(s,"Preparing to unpack tree with complete metadata"));
+    assert(contains_ascii(s,"Setting up tree with complete metadata"));
+    const char *progress="Progress:";
+    unsigned rows,cols;elite_screen_dimensions(s,&rows,&cols);
+    size_t history=elite_screen_history_count(s);
+    for(size_t r=0;r<history+rows;r++) {
+        const struct elite_cell *cells=r<history?elite_screen_history_row(s,r):
+            elite_screen_cells(s)+(r-history)*cols;
+        for(unsigned c=0;c+strlen(progress)<=cols;c++) {
+            size_t k=0;
+            while(progress[k] && cells[c+k].codepoint==(unsigned char)progress[k])++k;
+            assert(progress[k]);
+        }
+    }
+    elite_screen_destroy(s);
+
+    s=elite_screen_create(4,24);assert(s);
+    feed(s,"BEFORE_GROW\r\n");
+    s=resize(s,8,44);
+    feed(s,"\n\0337\033[0;3r\0338\033[1A");
+    feed(s,"\0337\033[4;0fProgress: [ 20%]\0338");
+    assert(elite_screen_cells(s)[7*44].codepoint=='P');
+    feed(s,"Setting up tree after growing\r\n\r\n\0337\033[0;4r\0338\033[1A\033[J");
+    assert(!elite_screen_resize_barrier(s));
+    assert(contains_ascii(s,"BEFORE_GROW"));
+    assert(contains_ascii(s,"Setting up tree after growing"));
+    elite_screen_destroy(s);
+}
+
 int main(void) {
+    stale_footer_geometry();
     oversized_footer_paint();
     readline_command_repaint();
     struct elite_screen *s=elite_screen_create(3,5);assert(s);

@@ -82,6 +82,7 @@ struct elite_screen {
     uint32_t history_epoch;
     bool linear, primary_linear;
     enum footer_phase footer;
+    unsigned previous_rows, footer_guest_rows;
     struct elite_reflow_edit_region input_region;
     /* A pure relative cursor excursion can return to the logical tail.
      * Any intervening edit, mode change or resize cancels this proof. */
@@ -1002,6 +1003,8 @@ struct elite_screen *elite_screen_resize_copy(const struct elite_screen *old,
     next->cursor_excursion=false;
     next->input_region=(struct elite_reflow_edit_region){0};
     next->footer=FOOTER_NONE;
+    next->footer_guest_rows=0;
+    if(rows!=old->rows)next->previous_rows=old->rows;
     next->rows = rows;
     next->columns = columns;
     next->row = min(old->row, rows - 1);
@@ -1288,17 +1291,25 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
         enum footer_phase phase=s->footer;
         /* APT can reapply the reservation after its SIGWINCH handler
          * runs, including at the same size during the first paint. */
+        unsigned margin=s->parameters[1];
+        /* APT samples TIOCGWINSZ before writing the save/margin
+         * sequence. Resize can commit between that sample and the read.
+         * Normalize the zero-based top used by its footer protocol when
+         * the requested bottom matches the last committed height. */
+        bool stale_margin=phase==FOOTER_PREPARE && mode==0 &&
+            s->previous_rows>=2 && margin==s->previous_rows-1;
         if((phase==FOOTER_PREPARE || phase==FOOTER_SAVED) && command=='r' &&
-           distance==1 && s->parameters[1]==s->rows-1)
+           distance==1 && s->rows>=2 && (margin==s->rows-1 || stale_margin)) {
+            s->footer_guest_rows=margin+1;
             s->footer=FOOTER_ENTER;
-        else if(phase==FOOTER_ENTER_RETURN && command=='A' &&
+        } else if(phase==FOOTER_ENTER_RETURN && command=='A' &&
                 distance==1 && (s->row>0 || s->rows==2) && !s->column)
             s->footer=FOOTER_OUTPUT;
         else if(phase==FOOTER_SAVED && (command=='H'||command=='f') &&
-                distance==s->rows && s->parameters[1]<=1)
+                distance==s->footer_guest_rows && s->parameters[1]<=1)
             s->footer=FOOTER_PAINT;
         else if(phase==FOOTER_SAVED && command=='r' &&
-                distance==1 && (!s->parameters[1]||s->parameters[1]==s->rows))
+                distance==1 && (!margin || margin==s->rows || (mode==0 && margin==s->footer_guest_rows)))
             s->footer=FOOTER_RELEASE;
         else if(phase==FOOTER_RELEASE_RETURN && command=='A' &&
                 distance==1 && (s->row>0 || s->rows==2) && !s->column)
@@ -1394,8 +1405,8 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
             break;
         case 'H': case 'f': {
             unsigned column = s->parameters[1];
-            s->row = s->origin ? min(s->top + distance - 1, s->bottom)
-                              : min(distance - 1, s->rows - 1);
+            s->row = s->footer==FOOTER_PAINT ? s->rows-1 :
+                (s->origin ? min(s->top + distance - 1, s->bottom) : min(distance - 1, s->rows - 1));
             s->column = min(column ? column - 1 : 0, s->columns - 1);
             if(s->footer==FOOTER_NONE)fixed_row(s,s->row);
             break;
@@ -1403,6 +1414,8 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
         case 'r': {
             unsigned top = distance - 1;
             unsigned bottom = s->parameters[1] ? s->parameters[1] - 1 : s->rows - 1;
+            if(s->footer==FOOTER_ENTER)bottom=s->rows-2;
+            else if(s->footer==FOOTER_RELEASE)bottom=s->rows-1;
             /* Only a recognized footer can reserve the second row of a
              * two-row screen. Its one scrolling row still feeds history. */
             bool single_row_footer=s->footer==FOOTER_ENTER && s->rows==2 &&
