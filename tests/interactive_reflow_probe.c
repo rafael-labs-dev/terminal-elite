@@ -6,6 +6,7 @@
 #include "apt_reflow_probe.c"
 #undef main
 #include "../native/elite_pty.h"
+#include "../native/elite_session.c"
 #include <poll.h>
 #include <unistd.h>
 #include <fcntl.h>
@@ -83,6 +84,79 @@ static void check(struct elite_screen *s,const char *marker,unsigned step) {
         assert(false);
     }
 }
+/* Live installation, with the same session transaction used by JNI.
+ * Unlike the replay probe, resize requests go through the production
+ * barrier and are interleaved with real Bash/Readline/APT output. */
+static void session_send(struct elite_session *session,const char *data) {
+    size_t left=strlen(data);
+    while(left) {
+        ssize_t n=elite_session_write(session,data,left);
+        if(n<0&&(errno==EAGAIN||errno==EWOULDBLOCK)) {
+            assert(elite_session_poll(session,25)!=ELITE_SESSION_ERROR);
+            continue;
+        }
+        assert(n>0);data+=n;left-=(size_t)n;
+    }
+}
+static void active_apt_zoom(char *const args[]) {
+    struct elite_session *session=elite_session_start("/usr/bin/docker",args,environ,"/tmp",17,88);
+    assert(session);
+    bool ready=false;
+    for(unsigned k=0;k<400&&!ready;++k) {
+        assert(elite_session_poll(session,50)!=ELITE_SESSION_ERROR);
+        ready=prompt_ready(session->screen);
+    }
+    assert(ready);
+    const char *before="ELITE_ACTIVE_BEFORE_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789_FIM";
+    const char *after="ELITE_ACTIVE_AFTER_0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM";
+    const char *batch="\033[200~printf '%s%s\\n' 'ELITE_ACTIVE_BEFORE_ABCDEFGHIJKLMNOPQRSTUVWXYZ_' '0123456789_FIM'\n"
+        "sudo apt install -y figlet\n"
+        "figlet 'Terminal Elite'\n"
+        "printf '%s%s\\n' 'ELITE_ACTIVE_AFTER_0123456789_' 'ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM'\033[201~";
+    session_send(session,batch);
+    for(unsigned k=0;k<10;++k)assert(elite_session_poll(session,25)!=ELITE_SESSION_ERROR);
+    session_send(session,"\n");
+    const unsigned widths[]={66,44,24,14,10,14,24,44,66,88};
+    unsigned step=0,idle=0;
+    bool started=false,done=false,saw_unpack=false,saw_prepare=false;
+    for(unsigned k=0;k<3600&&!done;++k) {
+        enum elite_session_event e=elite_session_poll(session,50);
+        assert(e==ELITE_SESSION_OUTPUT||e==ELITE_SESSION_IDLE);
+        struct elite_screen *screen=session->screen;
+        if(!started && !screen->bracketed_paste && contains_marker(screen,before))started=true;
+        if(!started)continue;
+        if(contains_marker(screen,"Preparing to unpack"))saw_prepare=true;
+        if(contains_marker(screen,"Unpacking figlet"))saw_unpack=true;
+        if(e==ELITE_SESSION_OUTPUT)idle=0;else ++idle;
+        done=contains_marker(screen,after)&&prompt_ready(screen)&&idle>=6;
+        if(done)break;
+        /* Keep every prior output checkpoint within the bounded history;
+         * transient progress decorations are deliberately not compared. */
+        if(k%2==0) {
+            unsigned cols=widths[step%10],rows=17*cols/88;
+            if(rows<2)rows=2;
+            check(screen,before,200+step);
+            fprintf(stderr,"ACTIVE_APT_RESIZE step=%u request=%ux%u actual=%ux%u footer=%d linear=%d prepare=%d unpack=%d\n",
+                step,rows,cols,screen->rows,screen->columns,screen->footer,screen->linear,saw_prepare,saw_unpack);
+            assert(elite_session_resize(session,rows,cols)==0);
+            screen=session->screen;
+            check(screen,before,200+step);
+            if(saw_prepare)check(screen,"Preparing to unpack",200+step);
+            if(saw_unpack)check(screen,"Unpacking figlet",200+step);
+            ++step;
+        }
+    }
+    assert(done && step>0 && saw_unpack);
+    assert(elite_session_resize(session,17,88)==0);
+    for(unsigned k=0;k<12;++k)assert(elite_session_poll(session,25)!=ELITE_SESSION_ERROR);
+    check(session->screen,before,500);check(session->screen,after,501);
+    if(saw_prepare)check(session->screen,"Preparing to unpack",502);
+    check(session->screen,"Unpacking figlet",503);
+    fprintf(stderr,"LIVE_APT_ACTIVE_SESSION_RESIZE_OK steps=%u\n",step);
+    session_send(session,"exit\n");
+    elite_session_destroy(session);
+}
+
 int main(int argc,char **argv) {
     assert(argc==2||argc==3);FILE *raw=fopen(argv[1],"wb");assert(raw);
     bool batch=argc==3;
@@ -166,5 +240,7 @@ int main(int argc,char **argv) {
     }
     send_all(pty.master,"exit\n",5);
     close(pty.master);kill(pty.child,SIGHUP);waitpid(pty.child,NULL,0);
-    elite_screen_destroy(s);fclose(raw);puts("LIVE_BASH_SUDO_APT_SIGWINCH_OK");return 0;
+    elite_screen_destroy(s);fclose(raw);puts("LIVE_BASH_SUDO_APT_SIGWINCH_OK");
+    if(batch)active_apt_zoom(args);
+    return 0;
 }
