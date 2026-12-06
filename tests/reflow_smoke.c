@@ -98,6 +98,8 @@ static void stale_footer_geometry(void) {
      * committed two rows. Reapply at the new size during the first paint. */
     feed(s,"\n\0337\033[0;16r\0338\033[1A");
     assert(elite_screen_resize_barrier(s));
+    feed(s,"\n\0337\033[0;16r\0338\033[1A");
+    assert(elite_screen_resize_barrier(s));
     feed(s,"\0337\033[17;0f\033[42mProgress: [ 20%]\033[m\0338");
     assert(elite_screen_cells(s)[10].codepoint=='P');
     feed(s,"\n\0337\033[0;1r\0338\033[1A");

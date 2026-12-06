@@ -1296,8 +1296,8 @@ static void dispatch_csi(struct elite_screen *s, uint8_t command) {
          * sequence. Resize can commit between that sample and the read.
          * Normalize the zero-based top used by its footer protocol when
          * the requested bottom matches the last committed height. */
-        bool stale_margin=phase==FOOTER_PREPARE && mode==0 &&
-            s->previous_rows>=2 && margin==s->previous_rows-1;
+        unsigned guest_rows=phase==FOOTER_SAVED ? s->footer_guest_rows : s->previous_rows;
+        bool stale_margin=mode==0 && guest_rows>=2 && margin==guest_rows-1;
         if((phase==FOOTER_PREPARE || phase==FOOTER_SAVED) && command=='r' &&
            distance==1 && s->rows>=2 && (margin==s->rows-1 || stale_margin)) {
             s->footer_guest_rows=margin+1;
