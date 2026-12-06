@@ -782,7 +782,12 @@ static void put(struct elite_screen *s, uint32_t codepoint) {
 }
 
 bool elite_screen_resize_barrier(const struct elite_screen *s) {
-    return s && s->footer>=FOOTER_ENTER && !s->alternate_active;
+    if(!s || s->alternate_active)return false;
+    /* APT can flush the save separately from the margin command. Hold
+     * a save on the fresh, empty output row while that prefix is pending. */
+    return s->footer>=FOOTER_ENTER ||
+        (s->footer==FOOTER_PREPARE && !s->meta[s->row].used &&
+         (s->row || s->history_count));
 }
 
 void elite_screen_dimensions(const struct elite_screen *s, unsigned *rows, unsigned *columns) {
@@ -1220,6 +1225,8 @@ static void move_tabs(struct elite_screen *s,unsigned count,bool backward) {
 }
 static void dispatch_csi(struct elite_screen *s, uint8_t command) {
     if (s->ignore_csi) {s->footer=FOOTER_NONE;return;}
+    if(s->footer==FOOTER_PREPARE && command!='r' && command!='m')
+        s->footer=FOOTER_NONE;
     /* Queries do not edit the screen or invalidate logical reflow. */
     if(command=='n') {
         if(s->parameter_count!=1) return;
@@ -1528,6 +1535,10 @@ static void control(struct elite_screen *s, uint8_t byte) {
 }
 
 static bool parse_escape(struct elite_screen *s, uint8_t byte) {
+    if(s->footer==FOOTER_PREPARE &&
+       ((s->state==ESCAPE && byte!='[' && byte!=0x1b) ||
+        (s->state==CSI && (byte==0x18 || byte==0x1a))))
+        s->footer=FOOTER_NONE;
     switch (s->state) {
         case TEXT: return false;
         case ESCAPE:

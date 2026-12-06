@@ -282,8 +282,10 @@ public final class TerminalView extends View {
     }
     private void requestDimensions() {
         if(session==null || getWidth()<=0 || getHeight()<=0) return;
-        int cols=Math.max(1,completeColumns());
-        int rows=Math.max(1,completeRows());
+        // The reflow grid needs room for a wide glyph. Keep the PTY
+        // geometry while layout cannot fit even that minimum.
+        int cols=completeColumns(), rows=completeRows();
+        if(cols<2 || rows<1) return;
         if(rows!=requestedRows || cols!=requestedColumns) {
             if(session.resize(rows,cols)) {
                 scrollLocked=false;

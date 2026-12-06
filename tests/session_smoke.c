@@ -79,7 +79,8 @@ static void progress_resize_transaction(void) {
     char *const env[]={"PATH=/usr/bin:/bin","TERM=xterm-256color",NULL};
     char *const args[]={"sh","-c",
         "stty -echo; printf 'BEFORE_PROGRESS_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM\\n\\n\\n'; "
-        "printf '\\0337\\033[0;15r\\0338\\033[1A'; "
+        "printf '\\0337'; IFS= read -r v; "
+        "printf '\\033[0;15r\\0338\\033[1A'; "
         "printf '\\0337\\033[16;1fPROGRESS\\0338'; "
         "IFS= read -r v; "
         "printf '\\n\\0337\\033[0;15r\\0338\\033[1A'; "
@@ -94,6 +95,11 @@ static void progress_resize_transaction(void) {
     struct elite_session *s=elite_session_start("/bin/sh",args,env,"/",16,88);
     assert(s);drain(s);
     assert(elite_session_resize(s,0,14)==-1&&errno==EINVAL);
+    /* The save and margin commands can arrive in different PTY reads. */
+    assert(elite_session_resize(s,8,14)==0);
+    assert_dimensions(s,16,88);
+    assert(elite_session_write(s,"\n",1)==1);drain(s);
+
     assert(elite_session_resize(s,8,14)==0);
     assert_dimensions(s,16,88);
     assert(elite_session_write(s,"\n",1)==1);drain(s);
@@ -118,6 +124,22 @@ static void progress_resize_transaction(void) {
     assert(found);
     elite_session_destroy(s);
     puts("PROGRESS_PTY_RESIZE_TRANSACTION_OK");
+}
+
+/* A save followed by an unrelated query must release the tentative
+ * reservation, even if the application produces no further output. */
+static void unrelated_cursor_save(void) {
+    char *const env[]={"PATH=/usr/bin:/bin",NULL};
+    char *const args[]={"sh","-c","stty -echo; printf 'prompt line\n\n\0337'; "
+        "read answer; printf '\033[5n'; read answer",NULL};
+    struct elite_session *s=elite_session_start("/bin/sh",args,env,"/",16,88);
+    assert(s);drain(s);
+    assert(elite_session_resize(s,8,44)==0);
+    assert_dimensions(s,16,88);
+    assert(elite_session_write(s,"\n",1)==1);drain(s);
+    assert_dimensions(s,8,44);
+    assert_first_line(s,"prompt line");
+    elite_session_destroy(s);
 }
 
 /* At CR the cursor precedes all 29 cells. Shrinking to two ten-cell
@@ -314,6 +336,7 @@ int main(void) {
     elite_session_destroy(session);
     bash_zoom();
     progress_resize_transaction();
+    unrelated_cursor_save();
     pending_overwrite_zoom();
     two_session_zoom();
     four_shell_lifecycle_zoom();
