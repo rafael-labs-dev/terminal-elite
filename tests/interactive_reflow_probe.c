@@ -131,6 +131,39 @@ int main(int argc,char **argv) {
         fprintf(stderr,"LIVE_ZOOM_OK cycle=%u rows=%u cols=%u linear=%d cursor=%u,%u\n",
                 cycle,rows,cols,s->linear,s->row,s->column);
     }
+    /* Exercise a real interactive pager, rather than an ANSI replay.
+       Keep the pre-pager transcript and verify the shell remains usable
+       after an actual SIGWINCH cycle and the pager's own quit command. */
+    if(!batch) {
+        const char *before="ELITE_PAGER_BEFORE_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789_FIM";
+        const char *after="ELITE_PAGER_AFTER_0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM";
+        run_command(s,pty.master,raw,"printf '%s%s\\n' 'ELITE_PAGER_BEFORE_ABCDEFGHIJKLMNOPQRSTUVWXYZ_' '0123456789_FIM'");
+        check(s,before,100);
+        const char *pager="LC_ALL=C seq 1 80 | LC_ALL=C /usr/bin/more\n";
+        send_all(pty.master,pager,strlen(pager));
+        bool waiting=false;
+        for(unsigned k=0;k<200&&!waiting;++k) {
+            pump(s,pty.master,raw,50);
+            waiting=!s->bracketed_paste&&contains_marker(s,"--More--");
+        }
+        if(!waiting)fprintf(stderr,"LIVE_PAGER_NOT_INTERACTIVE\n");
+        assert(waiting);
+        const unsigned pager_widths[]={44,88};
+        for(unsigned k=0;k<2;++k) {
+            unsigned cols=pager_widths[k],rows=initial_rows*cols/88;
+            struct elite_screen *next=elite_screen_resize_copy(s,rows,cols);assert(next);
+            assert(elite_pty_resize(pty.master,rows,cols)==0);
+            elite_screen_destroy(s);s=next;
+            for(unsigned j=0;j<12;++j)pump(s,pty.master,raw,25);
+        }
+        send_all(pty.master,"q",1);
+        await_prompt(s,pty.master,raw,true);
+        check(s,before,101);
+        run_command(s,pty.master,raw,"printf '%s%s\\n' 'ELITE_PAGER_AFTER_0123456789_' 'ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM'");
+        check(s,after,102);
+        check(s,before,103);
+        puts("LIVE_MORE_PAGER_RESIZE_QUIT_OK");
+    }
     send_all(pty.master,"exit\n",5);
     close(pty.master);kill(pty.child,SIGHUP);waitpid(pty.child,NULL,0);
     elite_screen_destroy(s);fclose(raw);puts("LIVE_BASH_SUDO_APT_SIGWINCH_OK");return 0;
