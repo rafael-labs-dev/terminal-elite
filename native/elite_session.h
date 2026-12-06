@@ -23,7 +23,8 @@ void elite_session_destroy(struct elite_session *session);
  * Screen pointers obtained before a successful resize become invalid. */
 int elite_session_resize(struct elite_session *session, unsigned rows, unsigned columns);
 
-/* One thread owns the session. Poll timeouts are in milliseconds; -1 waits indefinitely. */
+/* One thread owns the session. Poll timeouts are in milliseconds; -1 waits
+ * indefinitely. OUTPUT also reports geometry committed without PTY bytes. */
 enum elite_session_event elite_session_poll(struct elite_session *session, int timeout);
 /* Returns bytes accepted. A short write or EAGAIN leaves the remainder with the caller. */
 ssize_t elite_session_write(struct elite_session *session, const void *bytes, size_t length);

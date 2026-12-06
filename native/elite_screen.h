@@ -33,6 +33,8 @@ struct elite_screen *elite_screen_resize_copy(const struct elite_screen *screen,
 /* A recognized application-owned progress region uses its existing
  * geometry until its save/restore and margin-release transaction ends. */
 bool elite_screen_resize_barrier(const struct elite_screen *screen);
+/* DECSC at a fresh output row alone does not establish scrolling margins. */
+bool elite_screen_resize_barrier_tentative(const struct elite_screen *screen);
 bool elite_screen_resize_would_hide_cursor(const struct elite_screen *screen,
                                            unsigned rows,unsigned columns);
 enum { ELITE_SCREEN_DIMENSION_LIMIT = 512 };

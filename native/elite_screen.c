@@ -781,13 +781,14 @@ static void put(struct elite_screen *s, uint32_t codepoint) {
     } else s->column+=width;
 }
 
+bool elite_screen_resize_barrier_tentative(const struct elite_screen *s) {
+    return s && !s->alternate_active && s->footer==FOOTER_PREPARE &&
+        !s->meta[s->row].used && (s->row || s->history_count);
+}
+
 bool elite_screen_resize_barrier(const struct elite_screen *s) {
-    if(!s || s->alternate_active)return false;
-    /* APT can flush the save separately from the margin command. Hold
-     * a save on the fresh, empty output row while that prefix is pending. */
-    return s->footer>=FOOTER_ENTER ||
-        (s->footer==FOOTER_PREPARE && !s->meta[s->row].used &&
-         (s->row || s->history_count));
+    return (s && !s->alternate_active && s->footer>=FOOTER_ENTER) ||
+        elite_screen_resize_barrier_tentative(s);
 }
 
 void elite_screen_dimensions(const struct elite_screen *s, unsigned *rows, unsigned *columns) {
@@ -1048,6 +1049,12 @@ struct elite_screen *elite_screen_resize_copy(const struct elite_screen *old,
             next->column=emitted.cursor.column;
             next->wrap=emitted.cursor.wrap;
             next->linear=!next->meta[next->row].fixed;
+            /* The tentative save was made at this same logical cursor. */
+            if(elite_screen_resize_barrier_tentative(old)) {
+                next->saved.row=next->row;
+                next->saved.column=next->column;
+                next->saved.wrap=next->wrap;
+            }
             if(emitted.target.mapped && emitted.target.row>=first &&
                emitted.target.row-first<rows) {
                 next->last_cell=(emitted.target.row-first)*columns+emitted.target.column;

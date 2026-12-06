@@ -142,6 +142,36 @@ static void unrelated_cursor_save(void) {
     elite_session_destroy(s);
 }
 
+/* A standalone DECSC is complete even when the guest never writes
+ * another byte. A quiet PTY must still wake the client with a new frame. */
+static void idle_cursor_save(void) {
+    char *const env[]={"PATH=/usr/bin:/bin",NULL};
+    char *const args[]={"sh","-c","stty -echo; printf 'prefix_ABCDEFGHIJKLMNOPQRSTUVWXYZ\n\n\0337'; "
+        "read answer; printf '\0338RESTORED\n'; read answer",NULL};
+    struct elite_session *s=elite_session_start("/bin/sh",args,env,"/",16,88);
+    assert(s);drain(s);
+    struct timespec start,end;
+    assert(clock_gettime(CLOCK_MONOTONIC,&start)==0);
+    assert(elite_session_resize(s,5,12)==0);
+    assert_dimensions(s,16,88);
+    assert(elite_session_resize(s,6,10)==0);
+    assert(elite_session_poll(s,1000)==ELITE_SESSION_OUTPUT);
+    assert(clock_gettime(CLOCK_MONOTONIC,&end)==0);
+    long elapsed_ms=(end.tv_sec-start.tv_sec)*1000+(end.tv_nsec-start.tv_nsec)/1000000;
+    assert(elapsed_ms>=0 && elapsed_ms<750);
+    assert_dimensions(s,6,10);
+    unsigned row,col;
+    elite_screen_cursor(elite_session_screen(s),&row,&col);
+    assert(row==5 && col==0);
+    assert(elite_session_write(s,"\n",1)==1);drain(s);
+    assert(elite_session_resize(s,16,88)==0);
+    assert_first_line(s,"prefix_ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+    const struct elite_cell *cells=elite_screen_cells(elite_session_screen(s));
+    assert(cells[2*88].codepoint=='R' && cells[2*88+7].codepoint=='D');
+    elite_session_destroy(s);
+    printf("IDLE_CURSOR_SAVE_RESIZE_OK elapsed_ms=%ld\n",elapsed_ms);
+}
+
 /* At CR the cursor precedes all 29 cells. Shrinking to two ten-cell
  * rows would put it above the viewport. Keep the original geometry until
  * the child commits the line and then apply the latest height request. */
@@ -337,6 +367,7 @@ int main(void) {
     bash_zoom();
     progress_resize_transaction();
     unrelated_cursor_save();
+    idle_cursor_save();
     pending_overwrite_zoom();
     two_session_zoom();
     four_shell_lifecycle_zoom();

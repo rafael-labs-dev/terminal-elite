@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <time.h>
 
 struct elite_session {
     struct elite_pty pty;
@@ -17,6 +18,7 @@ struct elite_session {
     bool eof;
     bool resize_pending;
     unsigned pending_rows,pending_columns;
+    int64_t footer_deadline_ms;
     bool exited;
     int status;
 };
@@ -109,6 +111,43 @@ static int resize_now(struct elite_session *session,unsigned rows,unsigned colum
     return 0;
 }
 
+/* Allow split PTY reads to complete a footer prefix while bounding the
+ * response to a standalone DECSC to about three UI frame intervals. */
+enum { FOOTER_LOOKAHEAD_MS = 100 };
+
+static int64_t monotonic_ms(void) {
+    struct timespec now;
+    if(clock_gettime(CLOCK_MONOTONIC,&now)<0)return -1;
+    return (int64_t)now.tv_sec*1000+now.tv_nsec/1000000;
+}
+
+static int footer_wait(struct elite_session *session) {
+    if(!elite_screen_resize_barrier_tentative(session->screen)) {
+        session->footer_deadline_ms=0;
+        return 0;
+    }
+    int64_t now=monotonic_ms();
+    if(now<0)return -1;
+    if(!session->footer_deadline_ms)session->footer_deadline_ms=now+FOOTER_LOOKAHEAD_MS;
+    int64_t left=session->footer_deadline_ms-now;
+    return left>0?(int)left:0;
+}
+
+/* Returns 1 when the committed screen changed, 0 while waiting. */
+static int apply_pending_resize(struct elite_session *session) {
+    if(!session->resize_pending)return 0;
+    int wait=footer_wait(session);
+    if(wait<0)return -1;
+    if(wait || (elite_screen_resize_barrier(session->screen) &&
+                !elite_screen_resize_barrier_tentative(session->screen)) ||
+       elite_screen_resize_would_hide_cursor(session->screen,session->pending_rows,session->pending_columns))
+        return 0;
+    if(resize_now(session,session->pending_rows,session->pending_columns)<0)return -1;
+    session->resize_pending=false;
+    session->footer_deadline_ms=0;
+    return 1;
+}
+
 int elite_session_resize(struct elite_session *session,unsigned rows,unsigned columns) {
     if(!session || !rows || !columns ||
        rows>ELITE_SCREEN_DIMENSION_LIMIT||columns>ELITE_SCREEN_DIMENSION_LIMIT) {
@@ -116,24 +155,18 @@ int elite_session_resize(struct elite_session *session,unsigned rows,unsigned co
         return -1;
     }
     if(session->eof){errno=EPIPE;return -1;}
-    /* A reserved progress region still belongs to the guest's previous
-     * geometry. Coalesce resize requests rather than split that transaction. */
-    if(elite_screen_resize_barrier(session->screen) ||
-       elite_screen_resize_would_hide_cursor(session->screen,rows,columns)) {
-        session->resize_pending=true;
-        session->pending_rows=rows;
-        session->pending_columns=columns;
-        return 0;
-    }
-    session->resize_pending=false;
-    return resize_now(session,rows,columns);
-}
-static int apply_pending_resize(struct elite_session *session) {
-    if(!session->resize_pending || elite_screen_resize_barrier(session->screen) ||
-       elite_screen_resize_would_hide_cursor(session->screen,session->pending_rows,session->pending_columns))return 0;
-    if(resize_now(session,session->pending_rows,session->pending_columns)<0)return -1;
-    session->resize_pending=false;
-    return 0;
+    unsigned current_rows,current_columns;
+    elite_screen_dimensions(session->screen,&current_rows,&current_columns);
+    session->resize_pending=rows!=current_rows || columns!=current_columns;
+    session->pending_rows=rows;
+    session->pending_columns=columns;
+    /* Return to the current dimensions cancels an obsolete request. */
+    if(!session->resize_pending)session->footer_deadline_ms=0;
+    /* If split footer bytes are already readable, the poll will consume
+     * them before deciding whether the unconfirmed prefix has expired. */
+    if(session->resize_pending && elite_screen_resize_barrier_tentative(session->screen))
+        return footer_wait(session)<0?-1:0;
+    return apply_pending_resize(session)<0?-1:0;
 }
 
 /* Replies share the same PTY input stream as user input. Preserve partial
@@ -158,6 +191,12 @@ static int flush_replies(struct elite_session *session) {
     return -1;
 }
 
+static enum elite_session_event poll_idle(struct elite_session *session) {
+    int applied=apply_pending_resize(session);
+    if(applied<0)return ELITE_SESSION_ERROR;
+    return applied?ELITE_SESSION_OUTPUT:ELITE_SESSION_IDLE;
+}
+
 enum elite_session_event elite_session_poll(struct elite_session *session, int timeout) {
     if (!session || timeout < -1) {
         errno = EINVAL;
@@ -166,15 +205,20 @@ enum elite_session_event elite_session_poll(struct elite_session *session, int t
     if (session->eof) return ELITE_SESSION_EOF;
     struct pollfd source = {.fd = session->pty.master, .events = POLLIN};
     if(elite_screen_reply(session->screen,NULL)) source.events|=POLLOUT;
+    if(session->resize_pending && elite_screen_resize_barrier_tentative(session->screen)) {
+        int wait=footer_wait(session);
+        if(wait<0)return ELITE_SESSION_ERROR;
+        if(timeout<0 || wait<timeout)timeout=wait;
+    }
     int ready = poll(&source, 1, timeout);
-    if (ready < 0) return errno == EINTR ? ELITE_SESSION_IDLE : ELITE_SESSION_ERROR;
-    if (ready == 0) return ELITE_SESSION_IDLE;
+    if(ready<0 && errno!=EINTR)return ELITE_SESSION_ERROR;
+    if(ready<=0)return poll_idle(session);
     if (source.revents & POLLNVAL) {
         errno = EBADF;
         return ELITE_SESSION_ERROR;
     }
     if((source.revents&POLLOUT) && flush_replies(session)<0) return ELITE_SESSION_ERROR;
-    if(!(source.revents&(POLLIN|POLLHUP|POLLERR))) return ELITE_SESSION_IDLE;
+    if(!(source.revents&(POLLIN|POLLHUP|POLLERR)))return poll_idle(session);
     uint8_t bytes[8192];
     ssize_t count = read(source.fd, bytes, sizeof(bytes));
     if (count > 0) {
@@ -190,9 +234,9 @@ enum elite_session_event elite_session_poll(struct elite_session *session, int t
         elite_screen_reply_consume(session->screen,elite_screen_reply(session->screen,NULL));
         return ELITE_SESSION_EOF;
     }
-    if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
-        return ELITE_SESSION_IDLE;
-    return ELITE_SESSION_ERROR;
+    if(errno!=EAGAIN && errno!=EWOULDBLOCK && errno!=EINTR)return ELITE_SESSION_ERROR;
+
+    return poll_idle(session);
 }
 
 ssize_t elite_session_write(struct elite_session *session, const void *bytes, size_t length) {
