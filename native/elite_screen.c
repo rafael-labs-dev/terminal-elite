@@ -28,7 +28,7 @@ struct cursor_save {
     unsigned row, column;
     uint32_t foreground, background;
     uint8_t attributes;
-    bool wrap, origin;
+    bool wrap, origin, valid;
     bool g0_graphics, g1_graphics, use_g1;
 };
 
@@ -520,7 +520,7 @@ static void save_cursor(struct elite_screen *s) {
         s->footer=FOOTER_PREPARE;
     else s->footer=FOOTER_NONE;
     s->linear=false;
-    s->saved = (struct cursor_save){.row=s->row,.column=s->column,.foreground=s->foreground,
+    s->saved = (struct cursor_save){.row=s->row,.column=s->column,.valid=true,.foreground=s->foreground,
         .background=s->background,.attributes=s->attributes,.wrap=s->wrap,.origin=s->origin,
         .g0_graphics=s->g0_graphics,.g1_graphics=s->g1_graphics,.use_g1=s->use_g1};
 }
@@ -753,9 +753,11 @@ static void put(struct elite_screen *s, uint32_t codepoint) {
             s->column==0 && s->meta[s->row].used==1 &&
             previous->codepoint==' ' && previous->width==1 &&
             previous->written && !previous->mark_count;
+        /* A repaint replaces the base first, then sends its combining
+         * marks. Equal base and width keep the edit in this logical row. */
         bool repaint_same=s->input_region.repainting &&
             input_region_at(s,s->row,s->column) &&
-            elite_reflow_same_glyph(previous,codepoint,width) &&
+            elite_reflow_same_base(previous,codepoint,width) &&
             s->column+width<=s->meta[s->row].used &&
             (width==1 || s->cells[offset+1].width==0);
         if(!identical && !tail_replace && !wrap_placeholder && !repaint_same) {
@@ -1049,8 +1051,11 @@ struct elite_screen *elite_screen_resize_copy(const struct elite_screen *old,
             next->column=emitted.cursor.column;
             next->wrap=emitted.cursor.wrap;
             next->linear=!next->meta[next->row].fixed;
-            /* The tentative save was made at this same logical cursor. */
-            if(elite_screen_resize_barrier_tentative(old)) {
+            /* When both cursors identify the same cell, keep the saved
+             * anchor across the entire sequence of resizes. */
+            if(old->saved.valid && old->saved.row==old->row &&
+               old->saved.column==old->column && old->saved.wrap==old->wrap &&
+               old->saved.origin==old->origin) {
                 next->saved.row=next->row;
                 next->saved.column=next->column;
                 next->saved.wrap=next->wrap;

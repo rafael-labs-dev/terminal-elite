@@ -58,13 +58,16 @@ static bool contains_ascii(struct elite_screen *s,const char *value) {
 static void readline_command_repaint(void) {
     struct elite_screen *s=elite_screen_create(8,44);assert(s);
     const char *install="sudo apt install --reinstall -y tree";
-    feed(s,"\033[?2004h$ \033[7msudo apt update\033[m\r\n\r\033[7m");
+    const uint32_t expected[]={'$',' ','p','r','i','n','t','f',' ','e',0x301,' ',
+        'T','E','R','M','_','A','B','C','D','E','F','G','H','I','J','K','L','M',
+        'N','O','P','Q','R','S','T','U','V','W','X','Y','Z'};
+    feed(s,"\033[?2004h$ \033[7mprintf e\xcc\x81 TERM_ABCDEFGHIJKLMNOPQRSTUVWXYZ\033[m\r\n\r\033[7m");
     feed(s,install);feed(s,"\033[m\033[A\r\033[C\033[C");
-    feed(s,"sudo apt update\r\n\r");feed(s,install);
+    feed(s,"printf e\xcc\x81 TERM_ABCDEFGHIJKLMNOPQRSTUVWXYZ\r\n\r");feed(s,install);
     feed(s,"\r\n\033[?2004lSetting up tree\r\n");
     for(unsigned i=0;i<1000;++i) {
         s=resize(s,i%2?8:2,i%2?44:10);
-        assert(contains_ascii(s,"$ sudo apt update"));
+        assert(contains_logical(s,expected,sizeof(expected)/sizeof(expected[0])));
         assert(contains_ascii(s,install));
         assert(contains_ascii(s,"Setting up tree"));
     }

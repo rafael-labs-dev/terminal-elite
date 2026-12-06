@@ -29,10 +29,10 @@ static inline bool elite_reflow_edit_contains(
     return edit->active && row<=end_row &&
         (row>edit->row || (row==edit->row && column>=edit->column));
 }
-static inline bool elite_reflow_same_glyph(const struct elite_cell *cell,
+static inline bool elite_reflow_same_base(const struct elite_cell *cell,
         uint32_t codepoint,unsigned width) {
     return cell->written && cell->codepoint==codepoint &&
-        cell->width==width && !cell->mark_count;
+        cell->width==width;
 }
 
 

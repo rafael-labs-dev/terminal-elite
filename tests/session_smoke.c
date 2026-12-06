@@ -163,6 +163,7 @@ static void idle_cursor_save(void) {
     unsigned row,col;
     elite_screen_cursor(elite_session_screen(s),&row,&col);
     assert(row==5 && col==0);
+    assert(elite_session_resize(s,16,88)==0);
     assert(elite_session_write(s,"\n",1)==1);drain(s);
     assert(elite_session_resize(s,16,88)==0);
     assert_first_line(s,"prefix_ABCDEFGHIJKLMNOPQRSTUVWXYZ");
