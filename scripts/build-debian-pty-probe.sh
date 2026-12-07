@@ -171,8 +171,8 @@ assert original=='com.terminal.elite.debian.test'
 assert not root.findall('instrumentation')
 root.set('package','com.terminal.elite')
 root.set('{'+ns+'}sharedUserId','com.terminal.elite')
-root.set('{'+ns+'}versionCode','1086')
-root.set('{'+ns+'}versionName','1.0.2')
+root.set('{'+ns+'}versionCode','1087')
+root.set('{'+ns+'}versionName','1.0.3')
 for node in root.iter():
  name=node.get('{'+ns+'}name','')
  if node.tag in ('application','activity','service') and name.startswith('.'):
@@ -239,7 +239,7 @@ cp "$out"/dex/classes*.dex "$out/stage/"
 if [[ -d "$out/stage/META-INF" ]]; then (cd "$out/stage" && zip -q -r "$out/base.apk" META-INF); fi
 "$tools/zipalign" -P 16 -f 4 "$out/base.apk" "$out/aligned.apk"
 if [[ "$variant" == review ]]; then
-    apk="$out/Terminal-Elite-1086-1.0.2-unsigned.apk"
+    apk="$out/Terminal-Elite-1087-1.0.3-unsigned.apk"
     cp "$out/aligned.apk" "$apk"
     python3 scripts/verificar-identidade-produto.py unsigned "$apk" --aapt2 "$tools/aapt2"
 else
