@@ -31,7 +31,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         return value!=null&&value.matches("[a-z0-9][a-z0-9+.-]{1,127}(:[a-z0-9][a-z0-9-]{0,31})?");
     }
     private String nativeQuery(String... args)throws IOException{
-        return account.root(30,DebianAptPolicy.nativeQuery(args));
+        return account.packageQuery(30,DebianAptPolicy.nativeQuery(args));
     }
     private Map<String,PackageCatalogDialog.Item> installed()throws IOException{
         String data=nativeQuery("/usr/bin/dpkg-query","-W","-f=${db:Status-Abbrev}\t${binary:Package}\t${Version}\t${Essential}\t${Protected}\t${Priority}\t${binary:Summary}\n");
@@ -149,9 +149,9 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         require(actual==null||!actual.defaultUser||actual.admin,"A conta atual não possui privilégios administrativos");
     }
     private void requireNotHeld(String name)throws IOException{
-        String status=nativeQuery("/usr/bin/dpkg-query","-W","-f=${db:Status-Abbrev}",name);
-        require(status.length()==3&&status.charAt(1)=='i',"Estado DPKG não confirmado para atualização");
-        require(status.charAt(0)!='h',"Pacote retido pelo usuário; remova o hold explicitamente antes de atualizar");
+        String status=nativeQuery("/usr/bin/dpkg-query","-W","-f=${db:Status-Want} ${db:Status-Status}",name).trim();
+        require(status.equals("install installed")||status.equals("hold installed"),"Estado DPKG não confirmado para atualização");
+        require(!status.equals("hold installed"),"Pacote retido pelo usuário; remova o hold explicitamente antes de atualizar");
     }
     private void revalidateDetail(String name,PackageCatalogDialog.Detail expected)throws IOException{
         require(name.equals(canonicalSelector(name)),"Identidade do pacote alterada; revise o plano");
@@ -163,7 +163,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
     public void revalidateOperation(OperationPlan plan)throws IOException{
         revalidateProfile(plan.profile);
         if(plan.snapshot!=null){
-            account.root(30,DebianAptPolicy.check().toArray(new String[0]));
+            account.packageQuery(30,DebianAptPolicy.check().toArray(new String[0]));
             revalidateDetail(plan.name,plan.snapshot);
             if(plan.action==DebianPackageJournal.Action.UPGRADE)requireNotHeld(plan.name);
         }
@@ -178,7 +178,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
     public void validateJournal(DebianPackageJournal journal,DebianPackageJournal.Entry entry,boolean recovery)throws IOException{
         // Native APT check owns its own locks. A later observation does not claim
         // atomic isolation against an independent shell command.
-        account.root(30,DebianAptPolicy.check().toArray(new String[0]));
+        account.packageQuery(30,DebianAptPolicy.check().toArray(new String[0]));
         DebianPackageJournal.Observation observed=observe(entry);
         if(recovery)journal.reconciled(entry.id,true,true,observed);
         else journal.validated(entry.id,true,true,observed);
@@ -221,7 +221,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                 require(!("sudo".equals(name)&&profile!=null&&profile.admin),"O sudo é necessário para a conta administrativa");
             }
             require(nativeQuery("/usr/bin/dpkg","--audit").trim().isEmpty(),"DPKG requer recuperação antes da "+action);
-            account.root(30,DebianAptPolicy.check().toArray(new String[0]));
+            account.packageQuery(30,DebianAptPolicy.check().toArray(new String[0]));
             List<String> command=new ArrayList<>();
             boolean personal=profile!=null&&profile.defaultUser;
             final String authPrompt="ELITE_SUDO_AUTH:";
@@ -260,7 +260,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             }},60,java.util.concurrent.TimeUnit.SECONDS);
             boolean approved=false,answered=false;
             int authPrompts=0;
-            StringBuilder prefix=new StringBuilder(),chunk=new StringBuilder();
+            StringBuilder prefix=new StringBuilder(),chunk=new StringBuilder(),diagnostic=new StringBuilder();
             output=new java.io.InputStreamReader(process.getInputStream(),java.nio.charset.StandardCharsets.UTF_8);
             try(java.io.OutputStream input=process.getOutputStream()){
                 if(password!=null){input.write(password);input.flush();Arrays.fill(password,(byte)0);}
@@ -268,7 +268,8 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                 for(int ch;(ch=output.read())!=-1;){
                     char c=(char)ch;if(c=='\r')c='\n';
                     if(c!='\n'&&c!='\t'&&Character.isISOControl(c))continue;
-                    chunk.append(c);
+                    chunk.append(c);diagnostic.append(c);
+                    if(diagnostic.length()>65536)diagnostic.delete(0,4096);
                     if(!answered){
                         if(prefix.length()<65536)prefix.append(c);
                         if(password!=null&&!expired.get()){
@@ -304,11 +305,11 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             int code=process.waitFor();
             if(entry!=null)journal.exited(entry.id,code);
             require(!expired.get(),"Tempo limite antes da confirmação do APT. Nenhuma remoção foi autorizada.");
-            if(installing)require(code==0,"Instalação não concluída pelo APT (código "+code+"). Consulte o log.");
-            else require(approved&&code==0,"Remoção não confirmada pelo APT (código "+code+"). Nenhuma remoção em cascata é autorizada.");
+            require(code==0,DebianAptPolicy.failureMessage(code,diagnostic.toString()));
+            if(!installing)require(approved,"Plano de remoção não confirmado. Verifique o inventário DPKG.");
             log.update("Validando DPKG e dependências","");
             require(nativeQuery("/usr/bin/dpkg","--audit").trim().isEmpty(),"DPKG requer recuperação após a "+action);
-            log.update(null,account.root(30,DebianAptPolicy.check().toArray(new String[0]))+"\n");
+            log.update(null,account.packageQuery(30,DebianAptPolicy.check().toArray(new String[0]))+"\n");
             if(installing){
                 String status=nativeQuery("/usr/bin/dpkg-query","-W","-f=${db:Status-Status} ${Version}","--",name);
                 require(status.trim().equals("installed "+d.candidate),"O DPKG não confirmou a versão instalada");

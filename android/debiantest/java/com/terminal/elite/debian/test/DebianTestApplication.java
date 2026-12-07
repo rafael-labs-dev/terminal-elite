@@ -138,12 +138,12 @@ public final class DebianTestApplication extends Application implements androidx
     private volatile com.terminal.elite.product.PackageCatalogDialog.ChangeState changeState;
     public com.terminal.elite.product.PackageCatalogDialog.ChangeState changeState(){
         com.terminal.elite.product.PackageCatalogDialog.ChangeState current=changeState;
-        if(current==null){
+        if(current==null||!current.running){
             try{
                 DebianPackageJournal.Entry entry=journal().current();
                 if(legacyPending()||(entry!=null&&entry.unresolved()))
                     return new com.terminal.elite.product.PackageCatalogDialog.ChangeState(false,false,
-                        "Operação APT pendente. Verifique o DPKG e use Recuperar.","");
+                        "Operação APT pendente. Verifique o DPKG e use Recuperar.",current==null?"":current.logs);
             }catch(IOException|RuntimeException e){
                 return new com.terminal.elite.product.PackageCatalogDialog.ChangeState(false,false,
                     "Registro APT indisponível. Alterações bloqueadas até diagnóstico.","");
@@ -453,7 +453,7 @@ public final class DebianTestApplication extends Application implements androidx
     public void recheckSharedAccess(){
         if(com.terminal.elite.product.StorageLocations.sharedGranted(this))return;
         for(SessionRegistry.Entry entry:registry.entries()){
-            if("/mnt/elite-shared".equals(path(entry)))registry.remove(entry.id());
+            if("/mnt/elite-shared".equals(path(entry))&&mayCloseSession(entry))registry.remove(entry.id());
         }
     }
     public synchronized boolean mayCloseSession(SessionRegistry.Entry entry){

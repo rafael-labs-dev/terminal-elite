@@ -128,6 +128,22 @@ public final class DebianAccount {
         finally{if(p!=null&&p.isAlive())p.destroyForcibly();Files.deleteIfExists(log.toPath());if(input!=null)Arrays.fill(input,(byte)0);}
     }
     String root(int seconds,String... args)throws IOException{return run("0:0","/root",seconds,null,false,args);}
+    // Only read-only managed package queries/checks use this path. Never use
+    // its timeout for a mutating transaction, sudo authentication or recovery.
+    String packageQuery(int seconds,String... args)throws IOException{
+        File log=Files.createTempFile(env.work().toPath(),"apt-query-",".out").toFile();
+        Process p=null;
+        try{
+            p=command("0:0","/root",args).redirectOutput(log).start();
+            p.getOutputStream().close();
+            if(!p.waitFor(seconds,TimeUnit.SECONDS))throw new IOException("Consulta APT excedeu o limite de tempo.");
+            require(log.length()<=1024*1024,"Saída da consulta APT excedeu o limite");
+            String output=new String(Files.readAllBytes(log.toPath()),StandardCharsets.UTF_8);
+            if(p.exitValue()!=0)throw new IOException(DebianAptPolicy.failureMessage(p.exitValue(),output));
+            return output;
+        }catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException("Consulta APT interrompida",e);}
+        finally{if(p!=null&&p.isAlive())p.destroyForcibly();Files.deleteIfExists(log.toPath());}
+    }
     private void setPassword(String name,char[] p)throws IOException{
         password(p);
         // Password is never passed as a process argument or written to disk by Java.

@@ -5,6 +5,7 @@ on:
     paths:
       - 'android/java/com/terminal/elite/debian/DebianAptPolicy.java'
       - 'android/java/com/terminal/elite/debian/DebianPackages.java'
+      - 'android/java/com/terminal/elite/debian/DebianAccount.java'
       - 'android/java/com/terminal/elite/product/PackageCatalogDialog.java'
       - 'android/debiantest/java/com/terminal/elite/debian/test/DebianTestApplication.java'
       - 'android/java/com/terminal/elite/product/BlackNeonScreen.java'

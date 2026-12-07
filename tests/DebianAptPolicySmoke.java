@@ -19,6 +19,12 @@ public final class DebianAptPolicySmoke {
         }
     }
     public static void main(String[] args)throws Exception{
+        if(args.length==1&&args[0].equals("diagnostic")){
+            try(java.util.Scanner in=new java.util.Scanner(System.in,"UTF-8")){
+                in.useDelimiter("\\A");System.out.print(DebianAptPolicy.classifyFailure(in.hasNext()?in.next():"").name());
+            }
+            return;
+        }
         if(args.length==1&&args[0].equals("index-inventory")){
             for(String arg:DebianAptPolicy.indexInventory())System.out.print(arg+"\0");
             return;
@@ -141,6 +147,20 @@ public final class DebianAptPolicySmoke {
         check(DebianAptPolicy.indexDescription(0,0,0,1000).contains("desconhecida"),"index_freshness_unknown");
         check(DebianAptPolicy.indexDescription(1,1,1,86400001L).contains("24 h"),"index_advisory_age");
         check(DebianAptPolicy.indexDescription(1,1,2000,1000).contains("desconhecida"),"index_future_clock");
+        String[][] failures={
+            {"E: Could not get lock /var/lib/dpkg/lock-frontend","LOCK"},
+            {"sudo: a password is required","AUTH"},
+            {"W: GPG error: NO_PUBKEY 1234","TRUST"},
+            {"E: You don't have enough free space in /var/cache/apt/archives/.","SPACE"},
+            {"Temporary failure resolving 'example.invalid'","NETWORK"},
+            {"E: dpkg was interrupted, you must manually run 'dpkg --configure -a'","INTEGRITY"},
+            {"The following packages have unmet dependencies:","DEPENDENCY"},
+            {"E: Package example has no installation candidate","CANDIDATE"},
+            {"E: Packages need to be removed but remove is disabled.","POLICY"},
+            {"Unknown native error","UNKNOWN"}};
+        for(String[] item:failures)check(DebianAptPolicy.classifyFailure(item[0]).name().equals(item[1]),"diagnostic_"+item[1]);
+        check(!DebianAptPolicy.failureMessage(100,"secret fixture text").contains("secret fixture text"),"diagnostic_not_raw_output");
+        check(DebianAptPolicy.failureMessage(100,"unknown").contains("100"),"diagnostic_preserves_exit");
         System.out.println("ELITE_APT_POLICY_OK "+n);
     }
 }

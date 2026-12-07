@@ -66,6 +66,46 @@ final class DebianAptPolicy {
         String age=now-refresh>=86400000L?" Recomenda-se atualizar (registro com 24 h ou mais).":" Atualidade dos repositórios não verificada.";
         return state+". Última atualização validada pela central: "+date.format(new java.util.Date(refresh))+"."+age;
     }
+    enum Failure {
+        LOCK("Outra transação APT/DPKG está ativa. Aguarde seu término; não remova arquivos de lock."),
+        AUTH("Falha de autenticação ou privilégio administrativo. Confira a conta e a autorização."),
+        TRUST("Falha de confiança do repositório. Verifique a origem, a chave e a assinatura; não desative a autenticação."),
+        SPACE("Espaço insuficiente. Confira o armazenamento antes de tentar novamente."),
+        NETWORK("Falha de aquisição pela rede. Verifique conexão, DNS e disponibilidade do repositório."),
+        INTEGRITY("DPKG indica configuração pendente ou inconsistência. Verifique antes de solicitar recuperação."),
+        DEPENDENCY("O APT não conseguiu resolver dependências ou conflitos. Revise o plano."),
+        CANDIDATE("A versão candidata não está disponível. Confira os índices e o pacote."),
+        POLICY("O APT recusou uma alteração protegida. Revise o plano e os pacotes retidos."),
+        UNKNOWN("Causa não determinada. Consulte o resultado nativo e execute Verificar.");
+        final String guidance;
+        Failure(String guidance){this.guidance=guidance;}
+    }
+    static Failure classifyFailure(String output){
+        String text=output==null?"":output.substring(Math.max(0,output.length()-65536)).toLowerCase(java.util.Locale.ROOT);
+        if(text.contains("could not get lock")||text.contains("unable to acquire the dpkg frontend lock")||
+            text.contains("unable to lock the administration directory")||text.contains("is locked by another process"))return Failure.LOCK;
+        if(text.contains("no space left on device")||text.contains("not enough free space")||text.contains("disk quota exceeded"))return Failure.SPACE;
+        if(text.contains("no_pubkey")||text.contains("expkeysig")||text.contains("badsig")||
+            text.contains("is not signed")||text.contains("signatures couldn't be verified")||
+            text.contains("does not have a release file")||text.contains("certificate verification failed"))return Failure.TRUST;
+        if(text.contains("sorry, try again")||text.contains("incorrect password")||text.contains("authentication failure")||
+            text.contains("not in the sudoers file")||text.contains("a password is required")||text.contains("permission denied"))return Failure.AUTH;
+        if(text.contains("dpkg was interrupted")||text.contains("dpkg --configure -a")||
+            text.contains("unpacked but not yet configured")||text.contains("half-configured"))return Failure.INTEGRITY;
+        if(text.contains("held packages")||text.contains("held broken packages")||text.contains("packages were downgraded")||
+            text.contains("packages need to be removed")||text.contains("essential packages will be removed"))return Failure.POLICY;
+        if(text.contains("unmet dependencies")||text.contains("dependency problems")||text.contains("conflicts:")||
+            text.contains("unable to correct problems"))return Failure.DEPENDENCY;
+        if(text.contains("has no installation candidate")||text.contains("unable to locate package")||
+            text.contains("was not found")&&text.contains("version"))return Failure.CANDIDATE;
+        if(text.contains("temporary failure resolving")||text.contains("could not resolve")||
+            text.contains("connection timed out")||text.contains("connection refused")||
+            text.contains("network is unreachable")||text.contains("failed to fetch"))return Failure.NETWORK;
+        return Failure.UNKNOWN;
+    }
+    static String failureMessage(int code,String output){
+        return "APT/DPKG (código "+code+"). Indício: "+classifyFailure(output).guidance;
+    }
     static String[] nativeQuery(String... args){
         List<String> command=new ArrayList<>(Arrays.asList("/usr/bin/env","LC_ALL=C"));
         Collections.addAll(command,args);return command.toArray(new String[0]);

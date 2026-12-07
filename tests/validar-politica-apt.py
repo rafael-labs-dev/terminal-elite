@@ -18,6 +18,9 @@ def docker(*args, ok=True):
     return p
 def run(cid,*args,ok=True):
     return docker("exec",cid,*args,ok=ok)
+def diagnostic(output,category):
+    result=subprocess.check_output(["java","-cp",java,"com.terminal.elite.debian.DebianAptPolicySmoke","diagnostic"],input=output,text=True).strip()
+    assert result==category,(result,category)
 def marker(label):
     print("ELITE_APT_NATIVE_CASE_OK",label,flush=True)
 with tempfile.TemporaryDirectory() as temp:
@@ -48,12 +51,12 @@ dpkg-deb --root-owner-group --build /tmp/fixture /tmp/elite-conflict.deb''')
         # Test the generated install flags, replacing only the final selector
         # with a local disposable .deb (no repository/network dependency).
         p=run(cid,*policy("install")[:-1],"/tmp/elite-conflict.deb",ok=False)
-        assert p.returncode==100 and ("remov" in p.stdout.lower());marker("no_cascade_remove")
+        assert p.returncode==100 and ("remov" in p.stdout.lower());diagnostic(p.stdout,"POLICY");marker("no_cascade_remove")
         run(cid,"/bin/sh","-ec","test \"$(dpkg-query -W -f=\${db:Status-Status} elite-fixture)\" = installed && test \"$(cat /usr/share/elite-fixture/data)\" = preserve")
         with lock.open("r+") as handle:
             fcntl.lockf(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
             p=run(cid,*policy("install")[:-1],"/tmp/elite-fixture.deb",ok=False)
-            assert p.returncode==100 and "lock" in p.stdout.lower();marker("native_frontend_lock")
+            assert p.returncode==100 and "lock" in p.stdout.lower();diagnostic(p.stdout,"LOCK");marker("native_frontend_lock")
         run(cid,*policy("check"));marker("lock_release_preserves_database")
         # Exercise the actual APT prompt with a refusal before any removal,
         # and run the very same Java parser used by the GUI.
@@ -139,6 +142,15 @@ apt-mark hold elite-fixture''')
         counts=run(cid,*index_argv).stdout.strip().split(" ")
         assert len(counts)==2 and int(counts[0])==0 and int(counts[1])>=0
         marker("native_index_absence")
-        print("ELITE_APT_NATIVE_OK 25",flush=True)
+        missing=run(cid,*policy("install")[:-1],"elite-nonexistent-package-xyz",ok=False)
+        assert missing.returncode==100
+        diagnostic(missing.stdout,"CANDIDATE");marker("native_missing_package_diagnostic")
+        # APT must reject the unsigned local source. No trust bypass.
+        run(cid,"/bin/sh","-ec","mkdir -p /tmp/elite-unsigned; printf 'deb file:/tmp/elite-unsigned ./\\n' >/tmp/elite-unsigned.list")
+        unsigned=run(cid,*policy("refresh")[:-1],"-o","Dir::Etc::sourcelist=/tmp/elite-unsigned.list","-o","Dir::Etc::sourceparts=-","update",ok=False)
+        assert unsigned.returncode==100
+        diagnostic(unsigned.stdout,"TRUST");marker("native_unsigned_source_diagnostic")
+        run(cid,*policy("check"));marker("failed_acquisition_preserves_integrity")
+        print("ELITE_APT_NATIVE_OK 28",flush=True)
     finally:
         docker("rm","-f",cid,ok=False)
