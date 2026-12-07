@@ -230,6 +230,7 @@ public final class DebianTestApplication extends Application implements androidx
                 }
             }
             String cwd=r.interactive(this,null,profile).cwd;
+            service.revalidateOperation(plan);
             synchronized(this){
                 if(Thread.currentThread().isInterrupted())throw new IOException("Preparação interrompida");
                 long previous=registry.selectedId();

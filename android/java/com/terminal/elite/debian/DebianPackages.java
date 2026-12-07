@@ -18,8 +18,11 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
     public static boolean validPackage(String value){
         return value!=null&&value.matches("[a-z0-9][a-z0-9+.-]{1,127}(:[a-z0-9][a-z0-9-]{0,31})?");
     }
+    private String nativeQuery(String... args)throws IOException{
+        return account.root(30,DebianAptPolicy.nativeQuery(args));
+    }
     private Map<String,PackageCatalogDialog.Item> installed()throws IOException{
-        String data=account.root(30,"/usr/bin/dpkg-query","-W","-f=${db:Status-Abbrev}\t${binary:Package}\t${Version}\t${Essential}\t${Protected}\t${Priority}\t${binary:Summary}\n");
+        String data=nativeQuery("/usr/bin/dpkg-query","-W","-f=${db:Status-Abbrev}\t${binary:Package}\t${Version}\t${Essential}\t${Protected}\t${Priority}\t${binary:Summary}\n");
         Map<String,PackageCatalogDialog.Item> entries=new TreeMap<>();
         for(String line:data.split("\n")){
             String[] f=line.split("\t",7);
@@ -33,7 +36,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         require(term!=null&&(term.isEmpty()||term.matches("[a-z0-9][a-z0-9+.-]{1,79}")),"Use pelo menos dois caracteres do nome do pacote");
         Map<String,PackageCatalogDialog.Item> installed=installed();
         if(updates){
-            String data=account.root(30,"/usr/bin/apt","list","--upgradable");
+            String data=nativeQuery("/usr/bin/apt","list","--upgradable");
             List<PackageCatalogDialog.Item> found=new ArrayList<>();
             for(String line:data.split("\n")){
                 int slash=line.indexOf('/');
@@ -45,7 +48,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         }
         if(term.isEmpty())return new ArrayList<>(installed.values());
         String regex=term.replace(".","[.]").replace("+","[+]");
-        String data=account.root(30,"/usr/bin/apt-cache","search","--names-only",regex);
+        String data=nativeQuery("/usr/bin/apt-cache","search","--names-only",regex);
         Map<String,PackageCatalogDialog.Item> found=new TreeMap<>();
         for(String line:data.split("\n")){
             int separator=line.indexOf(" - ");
@@ -63,18 +66,12 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
     @Override public PackageCatalogDialog.Detail detail(String name)throws IOException{
         require(validPackage(name),"Nome de pacote inválido");
         PackageCatalogDialog.Item present=installed().get(name);
-        String policy=account.root(30,"/usr/bin/apt-cache","policy",name);
-        String candidate=null;
-        for(String line:policy.split("\n")){
-            String s=line.trim();
-            if(s.startsWith("Candidate: ")){
-                String value=s.substring(11).trim();if(!"(none)".equals(value)&&!value.isEmpty())candidate=value;
-            }
-        }
+        String policy=nativeQuery("/usr/bin/apt-cache","policy",name);
+        String candidate=DebianAptPolicy.candidate(policy);
         String current=present==null?null:present.installed;
         boolean upgradable=false;
         if(current!=null&&candidate!=null&&!current.equals(candidate)){
-            String answer=account.root(30,"/bin/sh","-c",
+            String answer=nativeQuery("/bin/sh","-c",
                 "/usr/bin/dpkg --compare-versions \"$1\" lt \"$2\"; rc=$?; case $rc in 0) echo yes;; 1) echo no;; *) exit \"$rc\";; esac",
                 "elite-version",current,candidate);
             upgradable="yes".equals(answer.trim());
@@ -88,11 +85,36 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         public final DebianPackageJournal.Action action;
         public final String name,previous,candidate;
         public final String[] argv;
-        private OperationPlan(DebianPackageJournal.Action action,String name,String previous,String candidate,String[] argv){
+        private final PackageCatalogDialog.Detail snapshot;
+        private final DebianAccount.Profile profile;
+        private OperationPlan(DebianPackageJournal.Action action,String name,String previous,String candidate,String[] argv,
+                PackageCatalogDialog.Detail snapshot,DebianAccount.Profile profile){
             this.action=action;this.name=name;this.previous=previous;this.candidate=candidate;this.argv=argv.clone();
+            this.snapshot=snapshot;this.profile=profile;
         }
     }
     private static String value(String value){return value==null?"":value;}
+    private void revalidateProfile(DebianAccount.Profile expected)throws IOException{
+        DebianAccount.Profile actual=account.current();
+        boolean same=expected==null?actual==null:actual!=null&&expected.name.equals(actual.name)&&
+            expected.uid==actual.uid&&expected.gid==actual.gid&&expected.admin==actual.admin&&
+            expected.passwordless==actual.passwordless&&expected.defaultUser==actual.defaultUser&&expected.home==actual.home;
+        require(same,"Perfil administrativo alterado; confirme novamente.");
+        require(actual==null||!actual.defaultUser||actual.admin,"A conta atual não possui privilégios administrativos");
+    }
+    private void revalidateDetail(String name,PackageCatalogDialog.Detail expected)throws IOException{
+        PackageCatalogDialog.Detail actual=detail(name);
+        DebianAptPolicy.requireUnchanged(expected.installed,expected.candidate,expected.protectedPackage,
+            actual.installed,actual.candidate,actual.protectedPackage);
+        require(expected.upgradable==actual.upgradable,"Atualização disponível alterada; confirme novamente.");
+    }
+    public void revalidateOperation(OperationPlan plan)throws IOException{
+        revalidateProfile(plan.profile);
+        if(plan.snapshot!=null){
+            account.root(30,DebianAptPolicy.check().toArray(new String[0]));
+            revalidateDetail(plan.name,plan.snapshot);
+        }
+    }
     public DebianPackageJournal.Observation observe(DebianPackageJournal.Entry entry)throws IOException{
         if(entry.action==DebianPackageJournal.Action.LEGACY)return DebianPackageJournal.Observation.UNKNOWN;
         if(entry.name.isEmpty())return DebianPackageJournal.Observation.NOT_APPLICABLE;
@@ -144,7 +166,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                 require(d.installed!=null&&!d.protectedPackage,"Pacote não instalado ou protegido");
                 require(!("sudo".equals(name)&&profile!=null&&profile.admin),"O sudo é necessário para a conta administrativa");
             }
-            require(account.root(30,"/usr/bin/dpkg","--audit").trim().isEmpty(),"DPKG requer recuperação antes da "+action);
+            require(nativeQuery("/usr/bin/dpkg","--audit").trim().isEmpty(),"DPKG requer recuperação antes da "+action);
             account.root(30,DebianAptPolicy.check().toArray(new String[0]));
             List<String> command=new ArrayList<>();
             boolean personal=profile!=null&&profile.defaultUser;
@@ -166,6 +188,8 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             log.update(installing?"Instalando pacote":password!=null?"Autenticando conta administrativa":"Aguardando plano real do APT","");
             ProcessBuilder launch=account.command(personal?profile.uid+":"+profile.gid:"0:0",personal?profile.guestHome():"/root",
                 command.toArray(new String[0]));
+            revalidateProfile(profile);
+            revalidateDetail(name,d);
             if(journal!=null){
                 entry=journal.begin(installing?DebianPackageJournal.Action.INSTALL:DebianPackageJournal.Action.REMOVE,
                     name,installing?"":value(d.installed),installing?value(d.candidate):"");
@@ -228,10 +252,10 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             if(installing)require(code==0,"Instalação não concluída pelo APT (código "+code+"). Consulte o log.");
             else require(approved&&code==0,"Remoção não confirmada pelo APT (código "+code+"). Nenhuma remoção em cascata é autorizada.");
             log.update("Validando DPKG e dependências","");
-            require(account.root(30,"/usr/bin/dpkg","--audit").trim().isEmpty(),"DPKG requer recuperação após a "+action);
+            require(nativeQuery("/usr/bin/dpkg","--audit").trim().isEmpty(),"DPKG requer recuperação após a "+action);
             log.update(null,account.root(30,DebianAptPolicy.check().toArray(new String[0]))+"\n");
             if(installing){
-                String status=account.root(30,"/usr/bin/dpkg-query","-W","-f=${db:Status-Status} ${Version}","--",name);
+                String status=nativeQuery("/usr/bin/dpkg-query","-W","-f=${db:Status-Status} ${Version}","--",name);
                 require(status.trim().equals("installed "+d.candidate),"O DPKG não confirmou a versão instalada");
             }else require(!installed().containsKey(name),"O pacote ainda consta como instalado");
             if(entry!=null)validateJournal(journal,entry,false);
@@ -275,6 +299,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
     }
     public OperationPlan prepareOperation(String action,String name,DebianAccount.Profile profile)throws IOException{
         String previous="",candidate="";
+        PackageCatalogDialog.Detail snapshot=null;
         require(profile==null||!profile.defaultUser||profile.admin,"A conta atual não possui privilégios administrativos");
         List<String> command=new ArrayList<>();
         switch(action){
@@ -284,6 +309,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             case "install":case "upgrade":case "remove":
                 require(validPackage(name),"Nome de pacote inválido");
                 PackageCatalogDialog.Detail d=detail(name);
+                snapshot=d;
                 previous=value(d.installed);candidate="remove".equals(action)?"":value(d.candidate);
                 if("remove".equals(action)){
                     require(d.installed!=null&&!d.protectedPackage,"Pacote não instalado ou protegido");
@@ -306,6 +332,6 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         argv.addAll(command);
         DebianPackageJournal.Action kind="check".equals(action)?null:
             DebianPackageJournal.Action.valueOf(action.toUpperCase(Locale.ROOT));
-        return new OperationPlan(kind,name,previous,candidate,argv.toArray(new String[0]));
+        return new OperationPlan(kind,name,previous,candidate,argv.toArray(new String[0]),snapshot,profile);
     }
 }

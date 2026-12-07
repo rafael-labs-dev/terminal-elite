@@ -12,11 +12,12 @@ import java.util.List;
 final class DebianAptPolicy {
     private DebianAptPolicy(){}
     private static final String AUDIT=
-        "audit=$(/usr/bin/dpkg --audit) || exit $?; "+
+        "export LC_ALL=C; audit=$(/usr/bin/dpkg --audit) || exit $?; "+
         "if [ -n \"$audit\" ]; then printf '%s\\n' \"$audit\"; exit 1; fi; ";
     private static List<String> apt(boolean background){
         List<String> args=new ArrayList<>();
-        if(background)Collections.addAll(args,"/usr/bin/env","LC_ALL=C","DEBIAN_FRONTEND=noninteractive");
+        Collections.addAll(args,"/usr/bin/env","LC_ALL=C");
+        if(background)args.add("DEBIAN_FRONTEND=noninteractive");
         Collections.addAll(args,"/usr/bin/apt-get",
             "-o","APT::Get::Assume-Yes=false",
             "-o","APT::Get::Assume-No=false",
@@ -39,6 +40,31 @@ final class DebianAptPolicy {
             "-o","Acquire::https::Timeout=20");
         if(background)Collections.addAll(args,"-o","Dpkg::Use-Pty=0","-o","APT::Color=0");
         return args;
+    }
+    static String[] nativeQuery(String... args){
+        List<String> command=new ArrayList<>(Arrays.asList("/usr/bin/env","LC_ALL=C"));
+        Collections.addAll(command,args);return command.toArray(new String[0]);
+    }
+    static String candidate(String policy)throws java.io.IOException{
+        if(policy==null||policy.length()>1024*1024)throw new java.io.IOException("Política APT inválida");
+        String candidate=null;boolean seen=false;
+        for(String line:policy.split("\\n")){
+            String value=line.trim();
+            if(!value.startsWith("Candidate:"))continue;
+            if(seen)throw new java.io.IOException("Política APT ambígua");
+            seen=true;value=value.substring("Candidate:".length()).trim();
+            if("(none)".equals(value))continue;
+            if(!value.matches("[0-9][0-9A-Za-z.+:~\\\\-]{0,255}"))throw new java.io.IOException("Versão candidata APT inválida");
+            candidate=value;
+        }
+        // APT may have no entry at all for an unknown package.
+        if(!seen&&!policy.trim().isEmpty())throw new java.io.IOException("Política APT sem candidato verificável");
+        return candidate;
+    }
+    static void requireUnchanged(String previous,String candidate,boolean protectedPackage,
+            String actualPrevious,String actualCandidate,boolean actualProtected)throws java.io.IOException{
+        if(!java.util.Objects.equals(previous,actualPrevious)||!java.util.Objects.equals(candidate,actualCandidate)||
+            protectedPackage!=actualProtected)throw new java.io.IOException("Estado do pacote alterado; revise o plano e confirme novamente.");
     }
     private static void packageName(String name){
         if(name==null||!name.matches("[a-z0-9][a-z0-9+.-]{1,127}(:[a-z0-9][a-z0-9-]{0,31})?"))
@@ -82,7 +108,7 @@ final class DebianAptPolicy {
         // Explicit user-initiated recovery, never an automatic background repair.
         // Preserve the native failure if configure cannot complete. Only report
         // success after real APT check and a clean DPKG audit.
-        String script="/usr/bin/dpkg --configure -a || exit $?; "+
+        String script="export LC_ALL=C; /usr/bin/dpkg --configure -a || exit $?; "+
             "\"$@\" --no-remove --fix-broken install || exit $?; "+AUDIT+"exec \"$@\" check";
         List<String> a=new ArrayList<>(Arrays.asList("/bin/sh","-c",script,"elite-apt-recover"));
         a.addAll(apt(false));

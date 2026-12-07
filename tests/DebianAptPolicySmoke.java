@@ -18,7 +18,14 @@ public final class DebianAptPolicySmoke {
             default:throw new AssertionError(mode);
         }
     }
-    public static void main(String[] args){
+    public static void main(String[] args)throws Exception{
+        if(args.length==1&&args[0].equals("candidate")){
+            try(java.util.Scanner in=new java.util.Scanner(System.in,"UTF-8")){
+                in.useDelimiter("\\A");String v=DebianAptPolicy.candidate(in.hasNext()?in.next():"");
+                System.out.print(v==null?"(none)":v);
+            }
+            return;
+        }
         if(args.length==2&&args[0].equals("validate-removal")){
             try(java.util.Scanner in=new java.util.Scanner(System.in,"UTF-8")){
                 in.useDelimiter("\\A");
@@ -38,6 +45,7 @@ public final class DebianAptPolicySmoke {
                 a.contains("APT::Get::AllowUnauthenticated=false")&&a.contains("Acquire::AllowInsecureRepositories=false")&&
                 a.contains("Acquire::AllowDowngradeToInsecureRepositories=false")&&a.contains("APT::Get::Assume-Yes=false"),mode+"_guards");
             check(a.contains("--assume-yes")==mode.equals("install"),mode+"_confirmation");
+            check(a.contains("LC_ALL=C")&&(a.contains("DEBIAN_FRONTEND=noninteractive")==("install".equals(mode)||"remove".equals(mode))),mode+"_locale");
         }
         check(get("install").contains("--no-remove")&&get("interactive").contains("--no-remove")&&get("upgrade").contains("--no-remove"),"no_remove");
         check(get("upgrade").contains("--only-upgrade")&&get("upgrade").contains("elite-fixture=1:2.0~rc1-1"),"upgrade_pin");
@@ -52,6 +60,22 @@ public final class DebianAptPolicySmoke {
         }
         boolean bad=false;try{DebianAptPolicy.install("elite-fixture","1;id",false,true);}catch(IllegalArgumentException e){bad=true;}
         check(bad,"invalid_version");
+        check(Arrays.equals(DebianAptPolicy.nativeQuery("/usr/bin/dpkg-query","-W"),new String[]{"/usr/bin/env","LC_ALL=C","/usr/bin/dpkg-query","-W"}),"native_query_locale");
+        check("1:2.0~rc1-1".equals(DebianAptPolicy.candidate("elite-fixture:\n  Installed: 1.0\n  Candidate: 1:2.0~rc1-1\n")),"candidate_epoch");
+        check(DebianAptPolicy.candidate("elite-fixture:\n  Candidate: (none)\n")==null,"candidate_none");
+        check(DebianAptPolicy.candidate("")==null,"unknown_package");
+        for(String badPolicy:new String[]{"Candidate: 1.0\nCandidate: 2.0\n","Candidate: 1;id\n","Candidato: 1.0\n"}){
+            boolean refused=false;try{DebianAptPolicy.candidate(badPolicy);}catch(java.io.IOException e){refused=true;}
+            check(refused,"ambiguous_or_invalid_policy_"+n);
+        }
+        DebianAptPolicy.requireUnchanged("1.0","2.0",false,"1.0","2.0",false);
+        check(true,"unchanged_plan");
+        for(int i=0;i<3;i++){
+            boolean refused=false;
+            try{DebianAptPolicy.requireUnchanged("1.0","2.0",false,i==0?"1.1":"1.0",i==1?"3.0":"2.0",i==2);}
+            catch(java.io.IOException e){refused=true;}
+            check(refused,"changed_plan_"+i);
+        }
         System.out.println("ELITE_APT_POLICY_OK "+n);
     }
 }

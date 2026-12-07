@@ -100,6 +100,15 @@ apt-mark hold elite-fixture''')
         run(cid,"dpkg","-r","elite-fixture")
         assert observed("REMOVE","elite-fixture","")=="MATCHED";marker("journal_observes_actual_removal")
         run(cid,*policy("check"));marker("post_removal_integrity")
-        print("ELITE_APT_NATIVE_OK 18",flush=True)
+        # The default image is slim; verify the real C.UTF-8 locale rather than
+        # pretending a Portuguese locale is installed.
+        run(cid,"/bin/sh","-ec","LC_ALL=C.UTF-8 locale charmap | grep -Fx UTF-8")
+        check_argv=policy("check")
+        run(cid,"/usr/bin/env","LC_ALL=C.UTF-8",*check_argv);marker("managed_check_under_utf8")
+        policy_data=run(cid,"/usr/bin/env","LC_ALL=C.UTF-8","/usr/bin/env","LC_ALL=C","apt-cache","policy","apt").stdout
+        candidate=subprocess.check_output(["java","-cp",java,"com.terminal.elite.debian.DebianAptPolicySmoke","candidate"],input=policy_data,text=True).strip()
+        actual=run(cid,"dpkg-query","-W","-f=${Version}","apt").stdout.strip()
+        assert candidate==actual,(candidate,actual);marker("native_candidate_parser")
+        print("ELITE_APT_NATIVE_OK 20",flush=True)
     finally:
         docker("rm","-f",cid,ok=False)
