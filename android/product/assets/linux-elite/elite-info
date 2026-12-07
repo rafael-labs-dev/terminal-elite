@@ -78,6 +78,56 @@ if [ "$available" != null ] && [ "$cpus" != null ]; then
   jobs=$(awk -v m="$available" -v c="$cpus" 'BEGIN{n=int((m-524288)/524288);if(n<1)n=1;if(n>c)n=c;printf "%d",n}')
   basis=linux_available_memory_heuristic
 fi
+# Optional native channel. Fixed client location, bounded response, no eval.
+# An unavailable client or parser never disables the Linux diagnostics.
+native_state=not_integrated
+native_json=
+client=/usr/lib/terminal-elite/elite-monitor-client
+if [ -n "${ELITE_MONITOR_SOCKET:-}" ] && [ -n "${ELITE_MONITOR_UID:-}" ]; then
+  native_state=unavailable
+  if [ -x "$client" ] && command -v jq >/dev/null 2>&1; then
+    if reply=$("$client" 2>/dev/null); then
+      native_json=$(printf '%s\n' "$reply" | jq -cse '
+        def uint: type=="number" and .>=0 and .<=9007199254740991 and floor==.;
+        def positive: uint and .>0;
+        def metric($s;$p;$u):
+          type=="object" and keys==["scope","source","state","unit","value"]
+          and .source==$s and .scope==$p and .unit==$u
+          and ((.state=="available" and (.value|uint)) or (.state=="unavailable" and .value==null));
+        if length!=1 then empty else .[0] end
+        | select(type=="object" and .schema==1 and (.collected_unix_millis|uint)
+          and (.metrics.memory_total|metric("ActivityManager.MemoryInfo";"device";"bytes"))
+          and (.metrics.memory_available|metric("ActivityManager.MemoryInfo";"device";"bytes"))
+          and (.metrics.memory_threshold|metric("ActivityManager.MemoryInfo";"device";"bytes"))
+          and (.metrics.memory_low==null or (.metrics.memory_low|type)=="boolean")
+          and (.metrics.cpu_available|metric("Runtime.availableProcessors";"app_process";"count"))
+          and (.metrics.thermal_status|metric("PowerManager.getCurrentThermalStatus";"device";"android_thermal_status"))
+          and (.metrics.filesystem_total|metric("StatFs";"app_private_filesystem";"bytes"))
+          and (.metrics.filesystem_available|metric("StatFs";"app_private_filesystem";"bytes"))
+          and (.metrics.app_process_pss|metric("Debug.getPss";"app_process_only";"bytes"))
+          and (.metrics.cpu_available.value==null or (.metrics.cpu_available.value|positive))
+          and (.metrics.thermal_status.value==null or .metrics.thermal_status.value<=6)
+          and (.metrics.memory_total.value==null or .metrics.memory_available.value==null or .metrics.memory_available.value<=.metrics.memory_total.value)
+          and (.metrics.memory_total.value==null or .metrics.memory_threshold.value==null or .metrics.memory_threshold.value<=.metrics.memory_total.value)
+          and (.metrics.filesystem_total.value==null or .metrics.filesystem_available.value==null or .metrics.filesystem_available.value<=.metrics.filesystem_total.value)
+          and (.recommendation.jobs|positive) and .recommendation.jobs<=(.metrics.cpu_available.value//1)
+          and .recommendation.advisory==true
+          and (.recommendation.basis=="conservative_unknown" or .recommendation.basis=="memory_or_thermal_pressure" or .recommendation.basis=="memory_cpu_thermal_heuristic")
+          and (if .recommendation.basis!="memory_cpu_thermal_heuristic" then .recommendation.jobs==1 else true end))
+        | {schema,collected_unix_millis,metrics:(.metrics|{memory_total,memory_available,memory_threshold,memory_low,cpu_available,thermal_status,filesystem_total,filesystem_available,app_process_pss}),recommendation:(.recommendation|{jobs,basis,advisory})}
+      ' 2>/dev/null) || native_json=
+      if [ -n "$native_json" ]; then
+        native_state=available
+        native_jobs=$(printf '%s\n' "$native_json" | jq -r '.recommendation.jobs')
+        if [ "$basis" = conservative_unknown ]; then jobs=$native_jobs
+        elif [ "$native_jobs" -lt "$jobs" ]; then jobs=$native_jobs
+        fi
+        if [ "$cpus" != null ] && [ "$jobs" -gt "$cpus" ]; then jobs=$cpus; fi
+        basis=combined_linux_android_heuristic
+      fi
+    fi
+  fi
+fi
 stamp=$(date +%s 2>/dev/null) || stamp=null
 stamp=$(uint "$stamp")
 metric() {
@@ -98,7 +148,9 @@ if [ "$format" = json ]; then
   printf ',"uptime":'; metric "$uptime" proc_uptime kernel_visible seconds
   printf ',"filesystem_total":'; metric "$disk_total" df guest_root_filesystem KiB
   printf ',"filesystem_available":'; metric "$disk_available" df guest_root_filesystem KiB
-  printf '},"android_native":{"state":"not_integrated"},"recommendation":{"jobs":%s,"basis":"%s","advisory":true}}\n' "$jobs" "$basis"
+  printf '},"android_native":{"state":"%s"' "$native_state"
+  if [ "$native_state" = available ]; then printf ',"snapshot":%s' "$native_json"; fi
+  printf '},"recommendation":{"jobs":%s,"basis":"%s","advisory":true}}\n' "$jobs" "$basis"
 else
   show() { if [ "$2" = null ]; then printf '%s: indisponível\n' "$1"; else printf '%s: %s %s\n' "$1" "$2" "$3"; fi; }
   printf '%s\n' 'Elite System Monitor — Linux' 'Escopo: kernel visível, processo e sistema de arquivos; não é consumo exclusivo do aplicativo.'
@@ -113,5 +165,19 @@ else
   show 'Armazenamento total (/)' "$disk_total" KiB
   show 'Armazenamento disponível (/)' "$disk_available" KiB
   printf 'Paralelismo sugerido (heurística, não limite): %s\n' "$jobs"
-  printf '%s\n' 'Métricas nativas Android: integração ainda não disponível neste comando.'
+  if [ "$native_state" = available ]; then
+    printf '%s\n' 'Métricas nativas Android (snapshot sob demanda):'
+    printf '%s\n' "$native_json" | jq -r '
+      def val: if .==null then "indisponível" else tostring end;
+      "RAM total Android: "+(.metrics.memory_total.value|val)+" bytes",
+      "RAM disponível Android: "+(.metrics.memory_available.value|val)+" bytes",
+      "Pressão de RAM Android: "+(.metrics.memory_low|val),
+      "CPU disponível ao aplicativo: "+(.metrics.cpu_available.value|val),
+      "Estado térmico Android (0–6): "+(.metrics.thermal_status.value|val),
+      "Armazenamento privado disponível: "+(.metrics.filesystem_available.value|val)+" bytes",
+      "PSS do processo Android (não inclui todas as sessões): "+(.metrics.app_process_pss.value|val)+" bytes"
+    '
+  else
+    printf '%s\n' 'Métricas nativas Android: indisponíveis neste ambiente.'
+  fi
 fi
