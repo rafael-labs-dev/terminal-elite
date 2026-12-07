@@ -17,6 +17,8 @@ public final class DebianAptPolicySmoke {
             case "refresh-background":return DebianAptPolicy.refresh(true);
             case "check":return DebianAptPolicy.check();
             case "recover":return DebianAptPolicy.recover();
+            case "recover-background":return DebianAptPolicy.recover(true);
+            case "remove-simulate":return DebianAptPolicy.simulateRemoval("elite-fixture");
             default:throw new AssertionError(mode);
         }
     }
@@ -169,6 +171,15 @@ public final class DebianAptPolicySmoke {
         check(DebianAptPolicy.singleRemoval(removal,"libc6:arm64","arm64"),"native_removal_alias");
         check(!DebianAptPolicy.singleRemoval(removal,"libc6:armhf","arm64"),"foreign_removal_refused");
         check(!DebianAptPolicy.singleRemoval(removal.replace("  libc6\n","  libc6 apt\n"),"libc6:arm64","arm64"),"alias_no_cascade");
+        String multi="The following packages will be REMOVED:\n  nodejs node-acorn\n  node-corepack libnode115\n0 upgraded, 0 newly installed, 4 to remove and 0 not upgraded.\n";
+        Set<String> affected=new HashSet<>(Arrays.asList("nodejs","node-acorn","node-corepack","libnode115:arm64"));
+        check(DebianAptPolicy.removalTargets(multi,"arm64",affected).equals(affected),"approved_cascade_exact_set");
+        for(String bad:new String[]{multi.replace("4 to remove","3 to remove"),multi.replace("0 upgraded","1 upgraded"),multi.replace("node-acorn","nodejs"),multi+"WARNING: essential packages\n",multi.replace("libnode115","libnode115*")}){
+            boolean rejected=false;try{DebianAptPolicy.removalTargets(bad,"arm64",affected);}catch(java.io.IOException|IllegalArgumentException e){rejected=true;}
+            check(rejected,"unsafe_cascade_"+n);
+        }
+        check(get("remove-simulate").contains("--simulate")&&!get("remove-simulate").contains("--assume-yes"),"simulation_no_mutation");
+        check(get("recover-background").contains("--assume-yes")&&get("recover-background").contains("DEBIAN_FRONTEND=noninteractive")&&get("recover-background").get(2).contains("--no-remove --fix-broken install"),"background_recovery_guards");
         check(Arrays.equals(DebianAptPolicy.indexCounts("0 0\n"),new int[]{0,0}),"index_absent");
         check(Arrays.equals(DebianAptPolicy.indexCounts("1 2\n"),new int[]{1,2}),"index_partial");
         for(String badCounts:new String[]{"2 1","warning\n1 1","-1 2","1000000 1000000"}){

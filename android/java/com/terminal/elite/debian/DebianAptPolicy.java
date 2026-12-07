@@ -300,6 +300,33 @@ final class DebianAptPolicy {
         return java.util.regex.Pattern.compile("(?m)^0 upgraded, 0 newly installed, 1 to remove and [0-9]+ not upgraded\\.$").matcher(output).find()
             &&!output.contains("WARNING:")&&!output.contains("essential packages");
     }
+    /** Exact set of packages in a native removal-only plan. */
+    static java.util.Set<String> removalTargets(String output,String nativeArch,java.util.Set<String> installed)throws java.io.IOException{
+        if(output==null||output.length()>65536||output.contains("WARNING:")||output.contains("essential packages"))
+            throw new java.io.IOException("Plano APT inseguro ou indisponível");
+        java.util.regex.Matcher plan=java.util.regex.Pattern.compile(
+            "(?m)^The following packages will be REMOVED:\\s*\\n((?:[ \\t]+[^\\n]+\\n)+)").matcher(output);
+        if(!plan.find())throw new java.io.IOException("Plano de remoção ausente");
+        String targets=plan.group(1).trim();
+        if(plan.find())throw new java.io.IOException("Plano de remoção duplicado");
+        java.util.regex.Matcher summary=java.util.regex.Pattern.compile(
+            "(?m)^0 upgraded, 0 newly installed, ([0-9]{1,3}) to remove and [0-9]+ not upgraded\\.$").matcher(output);
+        if(!summary.find())throw new java.io.IOException("Plano inclui alterações não autorizadas");
+        int count=Integer.parseInt(summary.group(1));
+        if(summary.find()||count<1||count>100)throw new java.io.IOException("Plano de remoção inválido");
+        java.util.Set<String> result=new java.util.TreeSet<>();
+        for(String target:targets.split("\\s+")){
+            String identity=installedIdentity(target,installed,nativeArch);
+            if(identity==null||!result.add(identity))throw new java.io.IOException("Identidade de remoção inválida ou duplicada");
+        }
+        if(result.size()!=count)throw new java.io.IOException("Contagem do plano APT divergente");
+        return result;
+    }
+    static List<String> simulateRemoval(String name){
+        List<String> a=remove(name,true);
+        a.add(a.indexOf("remove"),"--simulate");
+        return a;
+    }
     static List<String> remove(String name,boolean background){
         packageName(name);
         List<String> a=apt(background);
@@ -317,14 +344,16 @@ final class DebianAptPolicy {
         a.addAll(apt(false));
         return a;
     }
-    static List<String> recover(){
+    static List<String> recover(){return recover(false);}
+    static List<String> recover(boolean background){
         // Explicit user-initiated recovery, never an automatic background repair.
         // Preserve the native failure if configure cannot complete. Only report
         // success after real APT check and a clean DPKG audit.
         String script="export LC_ALL=C; /usr/bin/dpkg --configure -a || exit $?; "+
             "\"$@\" --no-remove --fix-broken install || exit $?; "+AUDIT+"exec \"$@\" check";
         List<String> a=new ArrayList<>(Arrays.asList("/bin/sh","-c",script,"elite-apt-recover"));
-        a.addAll(apt(false));
+        a.addAll(apt(background));
+        if(background)a.add("--assume-yes");
         return a;
     }
 }

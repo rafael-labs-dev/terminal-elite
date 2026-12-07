@@ -171,13 +171,15 @@ public final class DebianTestApplication extends Application implements androidx
                 case REMOVE:preparing="Preparando remoção de "+name;success="Remoção validada";break;
                 case UPGRADE:preparing="Preparando atualização de "+name;success="Atualização validada";break;
                 case REFRESH:preparing="Preparando sincronização dos índices APT";success="Índices APT atualizados e validados";break;
+                case RECOVER:preparing="Preparando recuperação APT/DPKG";success="Recuperação validada; consulte o estado dos pacotes";break;
                 default:throw new IOException("Operação APT inválida");
             }
             requireUnfrozen();
             requireAccountStable();
             if(packageOperationActive())
                 throw new IOException("Já existe uma operação APT nesta central");
-            requireNoPendingPackage();
+            if(change==com.terminal.elite.product.PackageCatalogDialog.Change.RECOVER)pendingPackage();
+            else requireNoPendingPackage();
             terminalPackageStatus=null;
             packagePreparing=true;
             changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(true,false,preparing,"");
@@ -189,6 +191,7 @@ public final class DebianTestApplication extends Application implements androidx
                         if(logs.length()>32768)logs=logs.substring(logs.length()-32768);
                         changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(true,false,stage==null?previous.stage:stage,logs);
                     },journal(),approved);
+                    if(change==com.terminal.elite.product.PackageCatalogDialog.Change.RECOVER)clearLegacyAfterRecovery();
                     synchronized(this){packagePreparing=false;changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(false,true,success,changeState.logs);}
                 }catch(IOException|RuntimeException e){
                     synchronized(this){packagePreparing=false;changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(false,false,

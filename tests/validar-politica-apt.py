@@ -46,7 +46,7 @@ dpkg-deb --root-owner-group --build /tmp/fixture /tmp/elite-fixture.deb
 dpkg --unpack /tmp/elite-fixture.deb''')
         p=run(cid,*policy("check"),ok=False)
         assert p.returncode!=0 and "elite-fixture" in p.stdout;marker("audit_detects_unconfigured")
-        run(cid,*policy("recover"));marker("explicit_recovery")
+        run(cid,*policy("recover-background"));marker("explicit_recovery")
         run(cid,"/bin/sh","-ec","test \"$(dpkg-query -W -f=\${db:Status-Status} elite-fixture)\" = installed && test \"$(cat /usr/share/elite-fixture/data)\" = preserve")
         run(cid,*policy("check"));marker("recovery_postcondition")
         run(cid,"/bin/sh","-ec",'''sed -i 's/elite-fixture/elite-conflict/g' /tmp/fixture/DEBIAN/control
@@ -81,6 +81,9 @@ printf 'Package: elite-dependent\\nVersion: 1.0\\nArchitecture: all\\nMaintainer
 dpkg-deb --root-owner-group --build /tmp/dependent /tmp/elite-dependent.deb''')
         run(cid,*policy("install")[:-1],"/tmp/elite-dependent.deb")
         assert removal_plan()=="false";marker("actual_cascade_plan_rejected")
+        simulation=run(cid,*policy("remove-simulate")).stdout
+        assert "2 to remove" in simulation and "elite-dependent" in simulation and "elite-fixture" in simulation;marker("native_cascade_simulation")
+        assert run(cid,"dpkg-query","-W","-f=${db:Status-Status}","elite-dependent").stdout.strip()=="installed";marker("simulation_preserves_packages")
         run(cid,"/bin/sh","-ec","dpkg -r elite-dependent; test \"$(cat /usr/share/elite-fixture/data)\" = preserve")
         run(cid,"/bin/sh","-ec",'''sed -i 's/Package: elite-conflict/Package: elite-fixture/; s/Version: 1.0/Version: 2.0/; /^Conflicts:/d' /tmp/fixture/DEBIAN/control
 mv /tmp/fixture/usr/share/elite-conflict /tmp/fixture/usr/share/elite-fixture

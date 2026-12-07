@@ -38,6 +38,7 @@ public final class PackageCatalogDialog {
         List<Item> query(String term,boolean updates)throws IOException;
         Detail detail(String name)throws IOException;
         default String indexStatus()throws IOException{return null;}
+        default Detail removalPlan(String name,Detail approved)throws IOException{throw new IOException("Plano de remoção indisponível");}
     }
     public interface Operation {
         void run(String action,String name)throws IOException;
@@ -50,7 +51,7 @@ public final class PackageCatalogDialog {
             this.running=running;this.success=success;this.stage=stage;this.logs=logs;
         }
     }
-    public enum Change { INSTALL, REMOVE, UPGRADE, REFRESH }
+    public enum Change { INSTALL, REMOVE, UPGRADE, REFRESH, RECOVER }
     public interface BackgroundChange {
         void start(Change change,String name,char[] password)throws IOException;
         default void start(Change change,String name,char[] password,Detail approved)throws IOException{start(change,name,password);}
@@ -66,9 +67,13 @@ public final class PackageCatalogDialog {
     public static final class Detail {
         public final String installed,candidate,policy;
         public final boolean protectedPackage,upgradable;
+        public final java.util.Map<String,String> removalPlan;
         public Detail(String installed,String candidate,String policy,boolean protectedPackage,boolean upgradable){
-            this.installed=installed;this.candidate=candidate;this.policy=policy;
-            this.protectedPackage=protectedPackage;this.upgradable=upgradable;
+            this(installed,candidate,policy,protectedPackage,upgradable,Collections.emptyMap());
+        }
+        public Detail(String installed,String candidate,String policy,boolean protectedPackage,boolean upgradable,java.util.Map<String,String> removalPlan){
+            this.installed=installed;this.candidate=candidate;this.policy=policy;this.protectedPackage=protectedPackage;this.upgradable=upgradable;
+            this.removalPlan=Collections.unmodifiableMap(new java.util.TreeMap<>(removalPlan));
         }
     }
     private static Button actionButton(Activity a,String title){
@@ -142,14 +147,14 @@ public final class PackageCatalogDialog {
             search.setOnEditorActionListener((v,action,event)->{if(action==EditorInfo.IME_ACTION_SEARCH){load(search.getText().toString().trim(),false);return true;}return false;});
             refresh.setOnClickListener(v->{if(backgroundChange!=null)confirmRefresh();});
             verify.setOnClickListener(v->launch("check",""));
-            recover.setOnClickListener(v->confirm("recover","","Recuperar transação?","O DPKG tentará concluir configurações pendentes e o APT verificará dependências. Leia as mensagens e confirme somente se concordar."));
+            recover.setOnClickListener(v->confirmIntegrated(Change.RECOVER,"",null,"Recuperar operação?","O DPKG tentará concluir configurações pendentes. O APT poderá instalar dependências necessárias, sem remoções automáticas. A operação será verificada antes de liberar novas alterações.","Recuperar"));
             list.setOnItemClickListener((parent,view,position,id)->details(rows.get(position)));
             enabled();
         }
         void pair(LinearLayout row,Button left,Button right){
             row.addView(left,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.leftMargin=dp(activity,8);row.addView(right,p);
         }
-        void enabled(){find.setEnabled(!busy);updates.setEnabled(!busy);search.setEnabled(!busy);list.setEnabled(!busy);refresh.setEnabled(!busy&&admin&&backgroundChange!=null);verify.setEnabled(!busy&&admin);recover.setEnabled(!busy&&admin);}
+        void enabled(){find.setEnabled(!busy);updates.setEnabled(!busy);search.setEnabled(!busy);list.setEnabled(!busy);refresh.setEnabled(!busy&&admin&&backgroundChange!=null);verify.setEnabled(!busy&&admin);recover.setEnabled(!busy&&admin&&backgroundChange!=null);}
         String operationContext(){
             ChangeState latest=backgroundChange==null?null:backgroundChange.state();
             if(latest==null)return initialStatus;
@@ -224,7 +229,9 @@ public final class PackageCatalogDialog {
             if(closed||busy||!admin||backgroundChange==null)return;
             LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);
             body.setPadding(dp(activity,16),dp(activity,4),dp(activity,16),dp(activity,8));
-            body.addView(label(activity,message,14,EliteDialogs.TEXT));
+            android.widget.ScrollView messageScroll=new android.widget.ScrollView(activity);
+            messageScroll.addView(label(activity,message,14,EliteDialogs.TEXT));
+            body.addView(messageScroll,new LinearLayout.LayoutParams(-1,Math.min(dp(activity,200),activity.getResources().getDisplayMetrics().heightPixels/3)));
             EditText password=administrativePassword();
             if(passwordRequired)body.addView(password);
             AlertDialog confirmation=EliteDialogs.builder(activity).setTitle(title).setView(body)
@@ -233,14 +240,19 @@ public final class PackageCatalogDialog {
         }
         private void confirmRemoval(String name,Detail approved){
             if(closed||busy||!admin)return;
-            LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);
-            body.setPadding(dp(activity,16),dp(activity,4),dp(activity,16),dp(activity,8));
-            body.addView(label(activity,"Remover somente "+name+"? Se o APT exigir alterações em outros pacotes, a operação será recusada. Nenhuma limpeza automática será executada.",14,EliteDialogs.TEXT));
-            EditText password=administrativePassword();
-            if(passwordRequired)body.addView(password);
-            AlertDialog confirmation=EliteDialogs.builder(activity).setTitle("Remover "+name+"?").setView(body)
-                .setNegativeButton("Cancelar",null).setPositiveButton("Confirmar remoção",null).create();
-            showPasswordAction(confirmation,password,Change.REMOVE,name,approved);
+            busy=true;enabled();summary.setText("Calculando plano de remoção no APT…");
+            worker.execute(()->{try{
+                Detail plan=source.removalPlan(name,approved);
+                activity.runOnUiThread(()->{
+                    if(closed)return;
+                    busy=false;enabled();summary.setText("Plano de remoção: "+plan.removalPlan.size()+" pacote(s)");
+                    StringBuilder msg=new StringBuilder("O APT precisa remover os seguintes pacotes:\n\n");
+                    for(java.util.Map.Entry<String,String> item:plan.removalPlan.entrySet())
+                        msg.append(item.getKey()).append(" — ").append(item.getValue()).append("\n");
+                    msg.append("\nConfirme somente se concordar com TODOS os pacotes acima. Nenhuma limpeza automática será executada.");
+                    confirmIntegrated(Change.REMOVE,name,plan,"Remover "+name+"?",msg.toString(),"Confirmar remoção");
+                });
+            }catch(IOException|RuntimeException e){failed(e);}});
         }
         private void showPasswordAction(AlertDialog dialog,EditText password,Change change,String name,Detail approved){
             child=dialog;

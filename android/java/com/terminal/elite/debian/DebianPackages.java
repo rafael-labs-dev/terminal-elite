@@ -184,6 +184,37 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         if(recovery)journal.reconciled(entry.id,true,true,observed);
         else journal.validated(entry.id,true,true,observed);
     }
+    private Map<String,String> checkedRemoval(String output,String name,String arch,
+            Map<String,PackageCatalogDialog.Item> inventory,DebianAccount.Profile profile)throws IOException{
+        Set<String> targets=DebianAptPolicy.removalTargets(output,arch,inventory.keySet());
+        require(targets.contains(name),"O plano não inclui o pacote solicitado");
+        Map<String,String> plan=new TreeMap<>();
+        for(String target:targets){
+            PackageCatalogDialog.Item item=inventory.get(target);
+            require(item!=null&&item.installed!=null&&!item.protectedPackage,"Plano inclui pacote protegido: "+target);
+            require(!(target.split(":",2)[0].equals("sudo")&&profile!=null&&profile.admin),"O sudo é necessário para a conta administrativa");
+            plan.put(target,item.installed);
+        }
+        return plan;
+    }
+    @Override public PackageCatalogDialog.Detail removalPlan(String name,PackageCatalogDialog.Detail approved)throws IOException{
+        require(approved!=null&&validPackage(name),"Selecione o pacote antes de remover");
+        name=canonicalSelector(name);
+        DebianAccount.Profile profile=account.current();revalidateProfile(profile);
+        PackageCatalogDialog.Detail actual=detail(name);compareApproved(approved,actual);
+        require(actual.installed!=null&&!actual.protectedPackage,"Pacote não instalado ou protegido");
+        account.packageQuery(30,DebianAptPolicy.check().toArray(new String[0]));
+        Map<String,PackageCatalogDialog.Item> inventory=installed();
+        String arch=nativeArchitecture();
+        String output=account.packageQuery(30,DebianAptPolicy.simulateRemoval(name).toArray(new String[0]));
+        Map<String,String> plan=checkedRemoval(output,name,arch,inventory,profile);
+        Map<String,PackageCatalogDialog.Item> after=installed();
+        for(Map.Entry<String,String> item:plan.entrySet()){
+            PackageCatalogDialog.Item now=after.get(item.getKey());
+            require(now!=null&&!now.protectedPackage&&item.getValue().equals(now.installed),"Inventário alterado; revise o plano");
+        }
+        return new PackageCatalogDialog.Detail(actual.installed,actual.candidate,actual.policy,actual.protectedPackage,actual.upgradable,plan);
+    }
     /** Output and stage from the actual background APT process. */
     public interface OperationLog {void update(String stage,String output);}
     static boolean singleRemoval(String output,String name){
@@ -208,7 +239,10 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         boolean upgrading=change==PackageCatalogDialog.Change.UPGRADE;
         boolean refreshing=change==PackageCatalogDialog.Change.REFRESH;
         boolean removing=change==PackageCatalogDialog.Change.REMOVE;
-        String action=installing?"instalação":upgrading?"atualização":refreshing?"sincronização dos índices":"remoção";
+        boolean recovering=change==PackageCatalogDialog.Change.RECOVER;boolean linkedRecovery=false;
+        Map<String,String> removalApproval=Collections.emptyMap();
+        Map<String,PackageCatalogDialog.Item> removalInventory=Collections.emptyMap();
+        String action=installing?"instalação":upgrading?"atualização":refreshing?"sincronização dos índices":recovering?"recuperação":"remoção";
         Process process=null;byte[] password=null;java.io.Reader output=null;
         java.util.concurrent.ScheduledExecutorService deadline=java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
         java.util.concurrent.atomic.AtomicBoolean decision=new java.util.concurrent.atomic.AtomicBoolean(false);
@@ -218,9 +252,9 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             DebianAccount.Profile profile=account.current();
             require(profile==null||!profile.defaultUser||profile.admin,"A conta atual não possui privilégios administrativos");
             PackageCatalogDialog.Detail d=null;
-            if(refreshing){
-                require("".equals(name)&&approvedDetail==null,"Plano de índices inválido");
-                account.network();
+            if(refreshing||recovering){
+                require("".equals(name)&&approvedDetail==null,"Plano APT inválido");
+                if(refreshing)account.network();
             }else{
                 require(validPackage(name),"Nome de pacote inválido");
                 name=canonicalSelector(name);
@@ -239,8 +273,12 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                     require(!("sudo".equals(name)&&profile!=null&&profile.admin),"O sudo é necessário para a conta administrativa");
                 }
             }
-            require(nativeQuery("/usr/bin/dpkg","--audit").trim().isEmpty(),"DPKG requer recuperação antes da "+action);
-            account.packageQuery(30,DebianAptPolicy.check().toArray(new String[0]));
+            if(!recovering){
+                require(nativeQuery("/usr/bin/dpkg","--audit").trim().isEmpty(),"DPKG requer recuperação antes da "+action);
+                account.packageQuery(30,DebianAptPolicy.check().toArray(new String[0]));
+            }else{
+                try(DebianEnvironment.PackageUpdateGuard guard=environment.guardPackageTransactions()){guard.requireHeld();}
+            }
             List<String> command=new ArrayList<>();
             boolean personal=profile!=null&&profile.defaultUser;
             final String authPrompt="ELITE_SUDO_AUTH:";
@@ -256,22 +294,44 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                     Arrays.fill(chars.array(),'\0');if(bytes.hasArray())Arrays.fill(bytes.array(),(byte)0);
                 }
             }
-            command.addAll(refreshing?DebianAptPolicy.refresh(true):removing?DebianAptPolicy.remove(name,true):
+            command.addAll(recovering?DebianAptPolicy.recover(true):refreshing?DebianAptPolicy.refresh(true):removing?DebianAptPolicy.remove(name,true):
                 DebianAptPolicy.install(name,d.candidate,upgrading,true));
             log.update(password!=null?"Autenticando conta administrativa":removing?"Aguardando plano real do APT":
-                refreshing?"Sincronizando índices APT":upgrading?"Atualizando pacote":"Instalando pacote","");
+                refreshing?"Sincronizando índices APT":recovering?"Recuperando DPKG e dependências":upgrading?"Atualizando pacote":"Instalando pacote","");
             ProcessBuilder launch=account.command(personal?profile.uid+":"+profile.gid:"0:0",personal?profile.guestHome():"/root",
                 command.toArray(new String[0]));
             revalidateProfile(profile);
-            if(!refreshing){
+            if(!refreshing&&!recovering){
                 revalidateDetail(name,d);
                 if(upgrading)requireNotHeld(name);
             }
             String nativeArch=removing?nativeArchitecture():null;
+            if(removing){
+                removalInventory=installed();
+                if(approvedDetail!=null&&!approvedDetail.removalPlan.isEmpty()){
+                    PackageCatalogDialog.Detail fresh=removalPlan(name,approvedDetail);
+                    require(fresh.removalPlan.equals(approvedDetail.removalPlan),"Plano de remoção alterado; confirme novamente");
+                    removalApproval=fresh.removalPlan;
+                    removalInventory=installed();
+                    for(Map.Entry<String,String> item:removalApproval.entrySet()){
+                        PackageCatalogDialog.Item current=removalInventory.get(item.getKey());
+                        require(current!=null&&!current.protectedPackage&&item.getValue().equals(current.installed),"Plano alterado; confirme novamente");
+                    }
+                }else{
+                    require("com.terminal.elite.debian.audit".equals(context.getPackageName()),"Confirme o plano de remoção antes de executar");
+                    removalApproval=Collections.singletonMap(name,d.installed);
+                }
+            }
             if(journal!=null){
-                entry=journal.begin(DebianPackageJournal.Action.valueOf(change.name()),
-                    name,d==null?"":value(d.installed),d==null||removing?"":value(d.candidate));
-                journal.authorize(entry.id);journal.running(entry.id);
+                DebianPackageJournal.Entry pendingEntry=recovering?journal.current():null;
+                if(pendingEntry!=null&&pendingEntry.unresolved()){
+                    entry=pendingEntry;linkedRecovery=true;
+                    journal.pending(entry.id);journal.recovering(entry.id);
+                }else{
+                    entry=journal.begin(DebianPackageJournal.Action.valueOf(change.name()),
+                        name,d==null?"":value(d.installed),d==null||removing?"":value(d.candidate));
+                    journal.authorize(entry.id);journal.running(entry.id);
+                }
             }
             process=launch.start();
             output=new java.io.InputStreamReader(process.getInputStream(),java.nio.charset.StandardCharsets.UTF_8);
@@ -312,7 +372,12 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                             }
                         }
                         if(removing&&(prefix.length()>=65536||(prefix.length()>=5&&prefix.substring(prefix.length()-5).equals("[Y/n]")))){
-                            approved=decision.compareAndSet(false,true)&&prefix.length()<65536&&DebianAptPolicy.singleRemoval(prefix.toString(),name,nativeArch);
+                            boolean matches=false;
+                            if(prefix.length()<65536){
+                                try{matches=checkedRemoval(prefix.toString(),name,nativeArch,removalInventory,profile).equals(removalApproval);}
+                                catch(IOException|RuntimeException invalid){log.update(null,"Plano real recusado: "+invalid.getMessage()+"\n");}
+                            }
+                            approved=decision.compareAndSet(false,true)&&matches;
                             deadline.shutdownNow();
                             answered=true;
                             input.write((approved?"y\n":"n\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));input.flush();closeAptInput(input);
@@ -326,7 +391,8 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                 if(chunk.length()>0)log.update(null,chunk.toString());
             }
             int code=process.waitFor();
-            if(entry!=null)journal.exited(entry.id,code);
+            if(entry!=null){if(linkedRecovery)journal.recoveryExited(entry.id,code);else journal.exited(entry.id,code);}
+            if(removing&&answered&&!approved)throw new IOException("Plano real diferente do aprovado. Remoção recusada; verifique o estado e recupere se houver pendência.");
             require(!expired.get(),"Tempo limite antes da confirmação do APT. Nenhuma remoção foi autorizada.");
             require(code==0,DebianAptPolicy.failureMessage(code,diagnostic.toString()));
             if(removing)require(approved,"Plano de remoção não confirmado. Verifique o inventário DPKG.");
@@ -336,12 +402,21 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             if(installing||upgrading){
                 String status=nativeQuery("/usr/bin/dpkg-query","-W","-f=${db:Status-Status} ${Version}","--",name);
                 require(status.trim().equals("installed "+d.candidate),"O DPKG não confirmou a versão instalada");
-            }else if(removing)require(!installed().containsKey(name),"O pacote ainda consta como instalado");
+            }else if(removing){
+                Map<String,PackageCatalogDialog.Item> after=installed();
+                for(String target:removalApproval.keySet())require(!after.containsKey(target),"Pacote ainda instalado: "+target);
+                for(Map.Entry<String,PackageCatalogDialog.Item> item:removalInventory.entrySet()){
+                    if(removalApproval.containsKey(item.getKey()))continue;
+                    PackageCatalogDialog.Item current=after.get(item.getKey());
+                    require(current!=null&&Objects.equals(current.installed,item.getValue().installed),"Inventário fora do plano alterado: "+item.getKey());
+                }
+                require(after.size()==removalInventory.size()-removalApproval.size(),"Inventário fora do plano alterado");
+            }
             else if(refreshing){
                 int[] counts=DebianAptPolicy.indexCounts(nativeQuery(DebianAptPolicy.indexInventory()));
                 require(counts[0]>0,"Nenhum índice de pacotes localizado após a sincronização");
             }
-            if(entry!=null)validateJournal(journal,entry,false);
+            if(entry!=null)validateJournal(journal,entry,linkedRecovery);
             completed=true;
         }catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException("Operação interrompida; verifique o DPKG",e);}
         catch(IOException e){if(expired.get())throw new IOException("Tempo limite antes da confirmação do APT. Nenhuma remoção foi autorizada.",e);throw e;}
@@ -357,8 +432,10 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                 if(entry!=null&&!completed){
                     DebianPackageJournal.Entry state=journal.current();
                     if(state!=null&&state.id.equals(entry.id)&&state.unresolved()){
-                        if(state.phase==DebianPackageJournal.Phase.RUNNING&&process!=null&&!process.isAlive())
-                            journal.exited(entry.id,process.exitValue());
+                        if(process!=null&&!process.isAlive()){
+                            if(state.phase==DebianPackageJournal.Phase.RUNNING)journal.exited(entry.id,process.exitValue());
+                            else if(state.phase==DebianPackageJournal.Phase.RECOVERING)journal.recoveryExited(entry.id,process.exitValue());
+                        }
                         journal.pending(entry.id);
                     }
                 }
