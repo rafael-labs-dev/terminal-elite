@@ -121,6 +121,11 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         require(same,"Perfil administrativo alterado; confirme novamente.");
         require(actual==null||!actual.defaultUser||actual.admin,"A conta atual não possui privilégios administrativos");
     }
+    private void requireNotHeld(String name)throws IOException{
+        String status=nativeQuery("/usr/bin/dpkg-query","-W","-f=${db:Status-Abbrev}",name);
+        require(status.length()==3&&status.charAt(1)=='i',"Estado DPKG não confirmado para atualização");
+        require(status.charAt(0)!='h',"Pacote retido pelo usuário; remova o hold explicitamente antes de atualizar");
+    }
     private void revalidateDetail(String name,PackageCatalogDialog.Detail expected)throws IOException{
         PackageCatalogDialog.Detail actual=detail(name);
         DebianAptPolicy.requireUnchanged(expected.installed,expected.candidate,expected.protectedPackage,
@@ -132,6 +137,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         if(plan.snapshot!=null){
             account.root(30,DebianAptPolicy.check().toArray(new String[0]));
             revalidateDetail(plan.name,plan.snapshot);
+            if(plan.action==DebianPackageJournal.Action.UPGRADE)requireNotHeld(plan.name);
         }
     }
     public DebianPackageJournal.Observation observe(DebianPackageJournal.Entry entry)throws IOException{
@@ -337,7 +343,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                     require(d.candidate!=null,"Nenhuma versão candidata disponível; atualize os índices");
                     if("upgrade".equals(action)){
                         require(d.upgradable,"Nenhuma atualização individual disponível");
-                        require(!d.protectedPackage,"Pacote protegido ou retido; atualização individual bloqueada");
+                        requireNotHeld(name);
                     }
                     if("install".equals(action))require(d.installed==null,"Pacote já instalado");
                     account.network();
