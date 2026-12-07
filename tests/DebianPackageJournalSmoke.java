@@ -19,6 +19,22 @@ public final class DebianPackageJournalSmoke {
         check(refused,label);
     }
     public static void main(String[] args)throws Exception{
+        if(args.length==2&&args[0].equals("crash")){
+            DebianPackageJournal child=new DebianPackageJournal(new java.io.File(args[1]));
+            DebianPackageJournal.Entry e=child.begin(DebianPackageJournal.Action.REFRESH,"","","");
+            child.authorize(e.id);child.running(e.id);
+            Runtime.getRuntime().halt(23);
+        }
+        if(args.length==2&&args[0].equals("lock")){
+            Path lock=Paths.get(args[1]);
+            try(java.nio.channels.FileChannel channel=java.nio.channels.FileChannel.open(lock,StandardOpenOption.WRITE);
+                    java.nio.channels.FileLock held=channel.lock()){
+                if(!held.isValid())throw new IOException("lock fixture");
+                System.out.println("LOCK_READY");System.out.flush();
+                System.in.read();
+            }
+            return;
+        }
         Path root=Files.createTempDirectory("elite-apt-journal").toRealPath();
         try{
             DebianPackageJournal j=new DebianPackageJournal(root.toFile());
@@ -50,6 +66,14 @@ public final class DebianPackageJournalSmoke {
             check(Files.isRegularFile(directory.resolve(a.id+".record")),"prior_result_archived");
             j.authorize(b.id);j.running(b.id);j.exited(b.id,100);
             check(restarted.current().unresolved()&&restarted.current().exitCode==100,"nonzero_exit_pending");
+            refuse(()->j.reconciled(b.id,true,true,DebianPackageJournal.Observation.NOT_MATCHED),"cannot_reconcile_without_recovery_exit");
+            j.recovering(b.id);
+            check(restarted.current().phase==DebianPackageJournal.Phase.RECOVERING,"recovery_attempt_durable");
+            refuse(()->j.reconciled(b.id,true,true,DebianPackageJournal.Observation.NOT_MATCHED),"recovery_running_cannot_clear");
+            j.recoveryExited(b.id,100);
+            check(restarted.current().phase==DebianPackageJournal.Phase.PENDING&&restarted.current().recoveryExitCode==100,"failed_recovery_stays_pending");
+            j.recovering(b.id);j.recoveryExited(b.id,0);
+            check(restarted.current().phase==DebianPackageJournal.Phase.RECOVERY_VERIFYING&&restarted.current().recoveryAttempts==2,"retry_explicit_zero_exit_not_final");
             refuse(()->j.reconciled(b.id,true,false,DebianPackageJournal.Observation.NOT_MATCHED),"recovery_requires_check");
             refuse(()->j.reconciled(b.id,true,true,DebianPackageJournal.Observation.UNKNOWN),"known_package_requires_observation");
             j.reconciled(b.id,true,true,DebianPackageJournal.Observation.NOT_MATCHED);
@@ -59,6 +83,7 @@ public final class DebianPackageJournalSmoke {
             DebianPackageJournal.Entry legacy=j.importLegacyPending();
             check(legacy.action==DebianPackageJournal.Action.LEGACY&&legacy.unresolved(),"legacy_marker_imported");
             check(j.importLegacyPending().id.equals(legacy.id),"legacy_import_idempotent_while_pending");
+            j.recovering(legacy.id);j.recoveryExited(legacy.id,0);
             j.reconciled(legacy.id,true,true,DebianPackageJournal.Observation.UNKNOWN);
             check(restarted.current().phase==DebianPackageJournal.Phase.RECONCILED,"legacy_recovery_without_inventing_package");
             DebianPackageJournal.Entry c=j.begin(DebianPackageJournal.Action.REMOVE,"elite-fixture","2.0","");
@@ -76,12 +101,28 @@ public final class DebianPackageJournalSmoke {
             check(Files.readAllBytes(other)[0]==1,"symlink_target_untouched");
             Files.delete(current);Files.write(current,saved,StandardOpenOption.CREATE_NEW);
             Files.setPosixFilePermissions(current,PosixFilePermissions.fromString("rw-------"));
-            try(java.nio.channels.FileChannel channel=java.nio.channels.FileChannel.open(directory.resolve("lock"),StandardOpenOption.WRITE);
-                    java.nio.channels.FileLock held=channel.lock()){
-                check(held.isValid(),"journal_lock_fixture");
-                refuse(restarted::current,"concurrent_journal_lock_refused");
+            String javaBin=new java.io.File(System.getProperty("java.home"),"bin/java").getPath();
+            String cp=System.getProperty("java.class.path");
+            Process locker=new ProcessBuilder(javaBin,"-cp",cp,DebianPackageJournalSmoke.class.getName(),"lock",directory.resolve("lock").toString()).redirectErrorStream(true).start();
+            try(java.io.BufferedReader output=new java.io.BufferedReader(new java.io.InputStreamReader(locker.getInputStream(),java.nio.charset.StandardCharsets.UTF_8))){
+                check("LOCK_READY".equals(output.readLine()),"separate_process_lock_fixture");
+                refuse(restarted::current,"external_journal_lock_refused");
+                refuse(j::current,"external_lock_still_held_after_refusal");
+            }finally{
+                locker.getOutputStream().close();
+                if(!locker.waitFor(10,java.util.concurrent.TimeUnit.SECONDS)){locker.destroyForcibly();throw new IOException("lock fixture timeout");}
             }
             check(restarted.current().id.equals(c.id),"lock_release_retains_state");
+            j.recovering(c.id);j.recoveryExited(c.id,0);
+            j.reconciled(c.id,true,true,DebianPackageJournal.Observation.NOT_MATCHED);
+            Process crash=new ProcessBuilder(javaBin,"-cp",cp,DebianPackageJournalSmoke.class.getName(),"crash",root.toString()).redirectErrorStream(true).start();
+            check(crash.waitFor(10,java.util.concurrent.TimeUnit.SECONDS)&&crash.exitValue()==23,"real_process_abrupt_halt");
+            DebianPackageJournal.Entry interrupted=restarted.current();
+            check(interrupted.action==DebianPackageJournal.Action.REFRESH&&interrupted.phase==DebianPackageJournal.Phase.RUNNING&&interrupted.exitCode==null,"crash_retains_running_state");
+            refuse(()->j.begin(DebianPackageJournal.Action.REFRESH,"","",""),"crash_blocks_new_transaction");
+            j.pending(interrupted.id);j.recovering(interrupted.id);j.recoveryExited(interrupted.id,0);
+            j.reconciled(interrupted.id,true,true,DebianPackageJournal.Observation.NOT_APPLICABLE);
+            check(!restarted.current().unresolved(),"crash_reconciled_only_after_explicit_recovery");
         }finally{
             try(Stream<Path> walk=Files.walk(root)){
                 for(Path p:(Iterable<Path>)walk.sorted(Comparator.reverseOrder())::iterator)Files.deleteIfExists(p);

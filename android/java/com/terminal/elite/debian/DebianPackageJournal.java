@@ -19,26 +19,29 @@ import java.util.UUID;
  */
 public final class DebianPackageJournal {
     public enum Action { INSTALL, REMOVE, UPGRADE, REFRESH, RECOVER, LEGACY }
-    public enum Phase { PLANNED, AUTHORIZED, RUNNING, VERIFYING, PENDING, VALIDATED, RECONCILED }
+    public enum Phase { PLANNED, AUTHORIZED, RUNNING, VERIFYING, PENDING, RECOVERING, RECOVERY_VERIFYING, VALIDATED, RECONCILED }
     public enum Observation { UNKNOWN, MATCHED, NOT_MATCHED, NOT_APPLICABLE }
     public static final class Entry {
         public final String id,name,previous,candidate;
         public final Action action;
         public final Phase phase;
         public final long started,updated;
-        public final Integer exitCode;
+        public final Integer exitCode,recoveryExitCode;
+        public final int recoveryAttempts;
         public final boolean auditClean,dependencyCheck;
         public final Observation observation;
         private Entry(String id,Action action,String name,String previous,String candidate,
                 Phase phase,long started,long updated,Integer exitCode,boolean auditClean,
-                boolean dependencyCheck,Observation observation){
+                boolean dependencyCheck,Observation observation,int recoveryAttempts,Integer recoveryExitCode){
             this.id=id;this.action=action;this.name=name;this.previous=previous;this.candidate=candidate;
             this.phase=phase;this.started=started;this.updated=updated;this.exitCode=exitCode;
             this.auditClean=auditClean;this.dependencyCheck=dependencyCheck;this.observation=observation;
+            this.recoveryAttempts=recoveryAttempts;this.recoveryExitCode=recoveryExitCode;
         }
         public boolean unresolved(){return phase!=Phase.VALIDATED&&phase!=Phase.RECONCILED;}
     }
-    private static final int MAGIC=0x45415054, SCHEMA=1, MAX_BYTES=4096;
+    private static final int MAGIC=0x45415054, SCHEMA=2, MAX_BYTES=4096;
+    private static final Object PROCESS_LOCK=new Object();
     private static final java.nio.file.attribute.FileAttribute<java.util.Set<java.nio.file.attribute.PosixFilePermission>>
         FILE_MODE=PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")),
         DIR_MODE=PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"));
@@ -84,6 +87,12 @@ public final class DebianPackageJournal {
         plan(e.action,e.name,e.previous,e.candidate);
         require(e.started>0&&e.updated>0&&e.phase!=null&&e.observation!=null,"Estado do journal inválido");
         require(e.exitCode==null||(e.exitCode>=0&&e.exitCode<=255),"Código de saída inválido");
+        require(e.recoveryAttempts>=0&&e.recoveryAttempts<=1000000&&
+            (e.recoveryExitCode==null||(e.recoveryAttempts>0&&e.recoveryExitCode>=0&&e.recoveryExitCode<=255)),
+            "Retorno de recuperação inválido");
+        if(e.phase==Phase.RECOVERING)require(e.recoveryAttempts>0&&e.recoveryExitCode==null,"Recuperação não iniciada");
+        if(e.phase==Phase.RECOVERY_VERIFYING||e.phase==Phase.RECONCILED)
+            require(e.recoveryAttempts>0&&Integer.valueOf(0).equals(e.recoveryExitCode),"Recuperação sem retorno zero");
         if(e.phase==Phase.VALIDATED){
             require(e.action!=Action.LEGACY&&Integer.valueOf(0).equals(e.exitCode)&&e.auditClean&&e.dependencyCheck
                 &&(named(e.action)?e.observation==Observation.MATCHED:e.observation==Observation.NOT_APPLICABLE),
@@ -95,7 +104,7 @@ public final class DebianPackageJournal {
             if(e.phase==Phase.VERIFYING)require(Integer.valueOf(0).equals(e.exitCode),"Verificação sem retorno zero");
             if(e.phase==Phase.PLANNED||e.phase==Phase.AUTHORIZED||e.phase==Phase.RUNNING)
                 require(e.exitCode==null,"Retorno prematuro");
-            if(e.action==Action.LEGACY)require(e.phase==Phase.PENDING,"Estado legado inválido");
+            if(e.action==Action.LEGACY)require(e.phase==Phase.PENDING||e.phase==Phase.RECOVERING||e.phase==Phase.RECOVERY_VERIFYING,"Estado legado inválido");
         }
     }
     private static byte[] encode(Entry e)throws IOException{
@@ -106,6 +115,7 @@ public final class DebianPackageJournal {
             out.writeUTF(e.name);out.writeUTF(e.previous);out.writeUTF(e.candidate);out.writeUTF(e.phase.name());
             out.writeLong(e.started);out.writeLong(e.updated);out.writeInt(e.exitCode==null?-1:e.exitCode);
             out.writeBoolean(e.auditClean);out.writeBoolean(e.dependencyCheck);out.writeUTF(e.observation.name());
+            out.writeInt(e.recoveryAttempts);out.writeInt(e.recoveryExitCode==null?-1:e.recoveryExitCode);
         }
         byte[] bytes=payload.toByteArray(),digest=sha(bytes);
         require(bytes.length+digest.length<=MAX_BYTES,"Journal excede limite");
@@ -120,8 +130,10 @@ public final class DebianPackageJournal {
             String id=in.readUTF();Action a=Action.valueOf(in.readUTF());
             String n=in.readUTF(),p=in.readUTF(),c=in.readUTF();Phase phase=Phase.valueOf(in.readUTF());
             long start=in.readLong(),updated=in.readLong();int code=in.readInt();
+            boolean audit=in.readBoolean(),check=in.readBoolean();Observation observation=Observation.valueOf(in.readUTF());
+            int attempts=in.readInt(),recovery=in.readInt();
             Entry e=new Entry(id,a,n,p,c,phase,start,updated,code==-1?null:code,
-                in.readBoolean(),in.readBoolean(),Observation.valueOf(in.readUTF()));
+                audit,check,observation,attempts,recovery==-1?null:recovery);
             require(in.read()==-1,"Conteúdo inesperado no journal");validate(e);return e;
         }catch(IllegalArgumentException e){throw new IOException("Registro APT inválido",e);}
     }
@@ -165,7 +177,10 @@ public final class DebianPackageJournal {
         else require(Arrays.equals(read(destination),data),"Histórico do journal conflitante");
     }
     private interface Task<T>{T run()throws IOException;}
-    private synchronized <T> T locked(Task<T> task)throws IOException{
+    private <T> T locked(Task<T> task)throws IOException{
+        synchronized(PROCESS_LOCK){return lockedInProcess(task);}
+    }
+    private <T> T lockedInProcess(Task<T> task)throws IOException{
         try{Files.createFile(lock,FILE_MODE);}catch(FileAlreadyExistsException ignored){}
         regular(lock);
         try(FileChannel channel=FileChannel.open(lock,StandardOpenOption.WRITE,LinkOption.NOFOLLOW_LINKS);
@@ -191,14 +206,17 @@ public final class DebianPackageJournal {
         if(old!=null){require(!old.unresolved(),"Operação APT pendente; verifique e recupere antes de continuar");archive(old);}
         long now=System.currentTimeMillis();
         Entry next=new Entry(UUID.randomUUID().toString(),action,name,previous,candidate,phase,now,now,
-            null,false,false,Observation.UNKNOWN);
+            null,false,false,Observation.UNKNOWN,0,null);
         write(current,encode(next));return next;
     }
     private Entry owned(String id)throws IOException{
         Entry e=load();require(e!=null&&Objects.equals(e.id,id)&&e.unresolved(),"Operação APT não corresponde ao journal");return e;
     }
     private Entry save(Entry e,Phase phase,Integer code,boolean audit,boolean check,Observation observation)throws IOException{
-        Entry next=new Entry(e.id,e.action,e.name,e.previous,e.candidate,phase,e.started,System.currentTimeMillis(),code,audit,check,observation);
+        return save(e,phase,code,audit,check,observation,e.recoveryAttempts,e.recoveryExitCode);
+    }
+    private Entry save(Entry e,Phase phase,Integer code,boolean audit,boolean check,Observation observation,int recoveryAttempts,Integer recoveryExitCode)throws IOException{
+        Entry next=new Entry(e.id,e.action,e.name,e.previous,e.candidate,phase,e.started,System.currentTimeMillis(),code,audit,check,observation,recoveryAttempts,recoveryExitCode);
         write(current,encode(next));return next;
     }
     private Entry advance(String id,Phase from,Phase to)throws IOException{
@@ -227,12 +245,27 @@ public final class DebianPackageJournal {
             return save(e,Phase.VALIDATED,e.exitCode,audit,check,observed);
         });
     }
+    /** Explicit consent for a recovery attempt linked to the original pending ID.
+     * The owner must establish that no previous process is still executing.
+     */
+    public Entry recovering(String id)throws IOException{
+        return locked(()->{
+            Entry e=owned(id);require(e.phase==Phase.PENDING,"Operação APT deve estar pendente");
+            return save(e,Phase.RECOVERING,e.exitCode,false,false,Observation.UNKNOWN,e.recoveryAttempts+1,null);
+        });
+    }
+    public Entry recoveryExited(String id,int code)throws IOException{
+        return locked(()->{
+            Entry e=owned(id);require(e.phase==Phase.RECOVERING,"Recuperação APT não está em execução");
+            return save(e,code==0?Phase.RECOVERY_VERIFYING:Phase.PENDING,e.exitCode,false,false,Observation.UNKNOWN,e.recoveryAttempts,code);
+        });
+    }
     /** Explicit recovery of the same pending ID, never success of the original action.
      * The owner must first prove the process has ended and observe actual audit/check.
      */
     public Entry reconciled(String id,boolean audit,boolean check,Observation observed)throws IOException{
         return locked(()->{
-            Entry e=owned(id);require(e.phase==Phase.PENDING,"Operação APT deve ser marcada pendente primeiro");
+            Entry e=owned(id);require(e.phase==Phase.RECOVERY_VERIFYING,"Recuperação ainda não verificada");
             return save(e,Phase.RECONCILED,e.exitCode,audit,check,observed);
         });
     }
