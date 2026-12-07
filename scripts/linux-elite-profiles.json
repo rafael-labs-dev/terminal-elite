@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "distribution": "Debian 13 (trixie)",
+  "architecture": "arm64",
+  "mode": "optional",
+  "automatic_install": false,
+  "install_recommends": false,
+  "profiles": [
+    {
+      "id": "javascript-typescript",
+      "packages": [
+        "nodejs",
+        "npm",
+        "node-typescript"
+      ],
+      "commands": [
+        "node",
+        "npm",
+        "npx",
+        "tsc"
+      ]
+    },
+    {
+      "id": "python",
+      "packages": [
+        "python3",
+        "python3-pip",
+        "python3-venv"
+      ],
+      "commands": [
+        "python3",
+        "pip3"
+      ]
+    },
+    {
+      "id": "c-cpp",
+      "packages": [
+        "build-essential",
+        "cmake",
+        "ninja-build",
+        "gdb",
+        "pkgconf"
+      ],
+      "commands": [
+        "gcc",
+        "g++",
+        "make",
+        "cmake",
+        "ninja",
+        "gdb",
+        "pkgconf"
+      ]
+    },
+    {
+      "id": "java",
+      "packages": [
+        "default-jdk-headless"
+      ],
+      "commands": [
+        "java",
+        "javac"
+      ]
+    },
+    {
+      "id": "rust",
+      "packages": [
+        "rustc",
+        "cargo"
+      ],
+      "commands": [
+        "rustc",
+        "cargo"
+      ]
+    },
+    {
+      "id": "go",
+      "packages": [
+        "golang-go"
+      ],
+      "commands": [
+        "go"
+      ]
+    },
+    {
+      "id": "sqlite",
+      "packages": [
+        "sqlite3"
+      ],
+      "commands": [
+        "sqlite3"
+      ]
+    },
+    {
+      "id": "network-diagnostics",
+      "packages": [
+        "iproute2",
+        "iputils-ping",
+        "bind9-dnsutils",
+        "util-linux-extra"
+      ],
+      "commands": [
+        "ip",
+        "ss",
+        "ping",
+        "dig",
+        "nslookup"
+      ]
+    },
+    {
+      "id": "btop",
+      "packages": [
+        "btop"
+      ],
+      "commands": [
+        "btop"
+      ]
+    }
+  ]
+}

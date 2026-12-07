@@ -14,6 +14,8 @@ on:
       - 'android/java/com/terminal/elite/debian/DebianPackageJournal.java'
       - 'tests/DebianPackageJournalSmoke.java'
       - 'tests/validar-politica-apt.py'
+      - 'tests/resolver-perfis-linux-elite.py'
+      - 'scripts/linux-elite-profiles.json'
       - '.github/workflows/validar-politica-apt.yml'
   workflow_dispatch:
 permissions:
@@ -21,7 +23,7 @@ permissions:
 jobs:
   apt-native:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -43,3 +45,14 @@ jobs:
           python3 scripts/reconstruir-rootfs-debian.py "$RUNNER_TEMP/debian-apt-layer.tar.gz" "$RUNNER_TEMP/debian-apt-rootfs.tar.gz"
           docker import --platform linux/arm64 "$RUNNER_TEMP/debian-apt-rootfs.tar.gz" elite-apt-policy:local
           python3 tests/validar-politica-apt.py elite-apt-policy:local "$out"
+      - name: Resolver perfis opcionais com APT nativo (somente simulacao)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tests/resolver-perfis-linux-elite.py elite-apt-policy:local "$RUNNER_TEMP/elite-apt-policy" "$RUNNER_TEMP/elite-profile-reference.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: linux-elite-profile-reference
+          path: ${{ runner.temp }}/elite-profile-reference.json
+          retention-days: 7
+          if-no-files-found: error
