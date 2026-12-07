@@ -368,9 +368,16 @@ EOF
 chmod 755 /tmp/recovery-fixture/DEBIAN/postinst
 printf 'preserve\n' >/tmp/recovery-fixture/usr/share/elite-recovery-fixture/data
 dpkg-deb --root-owner-group --build /tmp/recovery-fixture /tmp/elite-recovery-fixture.deb''')
+        def assert_pending_inventory_rejected():
+            data=run(cid,"/usr/bin/env","LC_ALL=C","/usr/bin/dpkg-query","-W",
+                     "-f=${db:Status-Status}\\t${binary:Package}\\t${Architecture}\\t${Version}\\n").stdout
+            rejected=subprocess.run(["java","-cp",java,
+                "com.terminal.elite.debian.DebianPackageJournalSmoke","observe","INSTALL","elite-recovery-fixture","1.0"],
+                input=data,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=15)
+            assert rejected.returncode==1 and "Inventário DPKG contém estado não final" in rejected.stdout,rejected.stdout
         failed=run(cid,*policy("install")[:-1],"/tmp/elite-recovery-fixture.deb",ok=False)
         assert failed.returncode==100 and "ELITE_FIXTURE_CONFIGURATION_FAILED" in failed.stdout
-        assert observed("INSTALL","elite-recovery-fixture","1.0")=="NOT_MATCHED"
+        assert_pending_inventory_rejected()
         marker("native_postinst_failure_not_install_success")
         pending_status=run(cid,"dpkg-query","-W","-f=${db:Status-Status}","elite-recovery-fixture").stdout.strip()
         assert pending_status=="half-configured",pending_status
@@ -380,7 +387,7 @@ dpkg-deb --root-owner-group --build /tmp/recovery-fixture /tmp/elite-recovery-fi
         marker("native_check_preserves_half_configured_state")
         failed_repair=run(cid,*policy("recover-background"),ok=False)
         assert failed_repair.returncode!=0 and "ELITE_FIXTURE_CONFIGURATION_FAILED" in failed_repair.stdout
-        assert observed("INSTALL","elite-recovery-fixture","1.0")=="NOT_MATCHED"
+        assert_pending_inventory_rejected()
         run(cid,"/bin/sh","-ec","test ! -e /tmp/elite-recovery-completed")
         marker("native_failed_recovery_not_reported_success")
         run(cid,"/usr/bin/touch","/tmp/elite-recovery-permitted")
