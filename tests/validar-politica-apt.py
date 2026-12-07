@@ -65,6 +65,19 @@ dpkg --unpack /tmp/elite-fixture.deb''')
         p=run(cid,*policy("check-background"),ok=False)
         assert p.returncode!=0 and "elite-fixture" in p.stdout;marker("audit_detects_unconfigured")
         assert run(cid,"dpkg-query","-W","-f=${db:Status-Status} ${Version}","elite-fixture").stdout==before;marker("background_check_does_not_repair")
+        # Recovery must refuse a live external frontend lock without
+        # deleting the lock or configuring the pending package.
+        status_hash=run(cid,"sha256sum","/var/lib/dpkg/status").stdout
+        inode=lock.stat().st_ino
+        with lock.open("r+") as handle:
+            fcntl.lockf(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            refused=run(cid,*policy("recover-background"),ok=False)
+            assert refused.returncode!=0 and "lock" in refused.stdout.lower()
+            assert lock.exists() and lock.stat().st_ino==inode
+            assert run(cid,"sha256sum","/var/lib/dpkg/status").stdout==status_hash
+            assert run(cid,"dpkg-query","-W","-f=${db:Status-Status} ${Version}","elite-fixture").stdout==before
+            marker("background_recovery_refuses_external_lock")
+            marker("blocked_recovery_preserves_pending_database")
         run(cid,*policy("recover-background"));marker("explicit_recovery")
         run(cid,"/bin/sh","-ec","test \"$(dpkg-query -W -f=\${db:Status-Status} elite-fixture)\" = installed && test \"$(cat /usr/share/elite-fixture/data)\" = preserve")
         before=run(cid,"dpkg-query","-W","-f=${binary:Package} ${Version} ${db:Status-Status}\\n").stdout
@@ -83,7 +96,19 @@ dpkg-deb --root-owner-group --build /tmp/fixture /tmp/elite-conflict.deb''')
             fcntl.lockf(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
             p=run(cid,*policy("install")[:-1],"/tmp/elite-fixture.deb",ok=False)
             assert p.returncode==100 and "lock" in p.stdout.lower();diagnostic(p.stdout,"LOCK");marker("native_frontend_lock")
-        run(cid,*policy("check"));marker("lock_release_preserves_database")
+            inventory_hash=run(cid,"sha256sum","/var/lib/dpkg/status").stdout
+            refused=run(cid,*policy("remove"),ok=False)
+            assert refused.returncode==100 and "lock" in refused.stdout.lower()
+            diagnostic(refused.stdout,"LOCK");marker("background_remove_refuses_external_lock")
+            refused=run(cid,*policy("check-background"),ok=False)
+            # Non-simulated diagnostic must report the lock, not claim a clean
+            # database while another process owns the transaction.
+            assert refused.returncode!=0 and "lock" in refused.stdout.lower(), refused.stdout
+            diagnostic(refused.stdout,"LOCK");marker("background_check_refuses_external_lock")
+            assert run(cid,"sha256sum","/var/lib/dpkg/status").stdout==inventory_hash
+            assert lock.exists() and lock.stat().st_ino==inode
+            marker("blocked_operations_preserve_database_and_lock")
+        run(cid,*policy("check-background"));marker("lock_release_preserves_database")
         # Exercise the actual APT prompt with a refusal before any removal,
         # and run the very same Java parser used by the GUI.
         def removal_plan():
