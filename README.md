@@ -45,6 +45,10 @@ O Terminal Elite é um terminal de código aberto para Android, com ambiente Deb
 
 A compatibilidade depende da versão do Android e dos recursos do dispositivo. Nem todos os aparelhos ou operações Linux têm suporte garantido.
 
+## Node e npm no Debian
+
+Observado no Moto G73: o npm 9.2.0 apresentou `ENOENT` com Node 20.19.2 e 24.22.1; o npm 11.19.1 resolveu o grafo nas duas versões, com caches novos. É uma observação de ensaio no aparelho, não uma garantia para todos os aparelhos.
+
 ## Instalação e atualização
 
 Quando houver uma versão estável disponível, obtenha o APK exclusivamente na página oficial de [Releases](https://github.com/rafael-labs-dev/terminal-elite/releases).
