@@ -185,6 +185,9 @@ public final class DebianTestApplication extends Application implements androidx
     }
 
     private boolean packagePreparing;
+    public synchronized boolean packageOperationActive(){
+        return packagePreparing||(packageOperation!=null&&!packageOperation.controller().isTerminated());
+    }
     public void startPackageOperation(String action,String name)throws IOException{
         if("remove".equals(action))throw new IOException("Use a remoção em segundo plano da central");
         synchronized(this){
@@ -245,7 +248,7 @@ public final class DebianTestApplication extends Application implements androidx
     private void finishPackageOperation(SessionRegistry.Entry operation,DebianPackageJournal.Entry record,
             boolean recovery,DebianPackages service){
         boolean interrupted=false;
-        String status="Falha: operação APT pendente. Verifique e recupere.";
+        String status="Última operação: falha ou interrupção APT. Verifique e recupere.";
         try{
             while(!operation.controller().isTerminated()){
                 try{operation.controller().awaitTermination(1000);}
@@ -254,12 +257,12 @@ public final class DebianTestApplication extends Application implements androidx
             Integer code=operation.controller().exitCode();
             if(code==null){journal().pending(record.id);return;}
             if(recovery)journal().recoveryExited(record.id,code);else journal().exited(record.id,code);
-            if(code!=0){status="Falha APT (código "+code+"). Verifique e recupere.";return;}
+            if(code!=0){status="Última operação: falha APT (código "+code+"). Verifique e recupere.";return;}
             service.validateJournal(journal(),record,recovery);
             if(recovery)clearLegacyAfterRecovery();
             status=recovery?"Recuperação validada (código 0); consulte o estado atual do pacote.":"Última operação concluída (código 0), integridade validada.";
         }catch(IOException|RuntimeException e){
-            status="Falha na validação APT: "+(e.getMessage()==null?"registro pendente":e.getMessage());
+            status="Última operação: falha na validação APT: "+(e.getMessage()==null?"registro pendente":e.getMessage());
             try{
                 DebianPackageJournal.Entry current=journal().current();
                 if(current!=null&&current.id.equals(record.id)&&current.unresolved())journal().pending(record.id);

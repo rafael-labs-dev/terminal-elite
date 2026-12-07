@@ -124,6 +124,7 @@ public final class DebianPackageUiInstrumentation extends Instrumentation {
             Thread.sleep(80);
         }
         check(c.isTerminated()&&Integer.valueOf(0).equals(c.exitCode()),"APT UI operation failed: "+c.exitCode());
+        until(()->!app.packageOperationActive(),60,"Journal owner did not finish validation");
         check(app.packageStatus().contains("código 0"),"Operation status not published");
         app.sessions().remove(e.id());
     }

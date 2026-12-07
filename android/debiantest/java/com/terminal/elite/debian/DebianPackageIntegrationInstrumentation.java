@@ -38,12 +38,31 @@ public final class DebianPackageIntegrationInstrumentation extends Instrumentati
         if(!c.isTerminated()){c.close();throw new IOException("APT session timed out");}
         check(Integer.valueOf(0).equals(c.exitCode()),"APT session failed: "+c.exitCode()+" / "+c.failure());
     }
+    private static void awaitOwner(DebianTestApplication app,int seconds)throws Exception{
+        long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(seconds);
+        while(app.packageOperationActive()&&System.nanoTime()<end)Thread.sleep(80);
+        check(!app.packageOperationActive(),"APT journal owner did not finish validation");
+    }
+    private static void refusePendingMutation(DebianTestApplication app)throws Exception{
+        boolean refused=false;
+        try{app.startPackageOperation("refresh","");}catch(IOException expected){
+            refused=expected.getMessage()!=null&&expected.getMessage().contains("pendente");
+        }
+        check(refused,"Pending journal did not block mutation");
+    }
     private static void operation(DebianTestApplication app,String action,String name,int seconds,boolean confirm)throws Exception{
+        if("remove".equals(action)){
+            app.startBackgroundChange(PackageCatalogDialog.Change.REMOVE,name,new char[0]);
+            awaitOwner(app,seconds);
+            check(app.changeState()!=null&&app.changeState().success,"Background removal not validated: "+app.packageStatus());
+            return;
+        }
         app.startPackageOperation(action,name);
         com.terminal.elite.engine.SessionRegistry.Entry entry=app.sessions().selected();
         check(entry!=null&&entry.name().startsWith("APT"),"Operation session not selected");
         done(entry.controller(),seconds,confirm);
-        check(app.packageStatus().contains("código 0"),"Operation status not synchronized");
+        awaitOwner(app,60);
+        check(app.packageStatus().contains("código 0"),"Operation status not synchronized: "+app.packageStatus());
         app.sessions().remove(entry.id());
     }
     private static boolean listed(DebianPackages p,String name,boolean installed)throws IOException{
@@ -98,6 +117,8 @@ public final class DebianPackageIntegrationInstrumentation extends Instrumentati
                         try{check(dc.send(input),"Correct password input refused");}
                         finally{java.util.Arrays.fill(input,(byte)0);}
                         done(dc,180,true);
+                        awaitOwner(app,60);
+                        check(app.packageStatus().contains("integridade validada"),"Authenticated operation not journal-validated");
                         check(listed(p,"tree",true),"Authenticated install missing");
                         app.sessions().remove(denied.id());
                         a.apply("aptfixture",secret.clone(),true,true,true,true,(n,t)->{});
@@ -121,9 +142,12 @@ public final class DebianPackageIntegrationInstrumentation extends Instrumentati
                         com.terminal.elite.engine.SessionRegistry.Entry failed=app.sessions().selected();
                         check(failed.controller().awaitTermination(90000),"Network failure timeout");
                         check(Integer.valueOf(100).equals(failed.controller().exitCode()),"Failed connection reported success");
+                        awaitOwner(app,60);
                         check(app.packageStatus().contains("falha"),"Failure not surfaced");
+                        refusePendingMutation(app);
                         app.sessions().remove(failed.id());
                     }finally{java.nio.file.Files.deleteIfExists(proxy.toPath());}
+                    operation(app,"recover","",180,true);
                     operation(app,"refresh","",180,false);
                     check(p.detail("tree").candidate!=null,"Index unavailable after recovery");
                     out.putString("network","ELITE_APT_CONNECTION_FAILURE_AND_RETRY_OK");
@@ -159,8 +183,12 @@ public final class DebianPackageIntegrationInstrumentation extends Instrumentati
                     java.io.File marker=new java.io.File(base,"entered");
                     while(!marker.isFile()&&!interrupted.controller().isTerminated()&&System.nanoTime()<cutoff)Thread.sleep(80);
                     check(marker.isFile()&&!interrupted.controller().isTerminated(),"Active postinst checkpoint not reached");
+                    check(!app.mayCloseSession(interrupted),"Active managed recovery must refuse user closure");
+                    // Deliberate interruption is a test-only fault injection in the disposable audit.
                     interrupted.controller().close();
                     check(interrupted.controller().awaitTermination(20000),"Interrupted PTY did not close");
+                    awaitOwner(app,60);
+                    refusePendingMutation(app);
                     app.sessions().remove(interrupted.id());
                     check(!a.root(30,"/usr/bin/dpkg","--audit").trim().isEmpty(),"Interrupted DPKG state not detected");
                     operation(app,"recover","",180,true);
@@ -297,7 +325,9 @@ public final class DebianPackageIntegrationInstrumentation extends Instrumentati
                         check(entry.controller().awaitTermination(30000),"APT failed to return from held lock");
                         check(Integer.valueOf(100).equals(entry.controller().exitCode()),"APT did not reject held DPKG lock");
                         check(p.detail("tree").installed==null,"Lock did not protect installation");
+                        awaitOwner(app,60);
                         check(app.packageStatus().contains("falha"),"Failure not surfaced");
+                        refusePendingMutation(app);
                         app.sessions().remove(entry.id());
                     }finally{lock.getOutputStream().close();if(!lock.waitFor(15,TimeUnit.SECONDS)){lock.destroyForcibly();throw new IOException("Lock fixture did not exit cleanly");}}
                     out.putString("lock","ELITE_APT_NATIVE_LOCK_REFUSAL_OK");
