@@ -2,7 +2,7 @@ name: Construir rootfs Linux Elite
 on:
   push:
     branches: [candidato-v1.0.0]
-    paths: ['.github/workflows/construir-rootfs-linux-elite.yml']
+    paths: ['.github/workflows/construir-rootfs-linux-elite.yml', 'tests/validar-prompt-linux-elite.py', 'android/java/com/terminal/elite/debian/DebianEnvironment.java']
   workflow_dispatch:
 permissions:
   contents: read
@@ -306,6 +306,12 @@ jobs:
           ssh -V
           echo ELITE_FINAL_OFFLINE_UNPRIVILEGED_OK
           GUEST
+      - name: Validar regressao do prompt Bash e personalizacoes
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object android/java/com/terminal/elite/debian/DebianEnvironment.java)" = 0147c1f58d4c47bf7a9849d83d634cde7067f2cb
+          python3 tests/validar-prompt-linux-elite.py elite-rootfs-base:local elite-rootfs-final:local
       - name: Verificar fontes correspondentes em indices Debian autenticados
         shell: bash
         run: |
