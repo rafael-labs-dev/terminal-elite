@@ -8,8 +8,8 @@ import java.util.concurrent.Executors;
 
 /** Process-owned, serialized update discovery/download. No automatic
  * installation. A real, compatible manifest is required before an offer.
- * Production installation is intentionally unavailable until migration and
- * PackageInstaller integration have passed their acceptance tests. */
+ * Installation requires the production identity, verified APK, Android
+ * consent, quiescent sessions and a verified migration journal. */
 public final class UpdateCoordinator {
     public enum Phase { IDLE, CHECKING, AVAILABLE, DOWNLOADING, VERIFIED, INSTALLING, ERROR }
     public static final class State {
@@ -99,7 +99,7 @@ public final class UpdateCoordinator {
     public synchronized boolean download(){
         State current=state;
         if(busy||current.phase!=Phase.AVAILABLE||current.manifest==null||!ReleaseManifest.PACKAGE.equals(app.getPackageName()))return false;
-        busy=true;cancel=false;installRequested=UpdateInstaller.homologated();
+        busy=true;cancel=false;installRequested=UpdateInstaller.available(app);
         state=new State(Phase.DOWNLOADING,current.release,current.manifest,0,current.manifest.size,"Baixando e verificando APK");
         executor.execute(()->{
             downloadThread=Thread.currentThread();
@@ -123,17 +123,25 @@ public final class UpdateCoordinator {
     }
     public synchronized boolean installRequested(){return installRequested;}
     public synchronized void requestInstall(){
-        if(!busy&&state.phase==Phase.VERIFIED&&verified!=null&&UpdateInstaller.homologated())installRequested=true;
+        if(!busy&&state.phase==Phase.VERIFIED&&verified!=null&&UpdateInstaller.available(app))installRequested=true;
     }
     public synchronized void cancelInstallRequest(){installRequested=false;}
+    public synchronized void cancelInstallRequest(String reason){
+        installRequested=false;
+        State current=state;
+        if(current.phase==Phase.VERIFIED)
+            state=new State(Phase.VERIFIED,current.release,current.manifest,current.received,current.total,reason);
+    }
+    public synchronized boolean readyForConfirmation(){return !busy&&state.phase==Phase.INSTALLING;}
     public synchronized boolean install(com.terminal.elite.debian.test.DebianTestApplication owner){
-        if(!UpdateInstaller.homologated())return false;
+        if(!UpdateInstaller.available(app))return false;
         State current=state;
         if(busy||current.phase!=Phase.VERIFIED||verified==null||!ReleaseManifest.PACKAGE.equals(app.getPackageName())||!UpdateInstaller.allowed(app))return false;
         busy=true;installRequested=false;
         state=new State(Phase.INSTALLING,current.release,current.manifest,current.total,current.total,"Preparando backup e instalador Android");
         executor.execute(()->{
             try{
+                UpdateArtifact.verifyOfficial(app,verified,current.manifest);
                 owner.quiesceForUpdate();
                 UpdateInstaller.submit(app,verified,current.manifest,current.release.notes);
                 state=new State(Phase.INSTALLING,current.release,current.manifest,current.total,current.total,"Aguardando confirmação no Android");
@@ -165,7 +173,7 @@ public final class UpdateCoordinator {
     }
     public synchronized void cancelDownload(){if(state.phase==Phase.DOWNLOADING){cancel=true;Thread t=downloadThread;if(t!=null)t.interrupt();}}
     public synchronized boolean discard(){
-        if(busy||verified==null)return false;
+        if(busy||state.phase!=Phase.VERIFIED||verified==null)return false;
         if(!verified.delete())return false;
         verified=null;installRequested=false;state=new State(Phase.IDLE,null,null,0,0,"Download descartado");return true;
     }

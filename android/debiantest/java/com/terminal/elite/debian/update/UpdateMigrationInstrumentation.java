@@ -77,7 +77,7 @@ public final class UpdateMigrationInstrumentation extends Instrumentation {
             check(UpdateMigration.installed(c,2)!=null,"Target rejected");
             UpdateMigration.phase(c,tx,"complete",-1);
             check(UpdateMigration.installed(c,2)==null,"Completed transaction replayed");
-            check(!UpdateInstaller.homologated(),"Installer gate opened");
+            check(!UpdateInstaller.available(real),"Non-production installer eligibility accepted");
             out.putString("negative","ELITE_UPDATE_CORRUPTION_TRAVERSAL_VERSION_REPLAY_AND_GATE_OK");
             result=Activity.RESULT_OK;
         }catch(Exception|AssertionError|LinkageError e){out.putString("failure",e.toString());}

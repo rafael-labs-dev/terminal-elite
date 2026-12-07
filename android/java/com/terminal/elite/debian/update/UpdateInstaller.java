@@ -11,8 +11,20 @@ import org.json.*;
 /** Only accepts the pinned production APK and never requests a silent install. */
 public final class UpdateInstaller {
     private UpdateInstaller(){}
-    // Fail closed until native installation and data migration are validated.
-    public static boolean homologated(){return false;}
+    // Eligibility is independent of the user's Android consent. Never expose
+    // installation to another package or a non-production signing identity.
+    // Distribution of this candidate still requires end-to-end acceptance.
+    public static boolean available(Context c){
+        try{
+            if(!ReleaseManifest.PACKAGE.equals(c.getPackageName())||Build.VERSION.SDK_INT<29
+                ||!java.util.Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a"))return false;
+            UpdateArtifact.requireInstalled(c);
+            android.content.pm.PackageInfo info=c.getPackageManager().getPackageInfo(c.getPackageName(),
+                android.content.pm.PackageManager.GET_PERMISSIONS);
+            return info.requestedPermissions!=null&&java.util.Arrays.asList(info.requestedPermissions)
+                .contains(android.Manifest.permission.REQUEST_INSTALL_PACKAGES);
+        }catch(IOException|android.content.pm.PackageManager.NameNotFoundException|RuntimeException e){return false;}
+    }
     private static volatile Intent confirmation;
     private static volatile String result;
     static final String ACTION="com.terminal.elite.UPDATE_RESULT";
@@ -21,7 +33,7 @@ public final class UpdateInstaller {
         return new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.fromParts("package",c.getPackageName(),null));
     }
     static void submit(Context c,File apk,ReleaseManifest manifest,String notes)throws IOException{
-        UpdateMigration.require(homologated(),"Instalação ainda não homologada");
+        UpdateMigration.require(available(c),"Instalador indisponível para esta identidade ou dispositivo");
         UpdateArtifact.verifyOfficial(c,apk,manifest);
         UpdateMigration.require(allowed(c),"Autorize a instalação no Android");
         long source=UpdateArtifact.requireInstalled(c).getLongVersionCode();

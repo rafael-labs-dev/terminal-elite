@@ -46,9 +46,12 @@ public final class DebianTestActivity extends Activity {
             manager.observeInstall(owner);
             UpdateCoordinator.State state=manager.state();
             if(state.phase==UpdateCoordinator.Phase.INSTALLING){
-                android.content.Intent nativeUi=com.terminal.elite.debian.update.UpdateInstaller.takeConfirmation();
+                android.content.Intent nativeUi= null;
+                if(manager.readyForConfirmation()&&updateUiHasFocus())nativeUi=com.terminal.elite.debian.update.UpdateInstaller.takeConfirmation();
                 if(nativeUi!=null)try{startActivity(nativeUi);}catch(android.content.ActivityNotFoundException|SecurityException e){
-                    message("Atualização","Não foi possível abrir a confirmação nativa do Android.");
+                    boolean cancelled=manager.cancelInstall();
+                    message("Atualização",cancelled?"Não foi possível abrir a confirmação do Android. Instalação cancelada; tente novamente."
+                        :"Não foi possível abrir a confirmação do Android. Cancele a instalação na central antes de tentar novamente.");
                 }
             }else if(!owner.updateFrozen()&&screen!=null&&owner.sessions().entries().isEmpty()&&lastUpdateState!=null
                 &&lastUpdateState.phase==UpdateCoordinator.Phase.INSTALLING){
@@ -493,12 +496,12 @@ public final class DebianTestActivity extends Activity {
         UpdateCoordinator manager=owner.updates();
         UpdateCoordinator.State state=manager.state();
         String installed="indisponível";
-        try{installed=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
+        try{android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0);installed=info.versionName+" (build "+info.getLongVersionCode()+")";}
         catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
         StringBuilder text=new StringBuilder("Versão instalada: "+installed+"\n"+state.message+"\n"+snapshot.status);
-        if(state.manifest!=null)text.append("\nVersão disponível: ").append(state.manifest.versionName);
+        if(state.manifest!=null)text.append("\nVersão disponível: ").append(state.manifest.versionName).append(" (build ").append(state.manifest.versionCode).append(")");
         if(state.phase==UpdateCoordinator.Phase.VERIFIED){
-            if(!com.terminal.elite.debian.update.UpdateInstaller.homologated())text.append("\nInstalação ainda não homologada.");
+            if(!com.terminal.elite.debian.update.UpdateInstaller.available(this))text.append("\nInstalação indisponível para esta identidade ou dispositivo.");
             else if(manager.installRequested()&&owner.sessions().activeWorkers()!=0)
                 text.append("\nEncerre as sessões com exit após salvar seus trabalhos. Se a última sessão fechar o aplicativo, abra-o para retomar a atualização.");
         }
@@ -543,7 +546,7 @@ public final class DebianTestActivity extends Activity {
         }
         else if(state.phase==UpdateCoordinator.Phase.DOWNLOADING)builder.setPositiveButton("Cancelar download",(d,w)->{manager.cancelDownload();updatesCenter();});
         else if(state.phase==UpdateCoordinator.Phase.VERIFIED){
-            if(com.terminal.elite.debian.update.UpdateInstaller.homologated()&&!manager.installRequested())
+            if(com.terminal.elite.debian.update.UpdateInstaller.available(this)&&!manager.installRequested())
                 builder.setPositiveButton("Instalar atualização",(d,w)->{manager.requestInstall();updatesCenter();});
             builder.setNeutralButton("Descartar APK",(d,w)->{manager.discard();updatesCenter();});
         }else if(state.phase==UpdateCoordinator.Phase.INSTALLING)builder.setPositiveButton("Cancelar instalação",(d,w)->{
@@ -571,13 +574,13 @@ public final class DebianTestActivity extends Activity {
     }
     @SuppressWarnings("deprecation")
     private void advanceInstall(UpdateCoordinator manager){
-        if(waitingForInstallOrigin||!com.terminal.elite.debian.update.UpdateInstaller.homologated())return;
+        if(waitingForInstallOrigin||!com.terminal.elite.debian.update.UpdateInstaller.available(this))return;
         if(!com.terminal.elite.debian.update.UpdateInstaller.allowed(this)){
             waitingForInstallOrigin=true;
             try{startActivityForResult(com.terminal.elite.debian.update.UpdateInstaller.permissionIntent(this),INSTALL_ORIGIN_REQUEST);}
             catch(android.content.ActivityNotFoundException|SecurityException e){
                 waitingForInstallOrigin=false;
-                manager.cancelInstallRequest();
+                manager.cancelInstallRequest("Configuração de instalação indisponível. Tente novamente pela central.");
                 message("Atualização","Configuração de instalação indisponível.");
             }
             return;
@@ -593,7 +596,7 @@ public final class DebianTestActivity extends Activity {
         super.onActivityResult(requestCode,resultCode,data);
         if(requestCode!=INSTALL_ORIGIN_REQUEST)return;
         waitingForInstallOrigin=false;
-        if(!com.terminal.elite.debian.update.UpdateInstaller.allowed(this))owner.updates().cancelInstallRequest();
+        if(!com.terminal.elite.debian.update.UpdateInstaller.allowed(this))owner.updates().cancelInstallRequest("Permissão não concedida. APK verificado; toque em Instalar atualização para tentar novamente.");
         if(screen!=null)updatesCenter();
     }
     private void storageAccess(){
