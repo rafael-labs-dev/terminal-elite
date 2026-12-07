@@ -82,7 +82,17 @@ dpkg-deb --root-owner-group --build /tmp/dependent /tmp/elite-dependent.deb''')
         run(cid,*policy("install")[:-1],"/tmp/elite-dependent.deb")
         assert removal_plan()=="false";marker("actual_cascade_plan_rejected")
         simulation=run(cid,*policy("remove-simulate")).stdout
-        assert "2 to remove" in simulation and "elite-dependent" in simulation and "elite-fixture" in simulation;marker("native_cascade_simulation")
+        def exact_removal_set(output):
+            parsed=subprocess.check_output(["java","-cp",java,
+                "com.terminal.elite.debian.DebianAptPolicySmoke","validate-removal-set","arm64","elite-fixture","elite-dependent"],
+                input=output,text=True).splitlines()
+            return set(parsed)
+        approved={"elite-fixture","elite-dependent"}
+        assert exact_removal_set(simulation)==approved;marker("native_cascade_simulation")
+        live=subprocess.run(["docker","exec","-i",cid,*policy("remove")],
+                            input="n\n",text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=30)
+        assert live.returncode!=0 and "[Y/n]" in live.stdout and exact_removal_set(live.stdout)==approved
+        marker("native_cascade_live_matches_simulation")
         assert run(cid,"dpkg-query","-W","-f=${db:Status-Status}","elite-dependent").stdout.strip()=="installed";marker("simulation_preserves_packages")
         run(cid,"/bin/sh","-ec","dpkg -r elite-dependent; test \"$(cat /usr/share/elite-fixture/data)\" = preserve")
         run(cid,"/bin/sh","-ec",'''sed -i 's/Package: elite-conflict/Package: elite-fixture/; s/Version: 1.0/Version: 2.0/; /^Conflicts:/d' /tmp/fixture/DEBIAN/control
