@@ -1,0 +1,36 @@
+name: Validar politica APT e recuperacao Debian
+on:
+  push:
+    branches: [candidato-v1.0.0]
+    paths:
+      - 'android/java/com/terminal/elite/debian/DebianAptPolicy.java'
+      - 'android/java/com/terminal/elite/debian/DebianPackages.java'
+      - 'tests/DebianAptPolicySmoke.java'
+      - 'tests/validar-politica-apt.py'
+      - '.github/workflows/validar-politica-apt.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apt-native:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Validar argumentos e executar APT real em Debian isolado
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          out="$RUNNER_TEMP/elite-apt-policy"
+          mkdir -p "$out"
+          javac --release 8 -encoding UTF-8 -Xlint:all,-options -Werror -d "$out" android/java/com/terminal/elite/debian/DebianAptPolicy.java tests/DebianAptPolicySmoke.java
+          java -cp "$out" com.terminal.elite.debian.DebianAptPolicySmoke
+          token="$(curl -fsS --retry 2 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/debian:pull' | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')"
+          curl -fsSL --retry 2 --max-time 180 -H "Authorization: Bearer $token" 'https://registry-1.docker.io/v2/library/debian/blobs/sha256:48fb00926fe468d83ca04ee6775f36350d17e0f328dfcb03aadb5de0c52ae3f6' -o "$RUNNER_TEMP/debian-apt-layer.tar.gz"
+          unset token
+          python3 scripts/reconstruir-rootfs-debian.py "$RUNNER_TEMP/debian-apt-layer.tar.gz" "$RUNNER_TEMP/debian-apt-rootfs.tar.gz"
+          docker import --platform linux/arm64 "$RUNNER_TEMP/debian-apt-rootfs.tar.gz" elite-apt-policy:local
+          python3 tests/validar-politica-apt.py elite-apt-policy:local "$out"

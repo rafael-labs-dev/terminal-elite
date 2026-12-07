@@ -112,7 +112,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                 require(!("sudo".equals(name)&&profile!=null&&profile.admin),"O sudo é necessário para a conta administrativa");
             }
             require(account.root(30,"/usr/bin/dpkg","--audit").trim().isEmpty(),"DPKG requer recuperação antes da "+action);
-            account.root(30,"/usr/bin/apt-get","check");
+            account.root(30,DebianAptPolicy.check().toArray(new String[0]));
             List<String> command=new ArrayList<>();
             boolean personal=profile!=null&&profile.defaultUser;
             final String authPrompt="ELITE_SUDO_AUTH:";
@@ -128,18 +128,8 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                     Arrays.fill(chars.array(),'\0');if(bytes.hasArray())Arrays.fill(bytes.array(),(byte)0);
                 }
             }
-            Collections.addAll(command,"/usr/bin/env","LC_ALL=C","DEBIAN_FRONTEND=noninteractive","/usr/bin/apt-get",
-                "-o","Dpkg::Use-Pty=0","-o","APT::Color=0","-o","APT::Get::Assume-Yes=false",
-                "-o","APT::Get::Assume-No=false","-o","APT::Get::AutomaticRemove=false",
-                "-o","APT::Get::Allow-Remove-Essential=false","-o","APT::Get::Allow-Change-Held-Packages=false");
-            if(installing){
-                Collections.addAll(command,"--assume-yes","--no-remove","-o","Acquire::Retries=1",
-                    "-o","Acquire::http::Timeout=20","-o","Acquire::https::Timeout=20",
-                    "-o","APT::Get::AllowUnauthenticated=false","-o","Acquire::AllowInsecureRepositories=false",
-                    "-o","APT::Get::Allow-Downgrades=false","install","--",name+"="+d.candidate);
-            }else{
-                Collections.addAll(command,"remove","--",name+"-");
-            }
+            command.addAll(installing?DebianAptPolicy.install(name,d.candidate,false,true):
+                DebianAptPolicy.remove(name,true));
             log.update(installing?"Instalando pacote":password!=null?"Autenticando conta administrativa":"Aguardando plano real do APT","");
             process=account.command(personal?profile.uid+":"+profile.gid:"0:0",personal?profile.guestHome():"/root",
                 command.toArray(new String[0])).start();
@@ -195,7 +185,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             else require(approved&&code==0,"Remoção não confirmada pelo APT (código "+code+"). Nenhuma remoção em cascata é autorizada.");
             log.update("Validando DPKG e dependências","");
             require(account.root(30,"/usr/bin/dpkg","--audit").trim().isEmpty(),"DPKG requer recuperação após a "+action);
-            log.update(null,account.root(30,"/usr/bin/apt-get","check")+"\n");
+            log.update(null,account.root(30,DebianAptPolicy.check().toArray(new String[0]))+"\n");
             if(installing){
                 String status=account.root(30,"/usr/bin/dpkg-query","-W","-f=${db:Status-Status} ${Version}","--",name);
                 require(status.trim().equals("installed "+d.candidate),"O DPKG não confirmou a versão instalada");
@@ -215,23 +205,21 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         require(profile==null||!profile.defaultUser||profile.admin,"A conta atual não possui privilégios administrativos");
         List<String> command=new ArrayList<>();
         switch(action){
-            case "refresh":account.network();Collections.addAll(command,"/usr/bin/apt-get","-o","Acquire::Retries=1","-o","Acquire::http::Timeout=20","-o","APT::Update::Error-Mode=any","-o","Acquire::AllowInsecureRepositories=false","-o","Acquire::AllowDowngradeToInsecureRepositories=false","update");break;
-            case "check":Collections.addAll(command,"/bin/sh","-c","audit=$(/usr/bin/dpkg --audit) || exit $?; if [ -n \"$audit\" ]; then printf \"%s\\n\" \"$audit\"; exit 1; fi; exec /usr/bin/apt-get check");break;
-            case "recover":Collections.addAll(command,"/bin/sh","-c","/usr/bin/dpkg --configure -a && exec /usr/bin/apt-get --no-remove --fix-broken install");break;
+            case "refresh":account.network();command.addAll(DebianAptPolicy.refresh());break;
+            case "check":command.addAll(DebianAptPolicy.check());break;
+            case "recover":command.addAll(DebianAptPolicy.recover());break;
             case "install":case "upgrade":case "remove":
                 require(validPackage(name),"Nome de pacote inválido");
                 PackageCatalogDialog.Detail d=detail(name);
                 if("remove".equals(action)){
                     require(d.installed!=null&&!d.protectedPackage,"Pacote não instalado ou protegido");
-                    Collections.addAll(command,"/usr/bin/apt-get","remove","--",name+"-");
+                    command.addAll(DebianAptPolicy.remove(name,false));
                 }else{
                     require(d.candidate!=null,"Nenhuma versão candidata disponível; atualize os índices");
                     if("upgrade".equals(action))require(d.upgradable,"Nenhuma atualização individual disponível");
                     if("install".equals(action))require(d.installed==null,"Pacote já instalado");
                     account.network();
-                    Collections.addAll(command,"/usr/bin/apt-get","--no-remove","-o","Acquire::Retries=1","-o","Acquire::http::Timeout=20","-o","APT::Get::AllowUnauthenticated=false");
-                    if("upgrade".equals(action))command.add("--only-upgrade");
-                    Collections.addAll(command,"install","--",name+"="+d.candidate);
+                    command.addAll(DebianAptPolicy.install(name,d.candidate,"upgrade".equals(action),false));
                 }
                 break;
             default:throw new IOException("Operação APT inválida");

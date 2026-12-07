@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Run the exact policy arguments against disposable Debian, not Android/PRoot."""
+import fcntl
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+image, java = sys.argv[1:]
+def policy(mode):
+    return subprocess.check_output(["java","-cp",java,"com.terminal.elite.debian.DebianAptPolicySmoke",mode]).decode().rstrip("\0").split("\0")
+def docker(*args, ok=True):
+    p=subprocess.run(["docker",*args],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=60)
+    print(p.stdout,flush=True)
+    if ok:
+        assert p.returncode==0, (args,p.returncode)
+    return p
+def run(cid,*args,ok=True):
+    return docker("exec",cid,*args,ok=ok)
+def marker(label):
+    print("ELITE_APT_NATIVE_CASE_OK",label,flush=True)
+with tempfile.TemporaryDirectory() as temp:
+    lock=pathlib.Path(temp)/"lock-frontend"
+    lock.touch()
+    cid=subprocess.check_output(["docker","run","-d","--rm","--network","none",
+        "--cap-drop","ALL","--cap-add","CHOWN","--cap-add","DAC_OVERRIDE","--cap-add","FOWNER",
+        "--cap-add","SETUID","--cap-add","SETGID","--cap-add","SYS_CHROOT",
+        "--security-opt","no-new-privileges","--mount",f"type=bind,src={lock},dst=/var/lib/dpkg/lock-frontend",
+        image,"/bin/sleep","300"],text=True).strip()
+    try:
+        run(cid,"/bin/sh","-c","test \"$(dpkg --print-architecture)\" = arm64 && test \"$(cat /etc/debian_version)\" = 13.8")
+        run(cid,*policy("check"));marker("clean_check")
+        run(cid,"/bin/sh","-ec",'''mkdir -p /tmp/fixture/DEBIAN /tmp/fixture/usr/share/elite-fixture
+printf 'Package: elite-fixture\\nVersion: 1.0\\nArchitecture: all\\nMaintainer: Elite Test <test@example.invalid>\\nDescription: Disposable test\\n' > /tmp/fixture/DEBIAN/control
+printf 'preserve\\n' > /tmp/fixture/usr/share/elite-fixture/data
+dpkg-deb --root-owner-group --build /tmp/fixture /tmp/elite-fixture.deb
+dpkg --unpack /tmp/elite-fixture.deb''')
+        p=run(cid,*policy("check"),ok=False)
+        assert p.returncode!=0 and "elite-fixture" in p.stdout;marker("audit_detects_unconfigured")
+        run(cid,*policy("recover"));marker("explicit_recovery")
+        run(cid,"/bin/sh","-ec","test \"$(dpkg-query -W -f=\${db:Status-Status} elite-fixture)\" = installed && test \"$(cat /usr/share/elite-fixture/data)\" = preserve")
+        run(cid,*policy("check"));marker("recovery_postcondition")
+        run(cid,"/bin/sh","-ec",'''sed -i 's/elite-fixture/elite-conflict/g' /tmp/fixture/DEBIAN/control
+printf 'Conflicts: elite-fixture\\n' >> /tmp/fixture/DEBIAN/control
+mv /tmp/fixture/usr/share/elite-fixture /tmp/fixture/usr/share/elite-conflict
+dpkg-deb --root-owner-group --build /tmp/fixture /tmp/elite-conflict.deb''')
+        # Test the generated install flags, replacing only the final selector
+        # with a local disposable .deb (no repository/network dependency).
+        p=run(cid,*policy("install")[:-1],"/tmp/elite-conflict.deb",ok=False)
+        assert p.returncode==100 and ("remov" in p.stdout.lower());marker("no_cascade_remove")
+        run(cid,"/bin/sh","-ec","test \"$(dpkg-query -W -f=\${db:Status-Status} elite-fixture)\" = installed && test \"$(cat /usr/share/elite-fixture/data)\" = preserve")
+        with lock.open("r+") as handle:
+            fcntl.lockf(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            p=run(cid,*policy("install")[:-1],"/tmp/elite-fixture.deb",ok=False)
+            assert p.returncode==100 and "lock" in p.stdout.lower();marker("native_frontend_lock")
+        run(cid,*policy("check"));marker("lock_release_preserves_database")
+        print("ELITE_APT_NATIVE_OK 7",flush=True)
+    finally:
+        docker("rm","-f",cid,ok=False)
