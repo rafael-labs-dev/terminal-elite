@@ -10,6 +10,8 @@ on:
       - 'android/java/com/terminal/elite/packages/PackageQuerySocket.java'
       - 'android/testapp/native/elite-monitor-client.c'
       - 'tests/EliteMonitorQuerySmoke.java'
+      - 'tests/EliteMonitorLaunchSmoke.java'
+      - 'scripts/preparar-monitor-elite.py'
       - 'tests/validar-monitor-ipc.py'
       - 'tests/validar-elite-info-native.py'
       - 'android/product/assets/linux-elite/elite-info'
@@ -35,10 +37,11 @@ jobs:
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}/platforms/android-35/android.jar"
           test -s "$sdk"
           javac --release 8 -encoding UTF-8 -Xlint:all,-options -Werror -cp "$sdk" -d "$out" \
-            android/java/com/terminal/elite/debian/{EliteSystemMonitor,AndroidResourceSource,EliteMonitorQuery,EliteMonitorEndpoint}.java \
-            android/java/com/terminal/elite/packages/PackageQuerySocket.java tests/EliteMonitorQuerySmoke.java tests/EliteSystemMonitorSmoke.java
+            android/java/com/terminal/elite/debian/{EliteSystemMonitor,AndroidResourceSource,EliteMonitorQuery,EliteMonitorEndpoint,EliteMonitorSessionScope}.java \
+            android/java/com/terminal/elite/packages/PackageQuerySocket.java tests/EliteMonitorQuerySmoke.java tests/EliteSystemMonitorSmoke.java tests/EliteMonitorLaunchSmoke.java
           java -cp "$out" com.terminal.elite.debian.EliteMonitorQuerySmoke
           java -cp "$out" com.terminal.elite.debian.EliteSystemMonitorSmoke
+          java -cp "$out" com.terminal.elite.debian.EliteMonitorLaunchSmoke
           echo ELITE_MONITOR_ENDPOINT_SDK35_OK
           python3 scripts/verificar-dex-debian.py --self-test
           dex="$RUNNER_TEMP/elite-monitor-ipc-dex"
