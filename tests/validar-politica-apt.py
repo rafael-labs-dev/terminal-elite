@@ -32,6 +32,44 @@ assert removal.index("final String previousSummary=summary.getText().toString();
 assert removal.index("summary.setText(previousSummary)") < removal.index("confirmIntegrated(Change.REMOVE")
 assert 'summary.setText("Plano de remoção:' not in removal
 print("ELITE_APT_REMOVAL_SUMMARY_ROUTING_OK",flush=True)
+# Static regression of the Android owner contract; not runtime Android proof.
+owner=(source_root/"android/debiantest/java/com/terminal/elite/debian/test/DebianTestApplication.java").read_text()
+screen=(source_root/"android/java/com/terminal/elite/product/BlackNeonScreen.java").read_text()
+def section(source,start,end):
+    a=source.index(start)
+    return source[a:source.index(end,a+len(start))]
+active="packagePreparing||(packageOperation!=null&&!packageOperation.controller().isTerminated())"
+assert active in section(owner,"public synchronized boolean packageOperationActive()","public void startPackageOperation(")
+background=section(owner,"public synchronized void startBackgroundChange(com.terminal.elite.product.PackageCatalogDialog.Change change,String name,char[] secret,","private boolean packagePreparing;")
+assert background.index("if(packageOperationActive())") < background.index("packagePreparing=true;") < background.index("worker.start()")
+assert background.index("},journal(),approved);") < background.index("packagePreparing=false;")
+assert "finally{java.util.Arrays.fill(secret,'\\0');}" in background
+pty=section(owner,"public void startPackageOperation(String action,String name,","private void finishPackageOperation(")
+assert pty.index("if(packageOperationActive())") < pty.index("packagePreparing=true;")
+assert pty.index('},"elite-apt-journal-owner").start();') < pty.index("packageOperation=registry.create(")
+assert pty.index("owned[0]=packageOperation;watching=true;") < pty.index("launched.countDown()")
+finish=section(owner,"private void finishPackageOperation(","private DebianConnections connections;")
+assert finish.index("service.validateJournal(") < finish.index("packagePreparing=false;")
+quiesce=section(owner,"public void quiesceForUpdate()","public synchronized void releaseUpdateFreeze()")
+assert quiesce.index(active) < quiesce.index("updateFrozen=true;")
+assert quiesce.index("requireNoPendingPackage();") < quiesce.index("updateFrozen=true;")
+assert quiesce.index("guard.requireHeld();") < quiesce.index("registry.remove(entry.id())")
+account_apply=section(owner,"public synchronized void applyAccount(","accountWork=new AccountWork(0,\"Preparando configuração\"")
+assert "packageOperationActive()" in account_apply
+end_notify=section(owner,"synchronized void endSessionsFromNotification()","public synchronized void endSessions()")
+assert end_notify.index(active) < end_notify.index("endSessions();")
+end_all=section(owner,"public synchronized void endSessions()","public void foreground()")
+assert end_all.index(active) < end_all.index("registry.remove(entry.id())")
+revoke=section(owner,"public void recheckSharedAccess()","public synchronized boolean mayCloseSession(")
+assert "&&mayCloseSession(entry))registry.remove(entry.id())" in revoke
+close=section(owner,"public synchronized boolean mayCloseSession(","synchronized void endSessionsFromNotification()")
+assert "!packagePreparing&&entry.controller().isTerminated()" in close
+assert "return owner.mayCloseSession(entry);" in activity
+assert "if(host.mayCloseSession(e)&&sessions.remove(e.id()))" in screen
+notification=section(activity,"private void endFromNotification()","private void requestNotificationPermission()")
+assert notification.index("owner.endSessionsFromNotification();") < notification.index("finishAndRemoveTask()")
+assert "catch(IOException|RuntimeException e)" in notification and "return;}" in notification
+print("ELITE_APT_ANDROID_OWNER_GUARDS_ROUTING_OK",flush=True)
 image, java = sys.argv[1:]
 def policy(mode):
     return subprocess.check_output(["java","-cp",java,"com.terminal.elite.debian.DebianAptPolicySmoke",mode]).decode().rstrip("\0").split("\0")
