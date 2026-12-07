@@ -55,6 +55,9 @@ public final class DebianPackageJournalSmoke {
             refuse(()->DebianPackageJournal.observeInventory(DebianPackageJournal.Action.REMOVE,"elite-fixture","",nativeRow+"installed\telite-fixture:armhf\tarmhf\t2.0\n"),"ambiguous_multiarch_refused");
             refuse(()->DebianPackageJournal.observeInventory(DebianPackageJournal.Action.REMOVE,"elite-fixture","",nativeRow.replace("arm64\t1:","armhf\t1:")),"architecture_mismatch_refused");
             refuse(()->DebianPackageJournal.observeInventory(DebianPackageJournal.Action.REMOVE,"elite-fixture","", "corrupt inventory"),"malformed_inventory_refused");
+            for(String incomplete:new String[]{"half-installed","unpacked","half-configured","triggers-awaited","triggers-pending","invalid"}){
+                refuse(()->DebianPackageJournal.observeInventory(DebianPackageJournal.Action.REMOVE,"elite-fixture","",nativeRow.replace("installed",incomplete)),"nonfinal_inventory_"+incomplete);
+            }
             refuse(()->DebianPackageJournal.observeInventory(DebianPackageJournal.Action.REMOVE,"elite-fixture","", ""),"empty_inventory_refused");
             refuse(()->new DebianPackageJournal(root.toFile(),dir->{throw new IOException("fixture fsync failure");}),"directory_sync_failure_blocks");
 

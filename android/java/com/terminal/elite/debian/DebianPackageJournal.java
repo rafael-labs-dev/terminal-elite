@@ -98,7 +98,11 @@ public final class DebianPackageJournal {
             require(f.length==4&&packageName(f[1])&&f[2].matches("[a-z0-9][a-z0-9-]{0,31}"),"Inventário DPKG inválido");
             String base=f[1].split(":",2)[0],full=base+":"+f[2];
             require(f[1].equals(base)||f[1].equals(full),"Arquitetura DPKG divergente");
-            if(!"installed".equals(f[0]))continue;
+            if(!"installed".equals(f[0])){
+                require("config-files".equals(f[0])||"not-installed".equals(f[0]),
+                    "Inventário DPKG contém estado não final; verifique e recupere");
+                continue;
+            }
             require(version(f[3]),"Versão DPKG inválida");
             if(name.equals(base)||name.equals(full)){
                 require(++found==1,"Identidade ambígua no inventário DPKG");
