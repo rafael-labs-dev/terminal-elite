@@ -2,7 +2,7 @@ name: Construir rootfs Linux Elite
 on:
   push:
     branches: [candidato-v1.0.0]
-    paths: ['.github/workflows/construir-rootfs-linux-elite.yml', 'tests/validar-prompt-linux-elite.py', 'android/java/com/terminal/elite/debian/DebianEnvironment.java']
+    paths: ['.github/workflows/construir-rootfs-linux-elite.yml', 'tests/validar-prompt-linux-elite.py', 'android/java/com/terminal/elite/debian/DebianEnvironment.java', 'android/product/assets/linux-elite/elite-info', 'android/java/com/terminal/elite/debian/EliteSystemMonitor.java', 'android/java/com/terminal/elite/debian/AndroidResourceSource.java', 'tests/EliteSystemMonitorSmoke.java', 'tests/validar-elite-info.py']
   workflow_dispatch:
 permissions:
   contents: read
@@ -273,13 +273,14 @@ jobs:
           PY
           printf '%s  %s\n' 724354a37dfc3f96c131112294a0a9443262dbda9a1b1b354ad9c2ef401a0394 "$RUNNER_TEMP/rootfs-linux-elite-level9.tar.gz" | sha256sum -c -
           docker import --platform linux/arm64 "$RUNNER_TEMP/rootfs-linux-elite-level9.tar.gz" elite-rootfs-final:local
-          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges elite-rootfs-final:local /bin/bash -se <<'GUEST'
+          docker run --rm -i --network none --cap-drop ALL --security-opt no-new-privileges elite-rootfs-final:local /bin/bash -se <<'GUEST'
           set -euo pipefail
           test -z "$(dpkg --audit)"
           apt-get check
           test "$(dpkg-query -W -f='${db:Status-Abbrev}\n' | grep -c '^ii ')" = 138
+          echo ELITE_FINAL_OFFLINE_DPKG_OK
           GUEST
-          docker run --rm --network none --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges --env HOME=/tmp --env TERM=xterm-256color elite-rootfs-final:local /bin/bash -se <<'GUEST'
+          docker run --rm -i --network none --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges --env HOME=/tmp --env TERM=xterm-256color elite-rootfs-final:local /bin/bash -se <<'GUEST'
           set -euo pipefail
           test "$(id -u)" = 1000
           free -h
@@ -312,6 +313,11 @@ jobs:
           set -euo pipefail
           test "$(git hash-object android/java/com/terminal/elite/debian/DebianEnvironment.java)" = 0147c1f58d4c47bf7a9849d83d634cde7067f2cb
           python3 tests/validar-prompt-linux-elite.py elite-rootfs-base:local elite-rootfs-final:local
+      - name: Validar Elite System Monitor no Linux ARM64
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tests/validar-elite-info.py elite-rootfs-base:local elite-rootfs-final:local
       - name: Verificar fontes correspondentes em indices Debian autenticados
         shell: bash
         run: |
@@ -357,3 +363,21 @@ jobs:
           test "$changed" = 47
           printf 'ELITE_SOURCE_INDEX_SUMMARY total=%s changed_verified=%s missing_base=%s\n' "$total" "$changed" "$missing"
           GUEST
+  monitor-java:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compilar coletor Android e testar politica de recursos
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/elite-monitor-java"
+          mkdir -p "$out"
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}/platforms/android-35/android.jar"
+          test -s "$sdk"
+          javac --release 8 -encoding UTF-8 -Xlint:all,-options -Werror -cp "$sdk" -d "$out" android/java/com/terminal/elite/debian/{EliteSystemMonitor,AndroidResourceSource}.java tests/EliteSystemMonitorSmoke.java
+          java -cp "$out" com.terminal.elite.debian.EliteSystemMonitorSmoke
+          echo ELITE_ANDROID_API35_COMPILE_OK
