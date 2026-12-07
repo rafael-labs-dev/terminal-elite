@@ -92,7 +92,12 @@ public final class DebianTestApplication extends Application implements androidx
         if(terminalPackageStatus!=null)return terminalPackageStatus;
         if(packageOperation==null){background=changeState();return background==null?null:background.stage;}
         com.terminal.elite.engine.SessionController c=packageOperation.controller();
-        return c.isTerminated()?"Última operação: "+(c.exitCode()==null?"interrompida":c.exitCode()==0?"concluída (código 0)":"falha (código "+c.exitCode()+")"):"Operação APT em execução. Consulte a sessão.";
+        if(c.isTerminated()){
+            com.terminal.elite.product.PackageCatalogDialog.ChangeState pending=changeState();
+            String result="Última operação: "+(c.exitCode()==null?"interrompida":c.exitCode()==0?"concluída (código 0)":"falha (código "+c.exitCode()+")");
+            return pending==null?result:result+". "+pending.stage;
+        }
+        return "Operação APT em execução. Consulte a sessão.";
     }
     private volatile boolean updateFrozen;
     public boolean updateFrozen(){return updateFrozen;}
@@ -157,7 +162,7 @@ public final class DebianTestApplication extends Application implements androidx
             terminalPackageStatus=null;
             packagePreparing=true;
             changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(true,false,(installing?"Preparando instalação de ":"Preparando remoção de ")+name,"");
-            new Thread(()->{
+            Thread worker=new Thread(()->{
                 try{
                     packages().changeInBackground(change,name,secret,(stage,output)->{
                         com.terminal.elite.product.PackageCatalogDialog.ChangeState previous=changeState;
@@ -170,7 +175,12 @@ public final class DebianTestApplication extends Application implements androidx
                     synchronized(this){packagePreparing=false;changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(false,false,
                         "Falha: "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage()),changeState.logs);}
                 }finally{java.util.Arrays.fill(secret,'\0');}
-            },"elite-apt-background").start();
+            },"elite-apt-background");
+            try{worker.start();}catch(RuntimeException e){
+                packagePreparing=false;
+                changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(false,false,"Falha ao iniciar operação APT","");
+                throw e;
+            }
         }catch(IOException|RuntimeException e){java.util.Arrays.fill(secret,'\0');throw e;}
     }
 

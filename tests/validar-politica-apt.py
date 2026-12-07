@@ -88,6 +88,18 @@ apt-mark hold elite-fixture''')
         assert p.returncode==100 and "downgrad" in p.stdout.lower();marker("downgrade_refused")
         run(cid,"/bin/sh","-ec","test \"$(dpkg-query -W -f='${Version}' elite-fixture)\" = 2.0 && test \"$(cat /usr/share/elite-fixture/data)\" = preserve")
         run(cid,*policy("check"));marker("final_integrity")
-        print("ELITE_APT_NATIVE_OK 13",flush=True)
+        def observed(action, name, version):
+            data=run(cid,"/usr/bin/env","LC_ALL=C","/usr/bin/dpkg-query","-W",
+                     "-f=${db:Status-Status}\\t${binary:Package}\\t${Architecture}\\t${Version}\\n").stdout
+            return subprocess.check_output(["java","-cp",java,
+                "com.terminal.elite.debian.DebianPackageJournalSmoke","observe",action,name,version],
+                input=data,text=True).strip()
+        assert observed("UPGRADE","elite-fixture","2.0")=="MATCHED";marker("journal_observes_actual_installed_version")
+        assert observed("UPGRADE","elite-fixture","1.0")=="NOT_MATCHED";marker("journal_rejects_wrong_version")
+        assert observed("REMOVE","elite-fixture","")=="NOT_MATCHED";marker("journal_refuses_false_removal")
+        run(cid,"dpkg","-r","elite-fixture")
+        assert observed("REMOVE","elite-fixture","")=="MATCHED";marker("journal_observes_actual_removal")
+        run(cid,*policy("check"));marker("post_removal_integrity")
+        print("ELITE_APT_NATIVE_OK 18",flush=True)
     finally:
         docker("rm","-f",cid,ok=False)

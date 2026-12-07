@@ -19,6 +19,14 @@ public final class DebianPackageJournalSmoke {
         check(refused,label);
     }
     public static void main(String[] args)throws Exception{
+        if(args.length==4&&args[0].equals("observe")){
+            java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
+            byte[] buffer=new byte[4096];int n;
+            while((n=System.in.read(buffer))!=-1)bytes.write(buffer,0,n);
+            System.out.print(DebianPackageJournal.observeInventory(DebianPackageJournal.Action.valueOf(args[1]),
+                args[2],args[3],bytes.toString("UTF-8")));
+            return;
+        }
         if(args.length==2&&args[0].equals("crash")){
             DebianPackageJournal child=new DebianPackageJournal(new java.io.File(args[1]));
             DebianPackageJournal.Entry e=child.begin(DebianPackageJournal.Action.REFRESH,"","","");
@@ -39,6 +47,17 @@ public final class DebianPackageJournalSmoke {
         try{
             DebianPackageJournal j=new DebianPackageJournal(root.toFile());
             check(j.current()==null,"empty_journal");
+            String nativeRow="installed\telite-fixture:arm64\tarm64\t1:2.0~rc1-1\n";
+            check(DebianPackageJournal.observeInventory(DebianPackageJournal.Action.INSTALL,"elite-fixture","1:2.0~rc1-1",nativeRow)==DebianPackageJournal.Observation.MATCHED,"unqualified_native_identity");
+            check(DebianPackageJournal.observeInventory(DebianPackageJournal.Action.UPGRADE,"elite-fixture:arm64","2.0",nativeRow)==DebianPackageJournal.Observation.NOT_MATCHED,"wrong_version");
+            check(DebianPackageJournal.observeInventory(DebianPackageJournal.Action.REMOVE,"elite-fixture:arm64","",nativeRow)==DebianPackageJournal.Observation.NOT_MATCHED,"remove_present");
+            check(DebianPackageJournal.observeInventory(DebianPackageJournal.Action.REMOVE,"elite-fixture","",nativeRow.replace("installed","config-files"))==DebianPackageJournal.Observation.MATCHED,"removed_config_preserved");
+            refuse(()->DebianPackageJournal.observeInventory(DebianPackageJournal.Action.REMOVE,"elite-fixture","",nativeRow+"installed\telite-fixture:armhf\tarmhf\t2.0\n"),"ambiguous_multiarch_refused");
+            refuse(()->DebianPackageJournal.observeInventory(DebianPackageJournal.Action.REMOVE,"elite-fixture","",nativeRow.replace("arm64\t1:","armhf\t1:")),"architecture_mismatch_refused");
+            refuse(()->DebianPackageJournal.observeInventory(DebianPackageJournal.Action.REMOVE,"elite-fixture","", "corrupt inventory"),"malformed_inventory_refused");
+            refuse(()->DebianPackageJournal.observeInventory(DebianPackageJournal.Action.REMOVE,"elite-fixture","", ""),"empty_inventory_refused");
+            refuse(()->new DebianPackageJournal(root.toFile(),dir->{throw new IOException("fixture fsync failure");}),"directory_sync_failure_blocks");
+
             refuse(()->j.begin(DebianPackageJournal.Action.INSTALL,"--help","","1.0"),"invalid_package");
             refuse(()->j.begin(DebianPackageJournal.Action.INSTALL,"elite-fixture","",""),"missing_candidate");
             DebianPackageJournal.Entry a=j.begin(DebianPackageJournal.Action.INSTALL,"elite-fixture","","1:2.0~rc1-1");

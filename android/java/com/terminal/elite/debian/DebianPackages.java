@@ -98,19 +98,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         if(entry.name.isEmpty())return DebianPackageJournal.Observation.NOT_APPLICABLE;
         String data=account.root(30,"/usr/bin/env","LC_ALL=C","/usr/bin/dpkg-query","-W",
             "-f=${db:Status-Status}\\t${binary:Package}\\t${Architecture}\\t${Version}\\n");
-        boolean found=false,matched=false;
-        for(String line:data.split("\\n")){
-            String[] fields=line.split("\\t",-1);
-            require(fields.length==4,"Inventário DPKG inválido");
-            if(!"installed".equals(fields[0]))continue;
-            String full=fields[1].contains(":")?fields[1]:fields[1]+":"+fields[2];
-            if(entry.name.equals(fields[1])||entry.name.equals(full)){
-                require(!found,"Identidade ambígua no inventário DPKG");found=true;
-                matched=entry.candidate.equals(fields[3]);
-            }
-        }
-        boolean ok=entry.action==DebianPackageJournal.Action.REMOVE?!found:found&&matched;
-        return ok?DebianPackageJournal.Observation.MATCHED:DebianPackageJournal.Observation.NOT_MATCHED;
+        return DebianPackageJournal.observeInventory(entry.action,entry.name,entry.candidate,data);
     }
     public void validateJournal(DebianPackageJournal journal,DebianPackageJournal.Entry entry,boolean recovery)throws IOException{
         // Native APT check owns its own locks. A later observation does not claim
@@ -126,14 +114,20 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         return DebianAptPolicy.singleRemoval(output,name);
     }
     public void changeInBackground(PackageCatalogDialog.Change change,String name,char[] secret,OperationLog log)throws IOException{
+        if(!"com.terminal.elite.debian.audit".equals(context.getPackageName())){
+            Arrays.fill(secret,'\0');throw new IOException("A operação exige o proprietário do journal APT");
+        }
         changeInBackground(change,name,secret,log,null);
     }
     public void changeInBackground(PackageCatalogDialog.Change change,String name,char[] secret,OperationLog log,DebianPackageJournal journal)throws IOException{
+        if(journal==null&&!"com.terminal.elite.debian.audit".equals(context.getPackageName())){
+            Arrays.fill(secret,'\0');throw new IOException("Journal APT obrigatório");
+        }
         DebianPackageJournal.Entry entry=null;
         boolean completed=false;
         boolean installing=change==PackageCatalogDialog.Change.INSTALL;
         String action=installing?"instalação":"remoção";
-        Process process=null;byte[] password=null;
+        Process process=null;byte[] password=null;java.io.Reader output=null;
         java.util.concurrent.ScheduledExecutorService deadline=java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
         java.util.concurrent.atomic.AtomicBoolean decision=new java.util.concurrent.atomic.AtomicBoolean(false);
         java.util.concurrent.atomic.AtomicBoolean expired=new java.util.concurrent.atomic.AtomicBoolean(false);
@@ -188,8 +182,8 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             boolean approved=false,answered=false;
             int authPrompts=0;
             StringBuilder prefix=new StringBuilder(),chunk=new StringBuilder();
-            try(java.io.OutputStream input=process.getOutputStream();
-                java.io.Reader output=new java.io.InputStreamReader(process.getInputStream(),java.nio.charset.StandardCharsets.UTF_8)){
+            output=new java.io.InputStreamReader(process.getInputStream(),java.nio.charset.StandardCharsets.UTF_8);
+            try(java.io.OutputStream input=process.getOutputStream()){
                 if(password!=null){input.write(password);input.flush();Arrays.fill(password,(byte)0);}
                 if(installing)closeAptInput(input);
                 for(int ch;(ch=output.read())!=-1;){
@@ -245,25 +239,29 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         }catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException("Operação interrompida; verifique o DPKG",e);}
         catch(IOException e){if(expired.get())throw new IOException("Tempo limite antes da confirmação do APT. Nenhuma remoção foi autorizada.",e);throw e;}
         finally{deadline.shutdownNow();Arrays.fill(secret,'\0');if(password!=null)Arrays.fill(password,(byte)0);
-            // The caller retains ownership until the native process really exits,
-            // including on I/O failure or interruption. Never kill DPKG on a timer.
-            if(process!=null&&process.isAlive()){
-                boolean interrupted=Thread.interrupted();
-                try{process.getOutputStream().close();}catch(IOException ignored){}
-                try{
-                    byte[] drain=new byte[4096];
-                    while(process.getInputStream().read(drain)!=-1){}
-                }catch(IOException ignored){}
-                for(;;)try{process.waitFor();break;}catch(InterruptedException e){interrupted=true;}
-                if(interrupted)Thread.currentThread().interrupt();
-            }
-            if(entry!=null&&!completed){
-                DebianPackageJournal.Entry state=journal.current();
-                if(state!=null&&state.id.equals(entry.id)&&state.unresolved()){
-                    if(state.phase==DebianPackageJournal.Phase.RUNNING&&process!=null&&!process.isAlive())
-                        journal.exited(entry.id,process.exitValue());
-                    journal.pending(entry.id);
+            // Keep stdout open until drain/exit even after a logging or input
+            // error. Closing it early could deliver SIGPIPE to the child.
+            boolean interrupted=Thread.interrupted();
+            try{
+                if(process!=null){
+                    try{process.getOutputStream().close();}catch(IOException ignored){}
+                    if(output!=null){
+                        try{char[] drain=new char[4096];while(output.read(drain)!=-1){}}
+                        catch(IOException ignored){}
+                    }
+                    for(;;)try{process.waitFor();break;}catch(InterruptedException e){interrupted=true;}
                 }
+                if(entry!=null&&!completed){
+                    DebianPackageJournal.Entry state=journal.current();
+                    if(state!=null&&state.id.equals(entry.id)&&state.unresolved()){
+                        if(state.phase==DebianPackageJournal.Phase.RUNNING&&process!=null&&!process.isAlive())
+                            journal.exited(entry.id,process.exitValue());
+                        journal.pending(entry.id);
+                    }
+                }
+            }finally{
+                if(output!=null)try{output.close();}catch(IOException ignored){}
+                if(interrupted)Thread.currentThread().interrupt();
             }
         }
     }

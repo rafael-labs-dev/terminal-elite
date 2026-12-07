@@ -63,6 +63,9 @@ public final class DebianPackageJournal {
         require(Files.getPosixFilePermissions(directory,LinkOption.NOFOLLOW_LINKS).equals(DIR_MODE.value()),
             "Permissões do journal inválidas");
         current=directory.resolve("current");lock=directory.resolve("lock");
+        // A newly created directory entry must also survive process/power loss.
+        directorySync.sync(parent);
+        directorySync.sync(directory);
     }
     private static void require(boolean yes,String message)throws IOException{if(!yes)throw new IOException(message);}
     private static boolean named(Action a){return a==Action.INSTALL||a==Action.REMOVE||a==Action.UPGRADE;}
@@ -78,6 +81,31 @@ public final class DebianPackageJournal {
             case UPGRADE:require(version(p)&&version(c)&&!p.equals(c),"Plano de atualização inválido");break;
             default:throw new IOException("Ação inválida");
         }
+    }
+    /** Interpret the same complete native inventory used at finalization.
+     * Unqualified selectors are conservative: ambiguity never counts as success.
+     * An explicit :architecture is compared with the architecture field.
+     */
+    public static Observation observeInventory(Action action,String name,String candidate,String inventory)throws IOException{
+        if(action==Action.LEGACY)return Observation.UNKNOWN;
+        if(!named(action))return Observation.NOT_APPLICABLE;
+        require(packageName(name)&&candidate!=null&&(action==Action.REMOVE?candidate.isEmpty():version(candidate)),
+            "Pós-condição APT inválida");
+        require(inventory!=null&&!inventory.isEmpty()&&inventory.length()<=1024*1024,"Inventário DPKG indisponível");
+        int found=0;boolean matched=false;
+        for(String line:inventory.split("\n")){
+            String[] f=line.split("\t",-1);
+            require(f.length==4&&packageName(f[1])&&f[2].matches("[a-z0-9][a-z0-9-]{0,31}"),"Inventário DPKG inválido");
+            String base=f[1].split(":",2)[0],full=base+":"+f[2];
+            require(f[1].equals(base)||f[1].equals(full),"Arquitetura DPKG divergente");
+            if(!"installed".equals(f[0]))continue;
+            require(version(f[3]),"Versão DPKG inválida");
+            if(name.equals(base)||name.equals(full)){
+                require(++found==1,"Identidade ambígua no inventário DPKG");
+                matched=candidate.equals(f[3]);
+            }
+        }
+        return (action==Action.REMOVE?found==0:found==1&&matched)?Observation.MATCHED:Observation.NOT_MATCHED;
     }
     private static byte[] sha(byte[] data)throws IOException{
         try{return MessageDigest.getInstance("SHA-256").digest(data);}
@@ -192,6 +220,7 @@ public final class DebianPackageJournal {
         try(FileChannel channel=FileChannel.open(lock,StandardOpenOption.WRITE,LinkOption.NOFOLLOW_LINKS);
                 FileLock held=channel.tryLock()){
             require(held!=null&&held.isValid(),"Journal APT ocupado");
+            syncDirectory();
             return task.run();
         }catch(java.nio.channels.OverlappingFileLockException e){throw new IOException("Journal APT ocupado",e);}
     }
