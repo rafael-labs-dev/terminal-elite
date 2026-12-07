@@ -19,6 +19,13 @@ public final class DebianAptPolicySmoke {
         }
     }
     public static void main(String[] args){
+        if(args.length==2&&args[0].equals("validate-removal")){
+            try(java.util.Scanner in=new java.util.Scanner(System.in,"UTF-8")){
+                in.useDelimiter("\\A");
+                System.out.print(DebianAptPolicy.singleRemoval(in.hasNext()?in.next():"",args[1]));
+            }
+            return;
+        }
         if(args.length==1){
             for(String token:get(args[0]))System.out.print(token+"\0");
             return;

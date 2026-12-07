@@ -55,6 +55,13 @@ final class DebianAptPolicy {
         Collections.addAll(a,"install","--",name+"="+candidate);
         return a;
     }
+    static boolean singleRemoval(String output,String name){
+        java.util.regex.Matcher plan=java.util.regex.Pattern.compile(
+            "(?m)^The following packages will be REMOVED:\\s*\\n((?:[ \\t]+[^\\n]+\\n)+)").matcher(output);
+        if(!plan.find()||!plan.group(1).trim().equals(name)||plan.find())return false;
+        return java.util.regex.Pattern.compile("(?m)^0 upgraded, 0 newly installed, 1 to remove and [0-9]+ not upgraded\\.$").matcher(output).find()
+            &&!output.contains("WARNING:")&&!output.contains("essential packages");
+    }
     static List<String> remove(String name,boolean background){
         packageName(name);
         List<String> a=apt(background);

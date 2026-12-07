@@ -55,6 +55,39 @@ dpkg-deb --root-owner-group --build /tmp/fixture /tmp/elite-conflict.deb''')
             p=run(cid,*policy("install")[:-1],"/tmp/elite-fixture.deb",ok=False)
             assert p.returncode==100 and "lock" in p.stdout.lower();marker("native_frontend_lock")
         run(cid,*policy("check"));marker("lock_release_preserves_database")
-        print("ELITE_APT_NATIVE_OK 7",flush=True)
+        # Exercise the actual APT prompt with a refusal before any removal,
+        # and run the very same Java parser used by the GUI.
+        def removal_plan():
+            p=subprocess.run(["docker","exec","-i",cid,*policy("remove")],
+                             input="n\\n",text=True,stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT,timeout=30)
+            print(p.stdout,flush=True)
+            assert p.returncode!=0 and "[Y/n]" in p.stdout
+            verdict=subprocess.check_output(["java","-cp",java,
+                "com.terminal.elite.debian.DebianAptPolicySmoke","validate-removal","elite-fixture"],
+                input=p.stdout,text=True).strip()
+            return verdict
+        assert removal_plan()=="true";marker("actual_single_removal_plan")
+        run(cid,"/bin/sh","-ec",'''mkdir -p /tmp/dependent/DEBIAN
+printf 'Package: elite-dependent\\nVersion: 1.0\\nArchitecture: all\\nMaintainer: Elite Test <test@example.invalid>\\nDepends: elite-fixture\\nDescription: Disposable dependent test\\n' > /tmp/dependent/DEBIAN/control
+dpkg-deb --root-owner-group --build /tmp/dependent /tmp/elite-dependent.deb''')
+        run(cid,*policy("install")[:-1],"/tmp/elite-dependent.deb")
+        assert removal_plan()=="false";marker("actual_cascade_plan_rejected")
+        run(cid,"/bin/sh","-ec","dpkg -r elite-dependent; test \"$(cat /usr/share/elite-fixture/data)\" = preserve")
+        run(cid,"/bin/sh","-ec",'''sed -i 's/Package: elite-conflict/Package: elite-fixture/; s/Version: 1.0/Version: 2.0/; /^Conflicts:/d' /tmp/fixture/DEBIAN/control
+mv /tmp/fixture/usr/share/elite-conflict /tmp/fixture/usr/share/elite-fixture
+dpkg-deb --root-owner-group --build /tmp/fixture /tmp/elite-fixture-v2.deb
+apt-mark hold elite-fixture''')
+        p=run(cid,*policy("install")[:-1],"/tmp/elite-fixture-v2.deb",ok=False)
+        assert p.returncode==100 and "held packages" in p.stdout.lower();marker("held_upgrade_refused")
+        run(cid,"apt-mark","unhold","elite-fixture")
+        run(cid,*policy("install")[:-1],"/tmp/elite-fixture-v2.deb")
+        run(cid,"/bin/sh","-ec","test \"$(dpkg-query -W -f='${Version}' elite-fixture)\" = 2.0")
+        marker("actual_upgrade")
+        p=run(cid,*policy("install")[:-1],"/tmp/elite-fixture.deb",ok=False)
+        assert p.returncode==100 and "downgrad" in p.stdout.lower();marker("downgrade_refused")
+        run(cid,"/bin/sh","-ec","test \"$(dpkg-query -W -f='${Version}' elite-fixture)\" = 2.0 && test \"$(cat /usr/share/elite-fixture/data)\" = preserve")
+        run(cid,*policy("check"));marker("final_integrity")
+        print("ELITE_APT_NATIVE_OK 13",flush=True)
     finally:
         docker("rm","-f",cid,ok=False)

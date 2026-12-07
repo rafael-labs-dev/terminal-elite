@@ -85,11 +85,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
     /** Output and stage from the actual background APT process. */
     public interface OperationLog {void update(String stage,String output);}
     static boolean singleRemoval(String output,String name){
-        java.util.regex.Matcher plan=java.util.regex.Pattern.compile(
-            "(?m)^The following packages will be REMOVED:\\s*\\n((?:[ \\t]+[^\\n]+\\n)+)").matcher(output);
-        if(!plan.find()||!plan.group(1).trim().equals(name)||plan.find())return false;
-        return java.util.regex.Pattern.compile("(?m)^0 upgraded, 0 newly installed, 1 to remove and [0-9]+ not upgraded\\.$").matcher(output).find()
-            &&!output.contains("WARNING:")&&!output.contains("essential packages");
+        return DebianAptPolicy.singleRemoval(output,name);
     }
     public void changeInBackground(PackageCatalogDialog.Change change,String name,char[] secret,OperationLog log)throws IOException{
         boolean installing=change==PackageCatalogDialog.Change.INSTALL;
