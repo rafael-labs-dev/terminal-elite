@@ -1,0 +1,117 @@
+#!/bin/sh
+# Elite System Monitor: one-shot Linux-side diagnostics. No writes, root,
+# daemon, network, device enumeration, or synthetic kernel metrics.
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH LC_ALL=C
+format=human
+case $# in
+  0) ;;
+  1) case "$1" in
+       --json) format=json ;;
+       --help) printf '%s\n' 'Uso: elite-info [--json|--help]' 'Diagnóstico Linux sob demanda; sem root. Métricas Android adicionais dependem da integração nativa.'; exit 0 ;;
+       *) printf '%s\n' 'elite-info: argumento inválido' >&2; exit 2 ;;
+     esac ;;
+  *) printf '%s\n' 'elite-info: argumentos inválidos' >&2; exit 2 ;;
+esac
+# Only accept validated decimal data, not arbitrary kernel/path text.
+uint() {
+  case "$1" in ''|*[!0-9]*) printf 'null' ;; *) printf '%s' "$1" | awk 'length($0)<=15 {printf "%.0f",$0+0; next} {printf "null"}' ;; esac
+}
+meminfo=$(awk '
+  $1=="MemTotal:" || $1=="MemAvailable:" || $1=="SwapTotal:" || $1=="SwapFree:" {
+    if ($2 ~ /^[0-9]+$/ && $3=="kB" && length($2)<=12) {
+      k=$1; sub(/:$/,"",k); v[k]=$2
+    }
+  }
+  END {
+    keys[1]="MemTotal";keys[2]="MemAvailable";keys[3]="SwapTotal";keys[4]="SwapFree"
+    for(i=1;i<=4;i++)printf "%s%s",(i==1?"":" "), (keys[i] in v?v[keys[i]]:"null")
+  }' /proc/meminfo 2>/dev/null) || meminfo="null null null null"
+read -r total available swap_total swap_free <<EOF
+$meminfo
+EOF
+total=$(uint "$total"); available=$(uint "$available")
+swap_total=$(uint "$swap_total"); swap_free=$(uint "$swap_free")
+if [ "$total" != null ] && [ "$available" != null ] && [ "$available" -gt "$total" ]; then available=null; fi
+if [ "$swap_total" != null ] && [ "$swap_free" != null ] && [ "$swap_free" -gt "$swap_total" ]; then swap_free=null; fi
+cpus=$(nproc 2>/dev/null) || cpus=null
+cpus=$(uint "$cpus")
+[ "$cpus" != 0 ] || cpus=null
+disk=$(df -Pk / 2>/dev/null | awk 'NR==2 && $2~/^[0-9]+$/ && $4~/^[0-9]+$/ {print $2,$4}') || disk=
+[ -n "$disk" ] || disk="null null"
+read -r disk_total disk_available <<EOF
+$disk
+EOF
+disk_total=$(uint "$disk_total"); disk_available=$(uint "$disk_available")
+if [ "$disk_total" != null ] && [ "$disk_available" != null ] && [ "$disk_available" -gt "$disk_total" ]; then disk_available=null; fi
+uptime=$(awk 'NR==1 && $1~/^[0-9]+(\.[0-9]+)?$/ && length($1)<=15 {printf "%.0f",int($1)}' /proc/uptime 2>/dev/null) || uptime=null
+uptime=$(uint "$uptime")
+# Fixed SysFS path only; no mount or permission change. Count explicit CPU ranges.
+online=$(awk 'NR==1 && $0~/^[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*$/ && length($0)<=256 {
+  n=split($0,a,","); count=0; last=-1
+  for(i=1;i<=n;i++){m=split(a[i],b,"-");lo=b[1]+0;hi=(m==2?b[2]+0:lo);if(lo<=last||hi<lo||hi>65535)exit;count+=hi-lo+1;last=hi}
+  printf "%.0f",count
+}' /sys/devices/system/cpu/online 2>/dev/null) || online=null
+online=$(uint "$online")
+cpu_sample() {
+  awk 'NR==1 && $1=="cpu" && NF>=5 {
+    total=0
+    for(i=2;i<=9 && i<=NF;i++){if($i!~/^[0-9]+$/)exit;total+=$i}
+    idle=$5+0;if(NF>=6)idle+=$6
+    printf "%.0f %.0f",total,idle
+  }' /proc/stat 2>/dev/null
+}
+cpu_percent=null
+a=$(cpu_sample) || a=
+if [ -n "$a" ]; then
+  sleep 0.2
+  b=$(cpu_sample) || b=
+  if [ -n "$b" ]; then
+    cpu_percent=$(printf '%s\n%s\n' "$a" "$b" | awk 'NR==1{t=$1;i=$2} NR==2{dt=$1-t;di=$2-i;if(dt>0&&di>=0&&di<=dt)printf "%.1f",100*(dt-di)/dt;else printf "null"}')
+    [ -n "$cpu_percent" ] || cpu_percent=null
+  fi
+fi
+# Conservative heuristic only. Never changes scheduling or starts/kills jobs.
+jobs=1; basis=conservative_unknown
+if [ "$available" != null ] && [ "$cpus" != null ]; then
+  jobs=$(awk -v m="$available" -v c="$cpus" 'BEGIN{n=int((m-524288)/524288);if(n<1)n=1;if(n>c)n=c;printf "%d",n}')
+  basis=linux_available_memory_heuristic
+fi
+stamp=$(date +%s 2>/dev/null) || stamp=null
+stamp=$(uint "$stamp")
+metric() {
+  value=$1; source=$2; scope=$3; unit=$4
+  state=available
+  [ "$value" != null ] || state=unavailable
+  printf '{"value":%s,"state":"%s","source":"%s","scope":"%s","unit":"%s"}' "$value" "$state" "$source" "$scope" "$unit"
+}
+if [ "$format" = json ]; then
+  printf '{"schema":1,"collected_unix_seconds":%s,"metrics":{' "$stamp"
+  printf '"memory_total":'; metric "$total" proc_meminfo kernel_visible KiB
+  printf ',"memory_available":'; metric "$available" proc_meminfo kernel_visible KiB
+  printf ',"swap_total":'; metric "$swap_total" proc_meminfo kernel_visible KiB
+  printf ',"swap_free":'; metric "$swap_free" proc_meminfo kernel_visible KiB
+  printf ',"cpu_available":'; metric "$cpus" nproc process_visible count
+  printf ',"cpu_online":'; metric "$online" sysfs kernel_visible count
+  printf ',"cpu_busy":'; metric "$cpu_percent" proc_stat kernel_visible percent
+  printf ',"uptime":'; metric "$uptime" proc_uptime kernel_visible seconds
+  printf ',"filesystem_total":'; metric "$disk_total" df guest_root_filesystem KiB
+  printf ',"filesystem_available":'; metric "$disk_available" df guest_root_filesystem KiB
+  printf '},"android_native":{"state":"not_integrated"},"recommendation":{"jobs":%s,"basis":"%s","advisory":true}}\n' "$jobs" "$basis"
+else
+  show() { if [ "$2" = null ]; then printf '%s: indisponível\n' "$1"; else printf '%s: %s %s\n' "$1" "$2" "$3"; fi; }
+  printf '%s\n' 'Elite System Monitor — Linux' 'Escopo: kernel visível, processo e sistema de arquivos; não é consumo exclusivo do aplicativo.'
+  show 'RAM total' "$total" KiB
+  show 'RAM disponível' "$available" KiB
+  show 'Swap total' "$swap_total" KiB
+  show 'Swap livre' "$swap_free" KiB
+  show 'CPU disponível ao processo' "$cpus" núcleos
+  show 'CPU online (SysFS)' "$online" núcleos
+  show 'CPU ocupada (amostra do kernel)' "$cpu_percent" '%'
+  show 'Uptime do kernel' "$uptime" segundos
+  show 'Armazenamento total (/)' "$disk_total" KiB
+  show 'Armazenamento disponível (/)' "$disk_available" KiB
+  printf 'Paralelismo sugerido (heurística, não limite): %s\n' "$jobs"
+  printf '%s\n' 'Métricas nativas Android: integração ainda não disponível neste comando.'
+fi
