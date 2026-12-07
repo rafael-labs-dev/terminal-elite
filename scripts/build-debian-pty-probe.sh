@@ -275,10 +275,7 @@ with ZipFile(sys.argv[1]) as z:
  for name in z.namelist():
   assert not name.startswith('assets/runtime/'),name
   assert not any(name.endswith('/'+lib) for lib in ('libelite_dash.so','libelite_node.so')),name
- dex=b''.join(z.read(n) for n in z.namelist() if n.startswith('classes') and n.endswith('.dex'))
- for descriptor in (b'Lcom/terminal/elite/product/RuntimeEnvironment;',b'Lcom/terminal/elite/packages/PackageQuerySocket;',b'Lcom/terminal/elite/packages/ToolInstall;',b'Lcom/terminal/elite/packages/InstalledTool;',b'Lcom/terminal/elite/testapp/EliteToolTestActivity;'):
-  assert descriptor not in dex,descriptor
- print('ELITE_DEBIAN_NO_LEGACY_BACKEND_OK')
+ # DEX backend isolation is verified independently below.
  with tarfile.open(fileobj=io.BytesIO(z.read('assets/rootfs.tar.gz')),mode='r:gz') as t:
   members=t.getmembers()
   assert len(members)<5000
@@ -289,6 +286,7 @@ with ZipFile(sys.argv[1]) as z:
   assert not names.intersection({'nodejs','npm','git','python3','gcc','tree'})
   print('DEBIAN_MINIMAL_INVENTORY_OK',len(names))
 CHECK
+python3 scripts/verificar-dex-debian.py "$apk" "$variant"
 if [[ "$variant" == offline || "$variant" == ui || "$variant" == audit || "$variant" == preview || "$variant" == review ]]; then
     python3 scripts/auditar-apk-debian.py "$apk" --aapt2 "$tools/aapt2" --variant "$variant" --output "$out/security-inventory.json" --require-independent
 fi

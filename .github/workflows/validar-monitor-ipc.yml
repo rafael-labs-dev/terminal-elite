@@ -14,6 +14,7 @@ on:
       - 'tests/validar-elite-info-native.py'
       - 'android/product/assets/linux-elite/elite-info'
       - 'scripts/build-debian-pty-probe.sh'
+      - 'scripts/verificar-dex-debian.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -39,6 +40,14 @@ jobs:
           java -cp "$out" com.terminal.elite.debian.EliteMonitorQuerySmoke
           java -cp "$out" com.terminal.elite.debian.EliteSystemMonitorSmoke
           echo ELITE_MONITOR_ENDPOINT_SDK35_OK
+          python3 scripts/verificar-dex-debian.py --self-test
+          dex="$RUNNER_TEMP/elite-monitor-ipc-dex"
+          mkdir -p "$dex"
+          d8="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}/build-tools/35.0.0/d8"
+          test -x "$d8"
+          mapfile -t classes < <(find "$out" -name '*.class' -print | sort)
+          "$d8" --release --min-api 29 --lib "$sdk" --output "$dex" "${classes[@]}"
+          python3 scripts/verificar-dex-debian.py "$dex" audit
   linux-client:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
