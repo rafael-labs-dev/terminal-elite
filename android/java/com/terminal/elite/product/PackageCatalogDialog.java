@@ -91,8 +91,10 @@ public final class PackageCatalogDialog {
         final android.os.Handler changeHandler=new android.os.Handler(android.os.Looper.getMainLooper());
         final ExecutorService worker=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"elite-package-query");t.setDaemon(true);return t;});
         final AlertDialog dialog;final EditText search;final TextView summary,status;
-        final Button find,updates,refresh,verify,recover;final ListView list;
-        AlertDialog child;List<Item> rows=Collections.emptyList();boolean busy,closed,updatesView;String lastTerm="";
+        final Button updates,refresh,verify,recover;final ListView list;
+        AlertDialog child;List<Item> rows=Collections.emptyList();boolean busy,closed,updatesView,querying,searchPending,debounceReady,suppressSearch;
+        long queryGeneration;
+        final Runnable autoSearch=()->{debounceReady=true;drainSearch();};
         final BaseAdapter adapter=new BaseAdapter(){
             public int getCount(){return rows.size();}
             public Item getItem(int n){return rows.get(n);}
@@ -112,10 +114,10 @@ public final class PackageCatalogDialog {
             initialStatus=(operationStatus==null?"":operationStatus+"\n")+(admin?"As alterações usam o APT real.":"Conta sem privilégios administrativos: somente consulta.");
             LinearLayout content=new LinearLayout(a);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(a,16),dp(a,4),dp(a,16),dp(a,6));
             content.addView(label(a,"APT e DPKG do ambiente Debian. Atualizar lista sincroniza os índices; Atualizações mostra novas versões dos pacotes instalados. Instalação, atualização e remoção nesta central.",13,0xffc0cfde));
-            search=new EditText(a);search.setSingleLine(true);search.setHint("Pesquisar pacotes");search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);EliteDialogs.field(search);
+            search=new EditText(a);search.setSingleLine(true);search.setHint("Pesquisar pacotes automaticamente");search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);EliteDialogs.field(search);
             content.addView(search,new LinearLayout.LayoutParams(-1,-2));
-            LinearLayout queryBar=new LinearLayout(a);find=actionButton(a,"Pesquisar");updates=actionButton(a,"Atualizações");
-            pair(queryBar,find,updates);content.addView(queryBar);
+            updates=actionButton(a,"Atualizações");
+            content.addView(updates,new LinearLayout.LayoutParams(-1,-2));
             summary=label(a,"Consultando pacotes instalados…",13,0xff58b8ff);summary.setPadding(0,dp(a,6),0,dp(a,4));summary.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);content.addView(summary);
             status=label(a,(operationStatus==null?"":operationStatus+"\n")+(admin?"As alterações usam o APT real.":"Conta sem privilégios administrativos: somente consulta."),12,0xfff2c778);
             status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);content.addView(status);
@@ -142,9 +144,21 @@ public final class PackageCatalogDialog {
             dialog.setOnShowListener(d->{dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);content.requestFocus();
                 if(backgroundChange!=null&&backgroundChange.state()!=null&&backgroundChange.state().running){busy=true;enabled();showProgress();}else load("",false);});
             dialog.setOnDismissListener(d->{closed=true;changeHandler.removeCallbacksAndMessages(null);if(child!=null)child.dismiss();worker.shutdownNow();});
-            find.setOnClickListener(v->load(search.getText().toString().trim(),false));
-            updates.setOnClickListener(v->load("",true));
-            search.setOnEditorActionListener((v,action,event)->{if(action==EditorInfo.IME_ACTION_SEARCH){load(search.getText().toString().trim(),false);return true;}return false;});
+            search.addTextChangedListener(new android.text.TextWatcher(){
+                public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+                public void onTextChanged(CharSequence s,int start,int before,int count){if(!suppressSearch)scheduleSearch(350);}
+                public void afterTextChanged(android.text.Editable s){}
+            });
+            updates.setOnClickListener(v->{
+                if(closed||busy||searchPending)return;
+                suppressSearch=true;
+                try{search.setText("");}finally{suppressSearch=false;}
+                load("",true);
+            });
+            search.setOnEditorActionListener((v,action,event)->{
+                if(action==EditorInfo.IME_ACTION_SEARCH){scheduleSearch(0);return true;}
+                return false;
+            });
             refresh.setOnClickListener(v->{if(backgroundChange!=null)confirmRefresh();});
             verify.setOnClickListener(v->confirmIntegrated(Change.CHECK,"",null,"Verificar integridade?","O DPKG verificará configurações pendentes e o APT verificará dependências. Nenhum pacote será instalado, removido ou reparado. Uma pendência existente será mantida até recuperação validada.","Verificar"));
             recover.setOnClickListener(v->confirmIntegrated(Change.RECOVER,"",null,"Recuperar operação?","O DPKG tentará concluir configurações pendentes. O APT poderá instalar dependências necessárias, sem remoções automáticas. A operação será verificada antes de liberar novas alterações.","Recuperar"));
@@ -154,14 +168,40 @@ public final class PackageCatalogDialog {
         void pair(LinearLayout row,Button left,Button right){
             row.addView(left,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.leftMargin=dp(activity,8);row.addView(right,p);
         }
-        void enabled(){find.setEnabled(!busy);updates.setEnabled(!busy);search.setEnabled(!busy);list.setEnabled(!busy);refresh.setEnabled(!busy&&admin&&backgroundChange!=null);verify.setEnabled(!busy&&admin&&backgroundChange!=null);recover.setEnabled(!busy&&admin&&backgroundChange!=null);}
+        void enabled(){
+            boolean idle=!busy&&!searchPending;
+            updates.setEnabled(idle);search.setEnabled(!busy||querying);list.setEnabled(idle);
+            refresh.setEnabled(idle&&admin&&backgroundChange!=null);verify.setEnabled(idle&&admin&&backgroundChange!=null);
+            recover.setEnabled(idle&&admin&&backgroundChange!=null);
+        }
+        void scheduleSearch(long delay){
+            if(closed||(busy&&!querying))return;
+            queryGeneration++;updatesView=false;searchPending=true;debounceReady=false;
+            changeHandler.removeCallbacks(autoSearch);
+            rows=Collections.emptyList();adapter.notifyDataSetChanged();
+            summary.setText("Preparando pesquisa…");enabled();
+            changeHandler.postDelayed(autoSearch,delay);
+        }
+        void drainSearch(){
+            if(closed||busy||!searchPending||!debounceReady)return;
+            searchPending=false;
+            String term=search.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+            if(!term.isEmpty()&&!term.matches("[a-z0-9][a-z0-9+.-]{1,79}")){
+                summary.setText(term.length()==1?"Digite pelo menos dois caracteres.":"Use um nome de pacote válido (até 80 caracteres).");
+                status.setText(operationContext());enabled();return;
+            }
+            load(term,false);
+        }
         String operationContext(){
             ChangeState latest=backgroundChange==null?null:backgroundChange.state();
             if(latest==null)return initialStatus;
             return "Última operação: "+latest.stage+"\n"+(admin?"As alterações usam o APT real.":"Conta sem privilégios administrativos: somente consulta.");
         }
         void load(String term,boolean onlyUpdates){
-            if(closed||busy)return;busy=true;lastTerm=term;updatesView=onlyUpdates;enabled();status.setText(operationContext());summary.setText(onlyUpdates?"Verificando atualizações dos pacotes…":"Consultando APT e DPKG…");
+            if(closed||busy)return;
+            busy=true;querying=true;updatesView=onlyUpdates;final long generation=++queryGeneration;
+            enabled();status.setText(operationContext());
+            summary.setText(onlyUpdates?"Verificando atualizações dos pacotes…":"Consultando APT e DPKG…");
             worker.execute(()->{try{
                 List<Item> result=source.query(term,onlyUpdates);
                 String observation=null;
@@ -171,11 +211,18 @@ public final class PackageCatalogDialog {
                 }
                 final String indexNote=observation;
                 activity.runOnUiThread(()->{
-                    if(closed)return;rows=result.size()>200?result.subList(0,200):result;adapter.notifyDataSetChanged();
+                    if(closed)return;busy=false;querying=false;
+                    if(generation!=queryGeneration){enabled();drainSearch();return;}
+                    rows=result.size()>200?result.subList(0,200):result;adapter.notifyDataSetChanged();
                     status.setText(operationContext()+(indexNote==null?"":"\n"+indexNote));
-                    summary.setText((onlyUpdates?"Atualizações nos índices locais: ":term.isEmpty()?"Pacotes instalados: ":"Resultados: ")+result.size()+(result.size()>200?" (refine a busca; exibindo 200)":""));busy=false;enabled();
+                    summary.setText((onlyUpdates?"Atualizações nos índices locais: ":term.isEmpty()?"Pacotes instalados: ":"Resultados: ")+result.size()+(result.size()>200?" (refine a busca; exibindo 200)":""));
+                    enabled();
                 });
-            }catch(IOException|RuntimeException e){failed(e);}});
+            }catch(IOException|RuntimeException e){activity.runOnUiThread(()->{
+                if(closed)return;busy=false;querying=false;
+                if(generation!=queryGeneration){enabled();drainSearch();return;}
+                failed(e);
+            });}});
         }
         void failed(Exception e){activity.runOnUiThread(()->{if(closed)return;busy=false;rows=Collections.emptyList();adapter.notifyDataSetChanged();summary.setText("Consulta indisponível");status.setText("Falha: "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage())+"\n"+operationContext());enabled();});}
         void details(Item item){
@@ -293,7 +340,7 @@ public final class PackageCatalogDialog {
             body.addView(scroll,new LinearLayout.LayoutParams(-1,Math.min(dp(activity,240),activity.getResources().getDisplayMetrics().heightPixels/3)));
             AlertDialog progressDialog=EliteDialogs.builder(activity).setTitle("Gerenciador de pacotes").setView(body).setPositiveButton("Fechar",null).create();
             child=progressDialog;progressDialog.setCancelable(false);progressDialog.setCanceledOnTouchOutside(false);
-            progressDialog.setOnDismissListener(d->{changeHandler.removeCallbacksAndMessages(null);if(!closed){busy=false;enabled();load(lastTerm,updatesView);}});
+            progressDialog.setOnDismissListener(d->{changeHandler.removeCallbacksAndMessages(null);if(!closed){busy=false;enabled();if(updatesView)load("",true);else scheduleSearch(0);}});
             progressDialog.show();
             Runnable observe=new Runnable(){public void run(){
                 if(closed||!progressDialog.isShowing())return;

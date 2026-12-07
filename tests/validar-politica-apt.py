@@ -15,11 +15,17 @@ catalog=(source_root/"android/java/com/terminal/elite/product/PackageCatalogDial
 activity=(source_root/"android/debiantest/java/com/terminal/elite/debian/test/DebianTestActivity.java").read_text()
 assert "operation.run(" not in catalog and "Abrir no terminal" not in catalog
 assert "startPackageOperation(" not in activity[activity.index("case PACKAGES:"):activity.index("case STORAGE:",activity.index("case PACKAGES:"))]
-for route in ("find.setOnClickListener(v->load(", 'updates.setOnClickListener(v->load("",true))',
+for route in ("search.addTextChangedListener(", "scheduleSearch(350)", 'load("",true);',
               "confirmRefresh()", "confirmIntegrated(Change.CHECK", "confirmIntegrated(Change.RECOVER",
               "Change.INSTALL", "Change.UPGRADE", "Change.REMOVE"):
     assert route in catalog, route
+assert 'actionButton(a,"Pesquisar")' not in catalog
+assert "search.setEnabled(!busy||querying)" in catalog
+assert "changeHandler.removeCallbacks(autoSearch)" in catalog
+assert catalog.count("generation!=queryGeneration") == 2
+assert "if(closed||busy||!searchPending||!debounceReady)return;" in catalog
 print("ELITE_APT_UI_ROUTING_OK",flush=True)
+print("ELITE_APT_LIVE_SEARCH_ROUTING_OK",flush=True)
 image, java = sys.argv[1:]
 def policy(mode):
     return subprocess.check_output(["java","-cp",java,"com.terminal.elite.debian.DebianAptPolicySmoke",mode]).decode().rstrip("\0").split("\0")
