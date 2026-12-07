@@ -219,6 +219,7 @@ jobs:
           if ! cmp "$RUNNER_TEMP/elite-tree-1.tsv" "$RUNNER_TEMP/elite-tree-2.tsv"; then
             diff -u "$RUNNER_TEMP/elite-tree-1.tsv" "$RUNNER_TEMP/elite-tree-2.tsv" | head -120 || true
             echo ELITE_REPRODUCIBILITY_DIFFERENCE
+            exit 1
           else
             cmp "$RUNNER_TEMP/rootfs-linux-elite-candidate-1.tar.gz" "$RUNNER_TEMP/rootfs-linux-elite-candidate-2.tar.gz"
             echo ELITE_INDEPENDENT_BUILDS_IDENTICAL
@@ -246,3 +247,107 @@ jobs:
           PY
           # No APK build, signing, release, external upload or device operation.
           # Candidate is ephemeral; retain only CI evidence until integration approval.
+      - name: Conferir manifesto e executar imagem final offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/elite-rootfs-build-1.log" "$RUNNER_TEMP/elite-rootfs-build-2.log" <<'PY'
+          import json,sys
+          lock=json.load(open("scripts/linux-elite-source-lock.json"))
+          expected={p["binary"]:(p["version"],p["source"],p["source_version"],p["copyright_sha256"]) for p in lock["packages"]}
+          assert len(expected)==138
+          for filename in sys.argv[1:]:
+              src={}; notices={}
+              for line in open(filename):
+                  if line.startswith("SOURCE\t"):
+                      _,n,v,s,sv=line.rstrip("\n").split("\t")
+                      src[n]=(v,s,sv)
+                  elif line.startswith("COPYRIGHT\t"):
+                      _,n,h=line.rstrip("\n").split("\t")
+                      notices[n]=h.split()[0]
+                  elif line.startswith("COPYRIGHT_MISSING\t"):
+                      raise RuntimeError(line)
+              assert set(src)==set(notices)==set(expected)
+              assert {n:(*v,notices[n]) for n,v in src.items()}==expected
+          print("ELITE_SOURCE_AND_COPYRIGHT_LOCK_OK",len(expected))
+          PY
+          printf '%s  %s\n' 724354a37dfc3f96c131112294a0a9443262dbda9a1b1b354ad9c2ef401a0394 "$RUNNER_TEMP/rootfs-linux-elite-level9.tar.gz" | sha256sum -c -
+          docker import --platform linux/arm64 "$RUNNER_TEMP/rootfs-linux-elite-level9.tar.gz" elite-rootfs-final:local
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges elite-rootfs-final:local /bin/bash -se <<'GUEST'
+          set -euo pipefail
+          test -z "$(dpkg --audit)"
+          apt-get check
+          test "$(dpkg-query -W -f='${db:Status-Abbrev}\n' | grep -c '^ii ')" = 138
+          GUEST
+          docker run --rm --network none --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges --env HOME=/tmp --env TERM=xterm-256color elite-rootfs-final:local /bin/bash -se <<'GUEST'
+          set -euo pipefail
+          test "$(id -u)" = 1000
+          free -h
+          ps -p $$ -o pid,comm
+          top -b -n1 | sed -n '1,12p'
+          vmstat 1 2
+          uptime
+          htop --version
+          fastfetch --version
+          d=$(mktemp -d)
+          cd "$d"
+          git init -q
+          git -c user.name=Elite -c user.email=elite@example.invalid commit --allow-empty -qm smoke
+          test "$(git rev-list --count HEAD)" = 1
+          printf '{"ok":true}\n' > test.json
+          jq -e '.ok==true' test.json
+          zip -q test.zip test.json
+          unzip -tq test.zip
+          file test.json
+          tree -L 1
+          nano --version
+          curl --version
+          wget --version | sed -n '1p'
+          ssh -V
+          echo ELITE_FINAL_OFFLINE_UNPRIVILEGED_OK
+          GUEST
+      - name: Verificar fontes correspondentes em indices Debian autenticados
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -c 'import json; r=json.load(open("scripts/linux-elite-source-lock.json")); d={}; [(d.__setitem__((p["source"],p["source_version"]),d.get((p["source"],p["source_version"]),False) or p["changed"])) for p in r["packages"]]; print("\n".join("\t".join((s,v,"changed" if changed else "base")) for (s,v),changed in sorted(d.items())))' > "$RUNNER_TEMP/elite-source-pairs.tsv"
+          docker run --rm -i --env ELITE_SOURCES="$(cat "$RUNNER_TEMP/elite-source-pairs.tsv")" --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges elite-rootfs-base:local /bin/bash -se <<'GUEST'
+          set -euo pipefail
+          export LC_ALL=C
+          keyring=/usr/share/keyrings/debian-archive-keyring.gpg
+          test -s "$keyring"
+          printf 'deb-src [signed-by=%s] http://deb.debian.org/debian trixie main\ndeb-src [signed-by=%s] http://deb.debian.org/debian trixie-updates main\ndeb-src [signed-by=%s] http://deb.debian.org/debian-security trixie-security main\n' "$keyring" "$keyring" "$keyring" > /tmp/elite-sources.list
+          opts=(-o Dir::Etc::sourcelist=/tmp/elite-sources.list -o Dir::Etc::sourceparts=- -o Acquire::AllowInsecureRepositories=false -o Acquire::AllowDowngradeToInsecureRepositories=false)
+          apt-get "${opts[@]}" -o APT::Update::Error-Mode=any update
+          sha256sum /var/lib/apt/lists/*InRelease
+          total=0; changed=0; missing=0
+          while IFS=$'\t' read -r src ver kind; do
+            test -n "$src" && test -n "$ver"
+            total=$((total+1))
+            stanza=$(apt-cache "${opts[@]}" showsrc --only-source "$src" 2>/dev/null | awk -v v="$ver" 'BEGIN{RS="";FS="\n"} {for(i=1;i<=NF;i++) if($i=="Version: " v && !found){print;found=1}}' || true)
+            if test -z "$stanza"; then
+              printf 'SOURCE_INDEX_MISSING\t%s\t%s\t%s\n' "$src" "$ver" "$kind"
+              missing=$((missing+1))
+              test "$kind" != changed
+              continue
+            fi
+            printf 'SOURCE_INDEX_OK\t%s\t%s\t%s\n' "$src" "$ver" "$kind"
+            printf '%s\n' "$stanza" | awk '/^Checksums-Sha256:/{f=1;next} f && /^ /{print "SOURCE_FILE\t"$1"\t"$2"\t"$3;next} f{exit}'
+            if test "$kind" = changed; then
+              changed=$((changed+1))
+              d=$(mktemp -d)
+              chmod 0755 "$d"
+              chown _apt "$d"
+              (cd "$d"; apt-get "${opts[@]}" -o APT::Get::AllowUnauthenticated=false source --download-only --only-source "$src=$ver"
+                printf '%s\n' "$stanza" | awk '/^Checksums-Sha256:/{f=1;next} f && /^ /{print $1"  "$3;next} f{exit}' > checksums
+                test -s checksums
+                sha256sum -c checksums
+              )
+              rm -rf -- "$d"
+              printf 'SOURCE_DOWNLOAD_OK\t%s\t%s\n' "$src" "$ver"
+            fi
+          done <<< "$ELITE_SOURCES"
+          test "$total" = 97
+          test "$changed" = 47
+          printf 'ELITE_SOURCE_INDEX_SUMMARY total=%s changed_verified=%s missing_base=%s\n' "$total" "$changed" "$missing"
+          GUEST
