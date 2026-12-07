@@ -128,6 +128,7 @@ for name,record in records.items():
 print("ELITE_OFFLINE_SECURITY_DEBS_PINNED_OK")
 SECURITY
     mapfile -t java_sources < <(find java/com/terminal/elite/engine android/java/com/terminal/elite/engine android/java/com/terminal/elite/debian android/debiantest/java -name '*.java' -print | sort)
+    java_sources+=(android/java/com/terminal/elite/packages/PackageQuerySocket.java)
     java_sources+=(android/java/com/terminal/elite/product/EliteAccountPanel.java android/java/com/terminal/elite/product/EliteSetupPanel.java android/java/com/terminal/elite/product/EliteDialogs.java android/java/com/terminal/elite/product/BlackNeonScreen.java android/java/com/terminal/elite/product/DirectoryPicker.java android/java/com/terminal/elite/product/StorageLocations.java android/java/com/terminal/elite/product/SecondaryScreens.java android/java/com/terminal/elite/product/PackageCatalogDialog.java)
     manifest=android/debiantest/AndroidManifest.xml
     if [[ "$variant" == offline ]]; then
