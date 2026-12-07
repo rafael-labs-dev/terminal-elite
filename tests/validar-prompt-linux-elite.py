@@ -88,17 +88,18 @@ def test(image, uid, mode, values):
            "no-new-privileges", "--env", "ELITE_PS1="+values["PS1"],
            "--env", "ELITE_PROMPT_COMMAND="+values["PROMPT_COMMAND"],
            image, "/bin/bash", "-c", FIXTURE, "fixture", mode, login]
-    result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             text=True, encoding="utf-8", timeout=45)
     out = result.stdout
+    prompt_output = result.stderr
     def require(ok, label):
         if not ok:
-            raise AssertionError(f"{image} uid={uid} {mode} {label}\n{out}")
+            raise AssertionError(f"{image} uid={uid} {mode} {label}\nSTDOUT:\n{out}\nSTDERR:\n{prompt_output}")
     def marker(value):
         return value in out.splitlines()
     require(result.returncode == 0, "shell failed")
-    require("\x1b[96m" in out and "\x1b[1;97m" in out and "\x1b[94m" in out, "ANSI palette")
-    visible = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", out)
+    require("\x1b[96m" in prompt_output and "\x1b[1;97m" in prompt_output and "\x1b[94m" in prompt_output, "ANSI palette")
+    visible = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", prompt_output)
     require("╭─ Terminal Elite ◆ /tmp/tmp." in visible and
             "╭─ Terminal Elite ◆ /tmp\n╰─ ⟫ " in visible, "two-line dynamic prompt")
     require("WRONG_PROMPT" not in visible, "approved PS1 overridden")
