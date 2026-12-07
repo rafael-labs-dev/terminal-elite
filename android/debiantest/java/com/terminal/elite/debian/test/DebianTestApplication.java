@@ -158,7 +158,8 @@ public final class DebianTestApplication extends Application implements androidx
         boolean installing=change==com.terminal.elite.product.PackageCatalogDialog.Change.INSTALL;
         try{
             requireUnfrozen();
-            if(packagePreparing||(packageOperation!=null&&!packageOperation.controller().isTerminated()))
+            requireAccountStable();
+            if(packageOperationActive())
                 throw new IOException("Já existe uma operação APT nesta central");
             requireNoPendingPackage();
             terminalPackageStatus=null;
@@ -187,6 +188,10 @@ public final class DebianTestApplication extends Application implements androidx
     }
 
     private boolean packagePreparing;
+    private boolean accountOperationActive(){return accountWork!=null&&!accountWork.success&&!accountWork.failed;}
+    private void requireAccountStable()throws IOException{
+        if(accountOperationActive())throw new IOException("Conclua a configuração da conta antes de operar o APT.");
+    }
     public synchronized boolean packageOperationActive(){
         return packagePreparing||(packageOperation!=null&&!packageOperation.controller().isTerminated());
     }
@@ -194,7 +199,8 @@ public final class DebianTestApplication extends Application implements androidx
         if("remove".equals(action))throw new IOException("Use a remoção em segundo plano da central");
         synchronized(this){
             requireUnfrozen();
-            if(packagePreparing||(packageOperation!=null&&!packageOperation.controller().isTerminated()))throw new IOException("Já existe uma operação APT nesta central");
+            requireAccountStable();
+            if(packageOperationActive())throw new IOException("Já existe uma operação APT nesta central");
             packagePreparing=true;
             changeState=null;terminalPackageStatus=null;
         }
@@ -227,18 +233,31 @@ public final class DebianTestApplication extends Application implements androidx
             synchronized(this){
                 if(Thread.currentThread().isInterrupted())throw new IOException("Preparação interrompida");
                 long previous=registry.selectedId();
-                packageOperation=registry.create("APT — "+(name.isEmpty()?action:name),r.executable(),args,r.environment(),r.work().getPath(),24,80);
-                paths.put(packageOperation.id(),cwd);
-                checkReturns.keySet().removeIf(id->registry.get(id)==null);
-                if("check".equals(action))checkReturns.put(packageOperation.id(),previous);
+                final java.util.concurrent.CountDownLatch launched=new java.util.concurrent.CountDownLatch(1);
+                final SessionRegistry.Entry[] owned={null};
                 if(record!=null){
                     final DebianPackageJournal.Entry registered=record;
                     final boolean recovery=recovering;
-                    final SessionRegistry.Entry operation=packageOperation;
-                    terminalPackageStatus="Operação APT em execução. Consulte a sessão.";
-                    new Thread(()->finishPackageOperation(operation,registered,recovery,service),"elite-apt-journal-owner").start();
-                    watching=true;
+                    // Start the owner before any native launch. A failed Thread.start()
+                    // must never leave a running transaction without a watcher.
+                    new Thread(()->{
+                        boolean interrupted=false;
+                        for(;;)try{launched.await();break;}catch(InterruptedException e){interrupted=true;}
+                        try{
+                            if(owned[0]!=null)finishPackageOperation(owned[0],registered,recovery,service);
+                        }finally{if(interrupted)Thread.currentThread().interrupt();}
+                    },"elite-apt-journal-owner").start();
                 }
+                try{
+                    packageOperation=registry.create("APT — "+(name.isEmpty()?action:name),r.executable(),args,r.environment(),r.work().getPath(),24,80);
+                    if(record!=null){
+                        owned[0]=packageOperation;watching=true;
+                        terminalPackageStatus="Operação APT em execução. Consulte a sessão.";
+                    }
+                    paths.put(packageOperation.id(),cwd);
+                    checkReturns.keySet().removeIf(id->registry.get(id)==null);
+                    if("check".equals(action))checkReturns.put(packageOperation.id(),previous);
+                }finally{launched.countDown();}
             }
         }finally{
             if(!watching){
@@ -318,7 +337,11 @@ public final class DebianTestApplication extends Application implements androidx
     }
     public synchronized void clearAccountWork(){if(accountWork!=null&&(accountWork.success||accountWork.failed))accountWork=null;}
     public synchronized void applyAccount(String name,char[] secret,boolean admin,boolean passwordless,boolean standard,boolean home,DebianRemote.Options options){
-        if(updateFrozen||(accountWork!=null&&!accountWork.success&&!accountWork.failed)){java.util.Arrays.fill(secret,'\0');return;}
+        if(updateFrozen||accountOperationActive()||packageOperationActive()){
+            java.util.Arrays.fill(secret,'\0');
+            if(!accountOperationActive())accountWork=new AccountWork(0,"Conclua a atualização ou operação APT antes de alterar a conta.",false,true);
+            return;
+        }
         accountWork=new AccountWork(0,"Preparando configuração",false,false);
         new Thread(()->{
             try{
