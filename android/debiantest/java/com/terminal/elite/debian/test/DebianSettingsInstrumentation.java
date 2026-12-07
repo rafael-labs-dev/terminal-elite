@@ -46,7 +46,7 @@ public final class DebianSettingsInstrumentation extends Instrumentation {
         runOnMainSync(()->{
             View root=dialog(a).getWindow().getDecorView();
             SeekBar font=(SeekBar)find(root,"Tamanho da fonte",true);
-            check(font.getMax()==12,"Font slider maximum");font.setProgress(font.getMax());
+            if(font==null||font.getMax()!=12)throw new AssertionError("Font slider maximum");font.setProgress(font.getMax());
             ((SeekBar)find(root,"Margem horizontal",true)).setProgress(9);
             ((SeekBar)find(root,"Tamanho das alças de seleção",true)).setProgress(32-TerminalView.HANDLE_MIN_DP);
             set(a,"Fonte monoespaçada do Android",true);set(a,"Cursor em bloco (desligado: contorno)",false);
