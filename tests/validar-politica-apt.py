@@ -94,7 +94,32 @@ dpkg-deb --root-owner-group --build /tmp/dependent /tmp/elite-dependent.deb''')
         assert live.returncode!=0 and "[Y/n]" in live.stdout and exact_removal_set(live.stdout)==approved
         marker("native_cascade_live_matches_simulation")
         assert run(cid,"dpkg-query","-W","-f=${db:Status-Status}","elite-dependent").stdout.strip()=="installed";marker("simulation_preserves_packages")
-        run(cid,"/bin/sh","-ec","dpkg -r elite-dependent; test \"$(cat /usr/share/elite-fixture/data)\" = preserve")
+        run(cid,"/bin/sh","-ec","printf preserve > /tmp/elite-user-sentinel")
+        # Read the real plan while the native APT process waits for consent.
+        # Send y only if the exact set is the one explicitly approved above.
+        with subprocess.Popen(["docker","exec","-i",cid,*policy("remove")],stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1) as owned:
+            prefix=""
+            try:
+                while len(prefix)<65536:
+                    ch=owned.stdout.read(1)
+                    if not ch:break
+                    prefix+=ch
+                    if prefix.endswith("[Y/n]"):break
+                matches=prefix.endswith("[Y/n]") and exact_removal_set(prefix)==approved
+                output,_=owned.communicate(input="y\n" if matches else "n\n",timeout=30)
+                print(prefix+output,flush=True)
+                assert matches and owned.returncode==0
+            finally:
+                if owned.poll() is None:
+                    owned.stdin.close()
+        for name in approved:
+            assert run(cid,"dpkg-query","-W","-f=${db:Status-Status}",name,ok=False).stdout.strip()!="installed"
+        run(cid,"/bin/sh","-ec","test \"$(cat /tmp/elite-user-sentinel)\" = preserve")
+        run(cid,*policy("check"));marker("native_approved_cascade_removal")
+        # Restore only the disposable target for the later upgrade tests.
+        run(cid,*policy("install")[:-1],"/tmp/elite-fixture.deb")
+        run(cid,"/bin/sh","-ec","test \"$(cat /usr/share/elite-fixture/data)\" = preserve")
         run(cid,"/bin/sh","-ec",'''sed -i 's/Package: elite-conflict/Package: elite-fixture/; s/Version: 1.0/Version: 2.0/; /^Conflicts:/d' /tmp/fixture/DEBIAN/control
 mv /tmp/fixture/usr/share/elite-conflict /tmp/fixture/usr/share/elite-fixture
 dpkg-deb --root-owner-group --build /tmp/fixture /tmp/elite-fixture-v2.deb
