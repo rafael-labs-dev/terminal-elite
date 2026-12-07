@@ -108,33 +108,41 @@ public final class HistoryBridgeSmoke {
         check(s.historyFrame()==null,"explicit close clears controller reference");
     }
     /* Exercise the expanded native/JNI budget with all eight workers.
-     * More than the former 512 KiB must be exported without rejecting
+     * More than the former 2 MiB must be exported without rejecting
      * the history frame, changing its order or mixing session output. */
     private static void expandedHistory() throws Exception {
         SessionController[] sessions=new SessionController[8];
         try {
             for(int i=0;i<sessions.length;i++)
                 sessions[i]=new SessionController("/bin/sh",new String[]{"sh","-c",
-                    "i=0; while [ \"$i\" -lt 600 ]; do printf 'S"+i+"_%04d_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM\\n' \"$i\"; i=$((i+1)); done"},
+                    "i=0; while [ \"$i\" -lt 2200 ]; do printf 'S"+i+"_%04d_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM\\n' \"$i\"; i=$((i+1)); done"},
                     ENV,"/",17,88);
             for(int i=0;i<sessions.length;i++) {
                 SessionController s=sessions[i];
                 check(s.awaitTermination(15000)&&s.state()==SessionController.State.EXITED,
                     "expanded history exit "+s.failure());
                 SessionController.HistoryFrame h=s.historyFrame();
-                check(h!=null&&h.historyRows()==458&&h.columns()==88,"expanded history dimensions");
-                String oldest=String.format("S%d_%04d_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM",i,126);
-                String newest=String.format("S%d_%04d_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM",i,599);
+                check(h!=null&&h.historyRows()==1833&&h.columns()==88,"expanded history dimensions");
+                String oldest=String.format("S%d_%04d_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM",i,351);
+                String newest=String.format("S%d_%04d_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM",i,2199);
                 for(int c=0;c<oldest.length();c++)
-                    check(h.codepoint(458,0,c)==oldest.charAt(c),"expanded history oldest "+i+" cell "+c);
+                    check(h.codepoint(1833,0,c)==oldest.charAt(c),"expanded history oldest "+i+" cell "+c);
                 for(int c=0;c<newest.length();c++)
                     check(h.codepoint(0,15,c)==newest.charAt(c),"expanded history newest "+i+" cell "+c);
+                TerminalSelection all=new TerminalSelection(TerminalSelection.document(s.frame(),h),0,0);
+                all.selectAll();
+                StringBuilder expected=new StringBuilder();
+                for(int n=351;n<=2199;n++){
+                    if(n>351)expected.append('\n');
+                    expected.append(String.format(java.util.Locale.ROOT,"S%d_%04d_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM",i,n));
+                }
+                check(all.text().equals(expected.toString()),"expanded full document exact "+i);
             }
         } finally {
             for(SessionController s:sessions)if(s!=null)s.close();
             for(SessionController s:sessions)if(s!=null)check(s.awaitTermination(5000),"worker cleanup");
         }
-        System.out.println("HISTORY_2M_JNI_8_SESSIONS_OK");
+        System.out.println("HISTORY_8M_JNI_8_SESSIONS_OK");
     }
     public static void main(String[] args) throws Exception {
         nativeBridge();unicodeBridge();sgrBridge();controller();expandedHistory();

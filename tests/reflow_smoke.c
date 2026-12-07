@@ -184,7 +184,7 @@ int main(void) {
     s=elite_screen_create(2,80);assert(s);
     for(unsigned i=0;i<1000;++i) feed(s,"0123456789\r\n");
     s=resize(s,2,2);
-    assert(elite_screen_history_count(s)<=1000);
+    assert(elite_screen_history_count(s)<=ELITE_HISTORY_LINE_LIMIT);
     row(s,0,"89");row(s,1,"  ");pos(s,1,0);
     s=resize(s,2,80);row(s,0,"0123456789                                                                      ");
     pos(s,1,0);

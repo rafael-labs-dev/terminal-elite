@@ -238,8 +238,8 @@ void elite_screen_cursor(const struct elite_screen *s, unsigned *row, unsigned *
 
 static unsigned min(unsigned a, unsigned b) { return a < b ? a : b; }
 
-/* Lazily allocate a bounded primary-buffer history. At most 2 MiB
- * of cells and at most 1000 physical lines per screen. No UI dependency. */
+/* Lazily allocate a bounded primary-buffer history. At most 8 MiB
+ * of cells and at most 4000 physical lines per screen. No UI dependency. */
 static unsigned history_limit(unsigned columns) {
     return min(ELITE_HISTORY_LINE_LIMIT, (unsigned)ELITE_HISTORY_BYTE_LIMIT / (columns * sizeof(struct elite_cell)));
 }

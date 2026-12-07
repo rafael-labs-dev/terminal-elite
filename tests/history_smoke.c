@@ -33,18 +33,18 @@ int main(void) {
     feed(s,"\033[3J");assert(elite_screen_history_count(s)==0);
     elite_screen_destroy(s);
     s=elite_screen_create(1,1);assert(s);
-    for(unsigned i=0;i<1200;i++){
+    for(unsigned i=0;i<4200;i++){
         char text[3]={(char)('A'+i%26),'\n',0};feed(s,text);
     }
-    assert(elite_screen_history_count(s)==1000);
-    char first[2]={(char)('A'+200%26),0},last[2]={(char)('A'+1199%26),0};
-    line(s,0,first);line(s,999,last);assert(!elite_screen_history_row(s,1000));
+    assert(elite_screen_history_count(s)==ELITE_HISTORY_LINE_LIMIT);
+    char first[2]={(char)('A'+200%26),0},last[2]={(char)('A'+4199%26),0};
+    line(s,0,first);line(s,ELITE_HISTORY_LINE_LIMIT-1,last);assert(!elite_screen_history_row(s,ELITE_HISTORY_LINE_LIMIT));
     n=elite_screen_resize_copy(s,1,512);assert(n);
     unsigned expected=ELITE_HISTORY_BYTE_LIMIT/(512U*sizeof(struct elite_cell));
     assert(elite_screen_history_count(n)==expected);
     assert(elite_screen_history_row(n,expected-1)[0].codepoint==(uint32_t)last[0]);
-    assert(elite_screen_history_row(n,0)[0].codepoint==(uint32_t)('A'+(1200-expected)%26));
-    assert(elite_screen_history_count(s)==1000);
+    assert(elite_screen_history_row(n,0)[0].codepoint==(uint32_t)('A'+(4200-expected)%26));
+    assert(elite_screen_history_count(s)==ELITE_HISTORY_LINE_LIMIT);
     elite_screen_destroy(s);elite_screen_destroy(n);
     assert(elite_screen_history_count(NULL)==0 && !elite_screen_history_row(NULL,0));
     puts("History: lazy bounded ring, eviction, colors, alternate isolation, margins, clear and resize passed.");

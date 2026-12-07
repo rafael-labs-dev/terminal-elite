@@ -364,7 +364,7 @@ public final class TerminalView extends View {
             return true;
         }
         if(pendingHistory!=0) {
-            pendingLines=(int)Math.max(0,Math.min(1000L,(long)pendingLines+lines));
+            pendingLines=(int)Math.max(0,Math.min(NativeSession.HISTORY_LINE_LIMIT,(long)pendingLines+lines));
             if(pendingLines==0) resetHistory();
             return true;
         }
@@ -381,7 +381,7 @@ public final class TerminalView extends View {
         long request=session.requestHistory();
         if(request==0) return false;
         pendingHistory=request;
-        pendingLines=Math.min(lines,1000);
+        pendingLines=Math.min(lines,NativeSession.HISTORY_LINE_LIMIT);
         schedule();
         return true;
     }
@@ -503,7 +503,7 @@ public final class TerminalView extends View {
         if(manager==null) return copyUnavailable();
         String text=selection.text();
         if(text.isEmpty())return copyUnavailable();
-        if(text.length()>65536) {
+        if(text.length()>262144) {
             android.widget.Toast.makeText(getContext(),"Seleção muito extensa. Copie em partes.",android.widget.Toast.LENGTH_SHORT).show();
             return false;
         }
@@ -516,7 +516,7 @@ public final class TerminalView extends View {
             description.setExtras(extras);
         }
         try { manager.setPrimaryClip(clip); }
-        catch(SecurityException | IllegalStateException denied) { return copyUnavailable(); }
+        catch(SecurityException | IllegalStateException | android.os.BadParcelableException denied) { return copyUnavailable(); }
         if(selectedHistory!=null&&selectedBack>0){browsing=selectedHistory;historyBack=selectedBack;}
         clearSelection();
         return true;

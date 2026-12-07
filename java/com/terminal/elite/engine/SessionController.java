@@ -84,7 +84,7 @@ public final class SessionController implements AutoCloseable {
             if(cells==null || cells.length<5 || cells[0]<1 || cells[0]>512 ||
                cells[1]<1 || cells[1]>512 ||
                cells[2]<0 || cells[2]>=cells[0] || cells[3]<0 || cells[3]>=cells[1] ||
-               (cells[4]!=0 && cells[4]!=1) || (int)historyInfo<0 || (int)historyInfo>1000 ||
+               (cells[4]!=0 && cells[4]!=1) || (int)historyInfo<0 || (int)historyInfo>NativeSession.HISTORY_LINE_LIMIT ||
                (inputModes & ~7)!=0 ||
                cells.length!=5+cells[0]*cells[1]*NativeSession.CELL_FIELDS+cells[0])
                 throw new IllegalStateException("Invalid screen snapshot");
@@ -143,7 +143,7 @@ public final class SessionController implements AutoCloseable {
             this.request = request;
             if(historyCells.length < 2) throw new IllegalStateException("Missing history header");
             int n = historyCells[0];
-            if (n < 0 || n > 1000 || historyCells[1] != live.columns() ||
+            if (n < 0 || n > NativeSession.HISTORY_LINE_LIMIT || historyCells[1] != live.columns() ||
                 historyCells.length != 2 + n*live.columns()*NativeSession.CELL_FIELDS+n || n != live.historyRows())
                 throw new IllegalStateException("Invalid history snapshot");
         }
