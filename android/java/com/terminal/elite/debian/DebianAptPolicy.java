@@ -61,6 +61,64 @@ final class DebianAptPolicy {
         if(!seen&&!policy.trim().isEmpty())throw new java.io.IOException("Política APT sem candidato verificável");
         return candidate;
     }
+    static final class PolicyVersion {
+        final String installed,candidate;
+        PolicyVersion(String installed,String candidate){this.installed=installed;this.candidate=candidate;}
+    }
+    // apt-cache policy groups packages by its own canonical binary name.
+    // Never infer an update from a missing or inconsistent policy block.
+    static java.util.Map<String,PolicyVersion> policies(String output,java.util.Map<String,String> expected)throws java.io.IOException{
+        if(output==null||output.length()>1024*1024)throw new java.io.IOException("Política APT indisponível");
+        java.util.Map<String,PolicyVersion> result=new java.util.LinkedHashMap<>();
+        String name=null,installed=null,candidate=null;
+        boolean haveInstalled=false,haveCandidate=false;
+        for(String line:(output+"\nEND:").split("\n")){
+            if(line.isEmpty())continue;
+            if(!Character.isWhitespace(line.charAt(0))){
+                if(name!=null){
+                    if(!haveInstalled||!haveCandidate||!java.util.Objects.equals(expected.get(name),installed))
+                        throw new java.io.IOException("Inventário APT/DPKG divergente: "+name);
+                    if(result.put(name,new PolicyVersion(installed,candidate))!=null)
+                        throw new java.io.IOException("Política APT duplicada: "+name);
+                }
+                if(line.equals("END:")){name=null;continue;}
+                if(!line.endsWith(":"))throw new java.io.IOException("Cabeçalho APT inválido");
+                name=line.substring(0,line.length()-1);
+                if(!expected.containsKey(name))throw new java.io.IOException("Identidade APT inesperada: "+name);
+                installed=null;candidate=null;haveInstalled=false;haveCandidate=false;
+            }else{
+                String field=line.trim();
+                if(name==null)throw new java.io.IOException("Política APT sem pacote");
+                if(field.startsWith("Installed:")||field.startsWith("Candidate:")){
+                    boolean isInstalled=field.startsWith("Installed:");
+                    String v=field.substring(field.indexOf(':')+1).trim();
+                    if("(none)".equals(v))v=null;
+                    else if(!validVersion(v))throw new java.io.IOException("Versão APT inválida");
+                    if(isInstalled){
+                        if(haveInstalled)throw new java.io.IOException("Versão instalada ambígua");
+                        installed=v;haveInstalled=true;
+                    }else{
+                        if(haveCandidate)throw new java.io.IOException("Candidato ambíguo");
+                        candidate=v;haveCandidate=true;
+                    }
+                }
+            }
+        }
+        if(!result.keySet().equals(expected.keySet()))throw new java.io.IOException("Política APT incompleta");
+        return result;
+    }
+    static String[] compareCandidates(java.util.Map<String,PolicyVersion> versions){
+        List<String> args=new ArrayList<>(Arrays.asList("/bin/sh","-c",
+            "while [ \"$#\" -ge 3 ]; do /usr/bin/dpkg --compare-versions \"$2\" lt \"$3\"; rc=$?; case $rc in 0) printf '%s\\n' \"$1\";; 1) ;; *) exit \"$rc\";; esac; shift 3; done; test \"$#\" -eq 0",
+            "elite-apt-compare"));
+        for(java.util.Map.Entry<String,PolicyVersion> e:versions.entrySet()){
+            packageName(e.getKey());PolicyVersion v=e.getValue();
+            if(v.candidate==null||java.util.Objects.equals(v.installed,v.candidate))continue;
+            if(!validVersion(v.installed)||!validVersion(v.candidate))throw new IllegalArgumentException("Invalid Debian version");
+            Collections.addAll(args,e.getKey(),v.installed,v.candidate);
+        }
+        return args.toArray(new String[0]);
+    }
     static void requireUnchanged(String previous,String candidate,boolean protectedPackage,
             String actualPrevious,String actualCandidate,boolean actualProtected)throws java.io.IOException{
         if(!java.util.Objects.equals(previous,actualPrevious)||!java.util.Objects.equals(candidate,actualCandidate)||

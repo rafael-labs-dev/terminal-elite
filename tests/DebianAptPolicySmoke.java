@@ -19,6 +19,16 @@ public final class DebianAptPolicySmoke {
         }
     }
     public static void main(String[] args)throws Exception{
+        if(args.length>=3&&args[0].equals("batch-policy")){
+            Map<String,String> expected=new LinkedHashMap<>();
+            for(int i=1;i<args.length;i+=2)expected.put(args[i],args[i+1]);
+            try(java.util.Scanner in=new java.util.Scanner(System.in,"UTF-8")){
+                in.useDelimiter("\\A");
+                Map<String,DebianAptPolicy.PolicyVersion> policies=DebianAptPolicy.policies(in.hasNext()?in.next():"",expected);
+                for(String arg:DebianAptPolicy.compareCandidates(policies))System.out.print(arg+"\0");
+            }
+            return;
+        }
         if(args.length==1&&args[0].equals("candidate")){
             try(java.util.Scanner in=new java.util.Scanner(System.in,"UTF-8")){
                 in.useDelimiter("\\A");String v=DebianAptPolicy.candidate(in.hasNext()?in.next():"");
@@ -75,6 +85,16 @@ public final class DebianAptPolicySmoke {
             try{DebianAptPolicy.requireUnchanged("1.0","2.0",false,i==0?"1.1":"1.0",i==1?"3.0":"2.0",i==2);}
             catch(java.io.IOException e){refused=true;}
             check(refused,"changed_plan_"+i);
+        }
+        Map<String,String> expected=new LinkedHashMap<>();
+        expected.put("libc6:arm64","1:2.0~rc1-1");expected.put("apt","3.0");
+        String nativePolicy="libc6:arm64:\n  Installed: 1:2.0~rc1-1\n  Candidate: 1:2.0-1\n  Version table:\n     1:2.0-1 500\napt:\n  Installed: 3.0\n  Candidate: 3.0\n";
+        Map<String,DebianAptPolicy.PolicyVersion> policies=DebianAptPolicy.policies(nativePolicy,expected);
+        check(policies.size()==2&&"1:2.0-1".equals(policies.get("libc6:arm64").candidate),"batch_policy_multiarch");
+        check(Arrays.asList(DebianAptPolicy.compareCandidates(policies)).subList(4,7).equals(Arrays.asList("libc6:arm64","1:2.0~rc1-1","1:2.0-1")),"native_version_comparison_args");
+        for(String invalid:new String[]{nativePolicy.replace("Installed: 3.0","Installed: 3.1"),nativePolicy.substring(0,nativePolicy.indexOf("apt:\n")),nativePolicy+nativePolicy,nativePolicy.replace("libc6:arm64:","libc6:armhf:")}){
+            boolean refused=false;try{DebianAptPolicy.policies(invalid,expected);}catch(java.io.IOException e){refused=true;}
+            check(refused,"batch_policy_fail_closed_"+n);
         }
         System.out.println("ELITE_APT_POLICY_OK "+n);
     }

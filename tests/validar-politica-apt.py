@@ -109,6 +109,15 @@ apt-mark hold elite-fixture''')
         candidate=subprocess.check_output(["java","-cp",java,"com.terminal.elite.debian.DebianAptPolicySmoke","candidate"],input=policy_data,text=True).strip()
         actual=run(cid,"dpkg-query","-W","-f=${Version}","apt").stdout.strip()
         assert candidate==actual,(candidate,actual);marker("native_candidate_parser")
-        print("ELITE_APT_NATIVE_OK 20",flush=True)
+        # Compare the same native installed identities used by the product.
+        names=["apt","libc6:arm64"]
+        expected=[]
+        for name in names:
+            expected.extend([name,run(cid,"dpkg-query","-W","-f="+chr(36)+"{Version}",name).stdout.strip()])
+        data=run(cid,"/usr/bin/env","LC_ALL=C","apt-cache","policy",*names).stdout
+        compare=subprocess.check_output(["java","-cp",java,"com.terminal.elite.debian.DebianAptPolicySmoke","batch-policy",*expected],input=data,text=True).rstrip("\0").split("\0")
+        assert run(cid,*compare).stdout.strip()=="", "unexpected upgrade in offline image"
+        marker("native_batch_policy_multiarch")
+        print("ELITE_APT_NATIVE_OK 21",flush=True)
     finally:
         docker("rm","-f",cid,ok=False)

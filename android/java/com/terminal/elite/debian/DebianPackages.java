@@ -36,13 +36,32 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         require(term!=null&&(term.isEmpty()||term.matches("[a-z0-9][a-z0-9+.-]{1,79}")),"Use pelo menos dois caracteres do nome do pacote");
         Map<String,PackageCatalogDialog.Item> installed=installed();
         if(updates){
-            String data=nativeQuery("/usr/bin/apt","list","--upgradable");
             List<PackageCatalogDialog.Item> found=new ArrayList<>();
-            for(String line:data.split("\n")){
-                int slash=line.indexOf('/');
-                if(slash<1)continue;
-                PackageCatalogDialog.Item item=installed.get(line.substring(0,slash));
-                if(item!=null&&(term.isEmpty()||item.name.contains(term)))found.add(item);
+            List<String> names=new ArrayList<>(installed.keySet());
+            for(int offset=0;offset<names.size();offset+=32){
+                Map<String,String> expected=new LinkedHashMap<>();
+                List<String> args=new ArrayList<>(Arrays.asList("/usr/bin/apt-cache","policy"));
+                for(String name:names.subList(offset,Math.min(offset+32,names.size()))){
+                    expected.put(name,installed.get(name).installed);args.add(name);
+                }
+                String data=nativeQuery(args.toArray(new String[0]));
+                Map<String,DebianAptPolicy.PolicyVersion> policies=DebianAptPolicy.policies(data,expected);
+                String result=nativeQuery(DebianAptPolicy.compareCandidates(policies));
+                Set<String> seen=new HashSet<>();
+                for(String line:result.split("\\n")){
+                    if(line.isEmpty())continue;
+                    require(expected.containsKey(line)&&seen.add(line),"Comparação APT inválida");
+                    PackageCatalogDialog.Item item=installed.get(line);
+                    if(term.isEmpty()||item.name.contains(term))found.add(item);
+                }
+            }
+            // Refuse a stale view if the package inventory changed mid-query.
+            Map<String,PackageCatalogDialog.Item> after=installed();
+            require(after.keySet().equals(installed.keySet()),"Inventário alterado durante a consulta; tente novamente");
+            for(String name:installed.keySet()){
+                PackageCatalogDialog.Item before=installed.get(name),now=after.get(name);
+                require(Objects.equals(before.installed,now.installed)&&before.protectedPackage==now.protectedPackage,
+                    "Inventário alterado durante a consulta; tente novamente");
             }
             return found;
         }
@@ -316,7 +335,10 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                     command.addAll(DebianAptPolicy.remove(name,false));
                 }else{
                     require(d.candidate!=null,"Nenhuma versão candidata disponível; atualize os índices");
-                    if("upgrade".equals(action))require(d.upgradable,"Nenhuma atualização individual disponível");
+                    if("upgrade".equals(action)){
+                        require(d.upgradable,"Nenhuma atualização individual disponível");
+                        require(!d.protectedPackage,"Pacote protegido ou retido; atualização individual bloqueada");
+                    }
                     if("install".equals(action))require(d.installed==null,"Pacote já instalado");
                     account.network();
                     command.addAll(DebianAptPolicy.install(name,d.candidate,"upgrade".equals(action),false));
