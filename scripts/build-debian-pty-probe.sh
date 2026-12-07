@@ -112,6 +112,11 @@ print("ELITE_SOURCE_NATIVE_CANDIDATE_HASHES_OK" if mode=="source-audit" else "EL
 NATIVE
 if [[ "$variant" == offline || "$variant" == ui || "$variant" == preview || "$variant" == audit || "$variant" == review ]]; then
     cp -a android/product/assets/. "$out/assets/"
+    # Package the candidate Linux monitor in the source-only audit. Do not
+    # activate it in the existing generation or change the approved rootfs.
+    if [[ "$input_mode" == source-audit ]]; then
+        python3 scripts/preparar-monitor-elite.py build "$out/assets/linux-elite" "${ELITE_MONITOR_CC:-aarch64-linux-gnu-gcc}"
+    fi
     python3 - "$ELITE_LAB/artifacts/debian-security-20261202" "$out/assets/security" <<'SECURITY'
 import sys,hashlib,json
 from pathlib import Path
@@ -287,6 +292,9 @@ with ZipFile(sys.argv[1]) as z:
   print('DEBIAN_MINIMAL_INVENTORY_OK',len(names))
 CHECK
 python3 scripts/verificar-dex-debian.py "$apk" "$variant"
+if [[ "$input_mode" == source-audit ]]; then
+    python3 scripts/preparar-monitor-elite.py verify "$apk"
+fi
 if [[ "$variant" == offline || "$variant" == ui || "$variant" == audit || "$variant" == preview || "$variant" == review ]]; then
     python3 scripts/auditar-apk-debian.py "$apk" --aapt2 "$tools/aapt2" --variant "$variant" --output "$out/security-inventory.json" --require-independent
 fi

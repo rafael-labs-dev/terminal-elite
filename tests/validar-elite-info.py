@@ -49,7 +49,8 @@ for image in sys.argv[1:]:
     check(image, "human", p.returncode==0 and "Elite System Monitor" in p.stdout.decode() and
           "heurística" in p.stdout.decode())
     p, _ = invoke(image, ["--help"])
-    check(image, "help", p.returncode==0 and b"elite-info" in p.stdout)
+    check(image, "help", p.returncode==0 and all(x in p.stdout.decode() for x in
+          ("elite-info --json", "elite-info --help", "schema 1", "orientativa", "indisponíveis")))
     p, _ = invoke(image, ["--bad"])
     check(image, "bad_argument", p.returncode==2 and not p.stdout)
     with tempfile.TemporaryDirectory() as tmp:

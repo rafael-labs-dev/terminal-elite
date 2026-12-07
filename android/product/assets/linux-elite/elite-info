@@ -9,7 +9,15 @@ case $# in
   0) ;;
   1) case "$1" in
        --json) format=json ;;
-       --help) printf '%s\n' 'Uso: elite-info [--json|--help]' 'Diagnóstico Linux sob demanda; sem root. Métricas Android adicionais dependem da integração nativa.'; exit 0 ;;
+       --help) printf '%s\n' \
+         'Elite System Monitor — diagnóstico sob demanda, sem root Android.' \
+         'Uso: elite-info [--json|--help]' \
+         '  elite-info         Mostra CPU, memória, armazenamento e recomendações.' \
+         '  elite-info --json  Retorna dados estruturados para scripts (schema 1).' \
+         '  elite-info --help  Mostra esta ajuda.' \
+         'Exemplo: elite-info --json | jq .recommendation' \
+         'As métricas Android dependem da integração nativa; dados indisponíveis são indicados.' \
+         'A recomendação de jobs é orientativa; não altera processos nem configurações.'; exit 0 ;;
        *) printf '%s\n' 'elite-info: argumento inválido' >&2; exit 2 ;;
      esac ;;
   *) printf '%s\n' 'elite-info: argumentos inválidos' >&2; exit 2 ;;
