@@ -61,6 +61,20 @@ final class DebianAptPolicy {
         if(!seen&&!policy.trim().isEmpty())throw new java.io.IOException("Política APT sem candidato verificável");
         return candidate;
     }
+    /** Map only equivalent native identities; never match a foreign architecture
+     * to an unqualified name, or silently choose between duplicate entries. */
+    static String installedIdentity(String name,java.util.Set<String> installed,String nativeArch)throws java.io.IOException{
+        packageName(name);
+        if(nativeArch==null||!nativeArch.matches("[a-z0-9][a-z0-9-]{0,31}"))throw new java.io.IOException("Arquitetura DPKG inválida");
+        String alias=null;
+        if(!name.contains(":"))alias=name+":"+nativeArch;
+        else if(name.endsWith(":"+nativeArch))alias=name.substring(0,name.lastIndexOf(':'));
+        if(installed.contains(name)){
+            if(alias!=null&&installed.contains(alias))throw new java.io.IOException("Identidade DPKG ambígua: "+name);
+            return name;
+        }
+        return alias!=null&&installed.contains(alias)?alias:null;
+    }
     static final class PolicyVersion {
         final String installed,candidate;
         PolicyVersion(String installed,String candidate){this.installed=installed;this.candidate=candidate;}
@@ -117,6 +131,14 @@ final class DebianAptPolicy {
         if(!result.keySet().equals(expected.keySet()))throw new java.io.IOException("Política APT incompleta");
         return result;
     }
+    static PolicyVersion detailPolicy(String output,String name,String installed,String nativeArch)throws java.io.IOException{
+        if(output!=null&&output.trim().isEmpty()&&installed==null)return new PolicyVersion(null,null);
+        // Uninstalled native :arch queries can also be printed without the
+        // qualifier. Use the same strict identity rules as the batch parser.
+        java.util.Map<String,String> expected=new java.util.LinkedHashMap<>();
+        expected.put(name,installed);
+        return policies(output,expected,nativeArch).get(name);
+    }
     static String[] compareCandidates(java.util.Map<String,PolicyVersion> versions){
         List<String> args=new ArrayList<>(Arrays.asList("/bin/sh","-c",
             "while [ \"$#\" -ge 3 ]; do /usr/bin/dpkg --compare-versions \"$2\" lt \"$3\"; rc=$?; case $rc in 0) printf '%s\\n' \"$1\";; 1) ;; *) exit \"$rc\";; esac; shift 3; done; test \"$#\" -eq 0",
@@ -150,10 +172,17 @@ final class DebianAptPolicy {
         Collections.addAll(a,"install","--",name+"="+candidate);
         return a;
     }
-    static boolean singleRemoval(String output,String name){
+    static boolean singleRemoval(String output,String name){return singleRemoval(output,name,null);}
+    static boolean singleRemoval(String output,String name,String nativeArch){
         java.util.regex.Matcher plan=java.util.regex.Pattern.compile(
             "(?m)^The following packages will be REMOVED:\\s*\\n((?:[ \\t]+[^\\n]+\\n)+)").matcher(output);
-        if(!plan.find()||!plan.group(1).trim().equals(name)||plan.find())return false;
+        if(!plan.find())return false;
+        String target=plan.group(1).trim();
+        boolean match=target.equals(name);
+        if(!match&&nativeArch!=null&&nativeArch.matches("[a-z0-9][a-z0-9-]{0,31}"))
+            match=(!target.contains(":")&&name.equals(target+":"+nativeArch))||
+                (!name.contains(":")&&target.equals(name+":"+nativeArch));
+        if(!match||plan.find())return false;
         return java.util.regex.Pattern.compile("(?m)^0 upgraded, 0 newly installed, 1 to remove and [0-9]+ not upgraded\\.$").matcher(output).find()
             &&!output.contains("WARNING:")&&!output.contains("essential packages");
     }

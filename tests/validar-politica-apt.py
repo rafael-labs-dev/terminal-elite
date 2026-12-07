@@ -127,6 +127,14 @@ apt-mark hold elite-fixture''')
             compare=subprocess.check_output(["java","-cp",java,"com.terminal.elite.debian.DebianAptPolicySmoke","batch-policy","arm64",*expected],input=data,text=True).rstrip("\0").split("\0")
             assert run(cid,*compare).stdout.strip()==""
         marker("native_entire_installed_catalog")
-        print("ELITE_APT_NATIVE_OK 22",flush=True)
+        data=run(cid,"/usr/bin/env","LC_ALL=C","apt-cache","policy","libc6:arm64").stdout
+        version=run(cid,"dpkg-query","-W","-f="+chr(36)+"{Version}","libc6:arm64").stdout.strip()
+        assert subprocess.check_output(["java","-cp",java,"com.terminal.elite.debian.DebianAptPolicySmoke","detail-policy","arm64","libc6:arm64",version],input=data,text=True).strip()==version
+        marker("native_detail_alias")
+        policy_fixture="elite-fixture:\n  Installed: 1:2.0~rc1-1\n  Candidate: 1:2.0-1\n"
+        compare=subprocess.check_output(["java","-cp",java,"com.terminal.elite.debian.DebianAptPolicySmoke","batch-policy","arm64","elite-fixture","1:2.0~rc1-1"],input=policy_fixture,text=True).rstrip("\0").split("\0")
+        assert run(cid,*compare).stdout.strip()=="elite-fixture"
+        marker("native_compare_epoch_tilde")
+        print("ELITE_APT_NATIVE_OK 24",flush=True)
     finally:
         docker("rm","-f",cid,ok=False)

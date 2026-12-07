@@ -32,12 +32,20 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         }
         return entries;
     }
+    private String nativeArchitecture()throws IOException{
+        String arch=nativeQuery("/usr/bin/dpkg","--print-architecture").trim();
+        require(arch.matches("[a-z0-9][a-z0-9-]{0,31}"),"Arquitetura DPKG inválida");return arch;
+    }
+    private String canonicalSelector(String name)throws IOException{
+        String canonical=DebianAptPolicy.installedIdentity(name,installed().keySet(),nativeArchitecture());
+        return canonical==null?name:canonical;
+    }
     @Override public List<PackageCatalogDialog.Item> query(String term,boolean updates)throws IOException{
         require(term!=null&&(term.isEmpty()||term.matches("[a-z0-9][a-z0-9+.-]{1,79}")),"Use pelo menos dois caracteres do nome do pacote");
         Map<String,PackageCatalogDialog.Item> installed=installed();
         if(updates){
             List<PackageCatalogDialog.Item> found=new ArrayList<>();
-            String nativeArch=nativeQuery("/usr/bin/dpkg","--print-architecture").trim();
+            String nativeArch=nativeArchitecture();
             List<String> names=new ArrayList<>(installed.keySet());
             for(int offset=0;offset<names.size();offset+=32){
                 Map<String,String> expected=new LinkedHashMap<>();
@@ -70,13 +78,15 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         String regex=term.replace(".","[.]").replace("+","[+]");
         String data=nativeQuery("/usr/bin/apt-cache","search","--names-only",regex);
         Map<String,PackageCatalogDialog.Item> found=new TreeMap<>();
+        String nativeArch=nativeArchitecture();
         for(String line:data.split("\n")){
             int separator=line.indexOf(" - ");
             if(separator<1)continue;
             String name=line.substring(0,separator);
             if(!validPackage(name)||!name.contains(term))continue;
-            PackageCatalogDialog.Item present=installed.get(name);
-            found.put(name,present!=null?present:new PackageCatalogDialog.Item(name,null,line.substring(separator+3),false));
+            String canonical=DebianAptPolicy.installedIdentity(name,installed.keySet(),nativeArch);
+            PackageCatalogDialog.Item present=canonical==null?null:installed.get(canonical);
+            found.put(present==null?name:present.name,present!=null?present:new PackageCatalogDialog.Item(name,null,line.substring(separator+3),false));
         }
         for(PackageCatalogDialog.Item item:installed.values())if(item.name.contains(term))found.put(item.name,item);
         List<PackageCatalogDialog.Item> ranked=new ArrayList<>(found.values());
@@ -85,10 +95,14 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
     }
     @Override public PackageCatalogDialog.Detail detail(String name)throws IOException{
         require(validPackage(name),"Nome de pacote inválido");
-        PackageCatalogDialog.Item present=installed().get(name);
-        String policy=nativeQuery("/usr/bin/apt-cache","policy",name);
-        String candidate=DebianAptPolicy.candidate(policy);
+        Map<String,PackageCatalogDialog.Item> inventory=installed();
+        String nativeArch=nativeArchitecture();
+        String canonical=DebianAptPolicy.installedIdentity(name,inventory.keySet(),nativeArch);
+        PackageCatalogDialog.Item present=canonical==null?null:inventory.get(canonical);
+        String selector=canonical==null?name:canonical;
+        String policy=nativeQuery("/usr/bin/apt-cache","policy",selector);
         String current=present==null?null:present.installed;
+        String candidate=DebianAptPolicy.detailPolicy(policy,selector,current,nativeArch).candidate;
         boolean upgradable=false;
         if(current!=null&&candidate!=null&&!current.equals(candidate)){
             String answer=nativeQuery("/bin/sh","-c",
@@ -128,6 +142,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         require(status.charAt(0)!='h',"Pacote retido pelo usuário; remova o hold explicitamente antes de atualizar");
     }
     private void revalidateDetail(String name,PackageCatalogDialog.Detail expected)throws IOException{
+        require(name.equals(canonicalSelector(name)),"Identidade do pacote alterada; revise o plano");
         PackageCatalogDialog.Detail actual=detail(name);
         DebianAptPolicy.requireUnchanged(expected.installed,expected.candidate,expected.protectedPackage,
             actual.installed,actual.candidate,actual.protectedPackage);
@@ -181,6 +196,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         java.util.concurrent.atomic.AtomicBoolean expired=new java.util.concurrent.atomic.AtomicBoolean(false);
         try{
             require(validPackage(name),"Nome de pacote inválido");
+            name=canonicalSelector(name);
             DebianAccount.Profile profile=account.current();
             require(profile==null||!profile.defaultUser||profile.admin,"A conta atual não possui privilégios administrativos");
             PackageCatalogDialog.Detail d=detail(name);
@@ -229,6 +245,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                 // Refuse by closing input; never signal a package process.
                 try{pending.getOutputStream().close();}catch(IOException ignored){}
             }},60,java.util.concurrent.TimeUnit.SECONDS);
+            String nativeArch=installing?null:nativeArchitecture();
             boolean approved=false,answered=false;
             int authPrompts=0;
             StringBuilder prefix=new StringBuilder(),chunk=new StringBuilder();
@@ -259,7 +276,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                             }
                         }
                         if(!installing&&(prefix.length()>=65536||(prefix.length()>=5&&prefix.substring(prefix.length()-5).equals("[Y/n]")))){
-                            approved=decision.compareAndSet(false,true)&&prefix.length()<65536&&singleRemoval(prefix.toString(),name);
+                            approved=decision.compareAndSet(false,true)&&prefix.length()<65536&&DebianAptPolicy.singleRemoval(prefix.toString(),name,nativeArch);
                             deadline.shutdownNow();
                             answered=true;
                             input.write((approved?"y\n":"n\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));input.flush();closeAptInput(input);
@@ -334,6 +351,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             case "recover":command.addAll(DebianAptPolicy.recover());break;
             case "install":case "upgrade":case "remove":
                 require(validPackage(name),"Nome de pacote inválido");
+                name=canonicalSelector(name);
                 PackageCatalogDialog.Detail d=detail(name);
                 snapshot=d;
                 previous=value(d.installed);candidate="remove".equals(action)?"":value(d.candidate);

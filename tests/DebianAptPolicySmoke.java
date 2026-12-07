@@ -19,6 +19,13 @@ public final class DebianAptPolicySmoke {
         }
     }
     public static void main(String[] args)throws Exception{
+        if(args.length==4&&args[0].equals("detail-policy")){
+            try(java.util.Scanner in=new java.util.Scanner(System.in,"UTF-8")){
+                in.useDelimiter("\\A");
+                System.out.print(DebianAptPolicy.detailPolicy(in.hasNext()?in.next():"",args[2],args[3],args[1]).candidate);
+            }
+            return;
+        }
         if(args.length>=4&&args.length%2==0&&args[0].equals("batch-policy")){
             Map<String,String> expected=new LinkedHashMap<>();
             for(int i=2;i<args.length;i+=2)expected.put(args[i],args[i+1]);
@@ -101,6 +108,26 @@ public final class DebianAptPolicySmoke {
         try{DebianAptPolicy.policies(nativePolicy.replace("libc6:arm64:","libc6:"),expected,"armhf");}
         catch(java.io.IOException e){foreignRefused=true;}
         check(foreignRefused,"foreign_alias_refused");
+        Set<String> nativeNames=new HashSet<>(Arrays.asList("libc6:arm64","libc6:armhf","apt"));
+        check("libc6:arm64".equals(DebianAptPolicy.installedIdentity("libc6",nativeNames,"arm64")),"search_native_alias");
+        check("libc6:armhf".equals(DebianAptPolicy.installedIdentity("libc6:armhf",nativeNames,"arm64")),"explicit_foreign_identity");
+        check("apt".equals(DebianAptPolicy.installedIdentity("apt:arm64",nativeNames,"arm64")),"explicit_native_alias");
+        check(DebianAptPolicy.installedIdentity("apt:armhf",nativeNames,"arm64")==null,"foreign_not_native");
+        check(DebianAptPolicy.installedIdentity("libc6",Collections.singleton("libc6:armhf"),"arm64")==null,"foreign_only_not_native");
+        boolean ambiguous=false;
+        try{DebianAptPolicy.installedIdentity("apt",new HashSet<>(Arrays.asList("apt","apt:arm64")),"arm64");}
+        catch(java.io.IOException e){ambiguous=true;}
+        check(ambiguous,"ambiguous_inventory_refused");
+        String detail="libc6:\n  Installed: 1.0\n  Candidate: 2.0\n";
+        check("2.0".equals(DebianAptPolicy.detailPolicy(detail,"libc6:arm64","1.0","arm64").candidate),"detail_native_alias");
+        check(DebianAptPolicy.detailPolicy("","unknown-pkg",null,"arm64").candidate==null,"detail_unknown");
+        boolean divergent=false;try{DebianAptPolicy.detailPolicy(detail,"libc6:arm64",null,"arm64");}
+        catch(java.io.IOException e){divergent=true;}
+        check(divergent,"detail_detects_installed_race");
+        String removal="The following packages will be REMOVED:\n  libc6\n0 upgraded, 0 newly installed, 1 to remove and 0 not upgraded.\n";
+        check(DebianAptPolicy.singleRemoval(removal,"libc6:arm64","arm64"),"native_removal_alias");
+        check(!DebianAptPolicy.singleRemoval(removal,"libc6:armhf","arm64"),"foreign_removal_refused");
+        check(!DebianAptPolicy.singleRemoval(removal.replace("  libc6\n","  libc6 apt\n"),"libc6:arm64","arm64"),"alias_no_cascade");
         System.out.println("ELITE_APT_POLICY_OK "+n);
     }
 }
