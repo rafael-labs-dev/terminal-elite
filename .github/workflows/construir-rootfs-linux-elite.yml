@@ -32,7 +32,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["schema"]==1 and r["architecture"]=="arm64" and len(r["packages"])==65; print("\n".join(sorted(x["sha256"]+"  "+x["filename"] for x in r["packages"])))' scripts/linux-elite-package-lock.json > "$RUNNER_TEMP/elite-lock.sha256"
-          docker run --mount "type=bind,source=$RUNNER_TEMP/elite-lock.sha256,target=/tmp/elite-lock.sha256,readonly" --name elite-rootfs-candidate -i --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETUID --cap-add SETGID --cap-add SYS_CHROOT --cap-add KILL --security-opt no-new-privileges --env DEBIAN_FRONTEND=noninteractive elite-rootfs-base:local /bin/bash -se <<'GUEST' | tee "$RUNNER_TEMP/elite-rootfs-build.log"
+          docker run --env ELITE_LOCK="$(cat "$RUNNER_TEMP/elite-lock.sha256")" --name elite-rootfs-candidate -i --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETUID --cap-add SETGID --cap-add SYS_CHROOT --cap-add KILL --security-opt no-new-privileges --env DEBIAN_FRONTEND=noninteractive elite-rootfs-base:local /bin/bash -se <<'GUEST' | tee "$RUNNER_TEMP/elite-rootfs-build.log"
           set -euo pipefail
           trap 'echo "ELITE_GUEST_FAILURE line=$LINENO" >&2' ERR
           export LC_ALL=C
@@ -58,7 +58,8 @@ jobs:
           done
           du -cb "${debs[@]}" | tail -1
           (cd /var/cache/apt/archives; sha256sum -- *.deb | LC_ALL=C sort) > /tmp/elite-actual.sha256
-          cmp /tmp/elite-lock.sha256 /tmp/elite-actual.sha256
+          printf '%s\n' "$ELITE_LOCK" | cmp - /tmp/elite-actual.sha256
+          unset ELITE_LOCK
           rm /tmp/elite-actual.sha256
           echo ELITE_PINNED_PACKAGE_BYTES_OK
           # The runner is an isolated build environment; suppress starting daemons.
@@ -113,7 +114,10 @@ jobs:
           from pathlib import PurePosixPath
           base, candidate, output = map(pathlib.Path, sys.argv[1:])
           def inventory(archive):
-              members = {m.name.removeprefix("./"):m for m in archive.getmembers()}
+              entries = archive.getmembers()
+              members = {m.name.removeprefix("./"):m for m in entries}
+              assert len(members)==len(entries), "duplicate normalized archive paths"
+              assert "tmp/elite-lock.sha256" not in members, "build-only lock leaked into rootfs"
               status = archive.extractfile(members["var/lib/dpkg/status"]).read().decode()
               packages = {}
               for block in status.split("\n\n"):
