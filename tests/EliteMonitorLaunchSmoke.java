@@ -72,9 +72,13 @@ public final class EliteMonitorLaunchSmoke {
                 check(opened[0]==0,"invalid_plan_no_endpoint");
                 reject(()->scope.acquire(true,guest,original,1000),"endpoint_uid_rejected");
                 check(opened[0]==1&&closed[0]==1,"failed_launch_releases_endpoint");
+                Path extra=Files.write(socket.resolveSibling("unrelated"),new byte[]{9});
+                reject(()->scope.acquire(true,guest,original,10437),"private_directory_extra_file_rejected");
+                check(Files.readAllBytes(extra)[0]==9&&opened[0]==2&&closed[0]==2,"extra_file_preserved_and_endpoint_released");
+                Files.delete(extra);
                 EliteMonitorSessionScope.Lease a=scope.acquire(true,guest,original,10437);
                 EliteMonitorSessionScope.Lease b=scope.acquire(true,guest,original,10437);
-                check(opened[0]==2&&closed[0]==1,"shared_endpoint_two_sessions");
+                check(opened[0]==3&&closed[0]==2,"shared_endpoint_two_sessions");
                 List<String> args=new ArrayList<>(Arrays.asList(a.argv()));
                 int i=args.indexOf("/usr/bin/env");
                 check(args.get(i-2).equals("-b")&&args.get(i-1).equals(socket.getParent()+":/run/terminal-elite-monitor"),
@@ -85,15 +89,15 @@ public final class EliteMonitorLaunchSmoke {
                 check(args.equals(Arrays.asList(original)),"prompt_path_argv_preserved");
                 String[] changed=a.argv();changed[0]="altered";
                 check(a.argv()[0].equals(original[0]),"immutable_lease");
-                a.close();a.close();check(closed[0]==1,"first_close_keeps_shared_endpoint");
-                b.close();check(closed[0]==2,"last_close_revokes_endpoint");
+                a.close();a.close();check(closed[0]==2,"first_close_keeps_shared_endpoint");
+                b.close();check(closed[0]==3,"last_close_revokes_endpoint");
                 check(Arrays.equals(Files.readAllBytes(cli),new byte[]{1,2,3})&&
                     Arrays.equals(Files.readAllBytes(client),new byte[]{1,2,3}),"managed_files_unchanged");
             }
             EliteMonitorSessionScope scope=new EliteMonitorSessionScope(factory);
             EliteMonitorSessionScope.Lease lease=scope.acquire(true,guest,original,10437);
             scope.close();lease.close();
-            check(opened[0]==3&&closed[0]==3,"scope_shutdown_idempotent");
+            check(opened[0]==4&&closed[0]==4,"scope_shutdown_idempotent");
             reject(()->scope.acquire(true,guest,original,10437),"closed_scope_refuses_launch");
         }finally{
             try(java.util.stream.Stream<Path> paths=Files.walk(temp)){

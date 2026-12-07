@@ -63,9 +63,11 @@ jobs:
         run: |
           set -euo pipefail
           test "$(uname -m)" = aarch64
-          out="$RUNNER_TEMP/elite-monitor-client"
-          cc -std=c11 -O2 -Wall -Wextra -Werror -D_FORTIFY_SOURCE=2 -fstack-protector-strong -fPIE -pie \
-            android/testapp/native/elite-monitor-client.c -o "$out"
+          payload="$RUNNER_TEMP/elite-monitor-payload"
+          mkdir "$payload"
+          cp android/product/assets/linux-elite/elite-info "$payload/elite-info"
+          python3 scripts/preparar-monitor-elite.py build "$payload" cc
+          out="$payload/elite-monitor-client"
           readelf -h "$out"
           readelf -d "$out"
           python3 tests/validar-monitor-ipc.py "$out"
@@ -79,6 +81,6 @@ jobs:
           test ! -e /usr/lib/terminal-elite
           sudo install -d -m 0755 /usr/lib/terminal-elite
           trap 'sudo rm -f /usr/lib/terminal-elite/elite-monitor-client; sudo rmdir /usr/lib/terminal-elite' EXIT
-          sudo install -m 0755 "$RUNNER_TEMP/elite-monitor-client" /usr/lib/terminal-elite/elite-monitor-client
+          sudo install -m 0755 "$RUNNER_TEMP/elite-monitor-payload/elite-monitor-client" /usr/lib/terminal-elite/elite-monitor-client
           python3 tests/validar-elite-info-native.py
 

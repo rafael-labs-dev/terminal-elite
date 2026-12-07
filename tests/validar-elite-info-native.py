@@ -9,6 +9,7 @@ import os
 import pathlib
 import socket
 import struct
+import statistics
 import subprocess
 import tempfile
 import threading
@@ -122,3 +123,18 @@ with tempfile.TemporaryDirectory() as tmp:
     d=json.loads(invoke(["--json"],str(pathlib.Path(tmp)/"absent")))
     check("missing_endpoint",d["android_native"]=={"state":"unavailable"} and len(d["metrics"])==10)
 print("ELITE_INFO_NATIVE_REGRESSION_OK",count,flush=True)
+
+# Descriptive Linux runner timings, not Android performance or PSS.
+for label, call in (("linux_only", lambda: invoke(["--json"])),
+                    ("synthetic_native", lambda: exchange(encoded(snapshot())))):
+    samples=[]
+    for _ in range(10):
+        started=time.monotonic()
+        result=json.loads(call())
+        samples.append((time.monotonic()-started)*1000)
+        assert result["schema"]==1
+        assert result["android_native"]["state"]==("available" if label=="synthetic_native" else "not_integrated")
+    print("ELITE_INFO_LINUX_TIMING", label, "samples=10",
+          "median_ms=%.1f"%statistics.median(samples),
+          "max_ms=%.1f"%max(samples), flush=True)
+

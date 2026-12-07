@@ -99,6 +99,9 @@ public final class EliteMonitorSessionScope implements Closeable {
         String host=parent.toString();
         require(path.getParent().equals(parent)&&!host.contains(":")&&!host.contains("!")&&
             !host.contains("\n")&&!host.contains("\r"),"Invalid private socket directory");
+        try(Stream<Path> children=Files.list(parent)){
+            require(children.allMatch(p->p.equals(path)),"Unexpected content in private socket directory");
+        }
         List<String> args=new ArrayList<>(Arrays.asList(argv));
         args.add(env,"-b");args.add(env+1,host+":"+GUEST_DIR);
         args.add(env+4,"ELITE_MONITOR_SOCKET="+GUEST_DIR+"/s");
