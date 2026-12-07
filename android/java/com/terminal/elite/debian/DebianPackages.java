@@ -82,12 +82,55 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         return new PackageCatalogDialog.Detail(current,candidate,policy,present!=null&&present.protectedPackage,upgradable);
     }
 
+    /** One fixed plan is shared by the command and journal; never reconstruct a
+     * candidate version from a later catalog refresh. */
+    public static final class OperationPlan {
+        public final DebianPackageJournal.Action action;
+        public final String name,previous,candidate;
+        public final String[] argv;
+        private OperationPlan(DebianPackageJournal.Action action,String name,String previous,String candidate,String[] argv){
+            this.action=action;this.name=name;this.previous=previous;this.candidate=candidate;this.argv=argv.clone();
+        }
+    }
+    private static String value(String value){return value==null?"":value;}
+    public DebianPackageJournal.Observation observe(DebianPackageJournal.Entry entry)throws IOException{
+        if(entry.action==DebianPackageJournal.Action.LEGACY)return DebianPackageJournal.Observation.UNKNOWN;
+        if(entry.name.isEmpty())return DebianPackageJournal.Observation.NOT_APPLICABLE;
+        String data=account.root(30,"/usr/bin/env","LC_ALL=C","/usr/bin/dpkg-query","-W",
+            "-f=${db:Status-Status}\\t${binary:Package}\\t${Architecture}\\t${Version}\\n");
+        boolean found=false,matched=false;
+        for(String line:data.split("\\n")){
+            String[] fields=line.split("\\t",-1);
+            require(fields.length==4,"Inventário DPKG inválido");
+            if(!"installed".equals(fields[0]))continue;
+            String full=fields[1].contains(":")?fields[1]:fields[1]+":"+fields[2];
+            if(entry.name.equals(fields[1])||entry.name.equals(full)){
+                require(!found,"Identidade ambígua no inventário DPKG");found=true;
+                matched=entry.candidate.equals(fields[3]);
+            }
+        }
+        boolean ok=entry.action==DebianPackageJournal.Action.REMOVE?!found:found&&matched;
+        return ok?DebianPackageJournal.Observation.MATCHED:DebianPackageJournal.Observation.NOT_MATCHED;
+    }
+    public void validateJournal(DebianPackageJournal journal,DebianPackageJournal.Entry entry,boolean recovery)throws IOException{
+        // Native APT check owns its own locks. A later observation does not claim
+        // atomic isolation against an independent shell command.
+        account.root(30,DebianAptPolicy.check().toArray(new String[0]));
+        DebianPackageJournal.Observation observed=observe(entry);
+        if(recovery)journal.reconciled(entry.id,true,true,observed);
+        else journal.validated(entry.id,true,true,observed);
+    }
     /** Output and stage from the actual background APT process. */
     public interface OperationLog {void update(String stage,String output);}
     static boolean singleRemoval(String output,String name){
         return DebianAptPolicy.singleRemoval(output,name);
     }
     public void changeInBackground(PackageCatalogDialog.Change change,String name,char[] secret,OperationLog log)throws IOException{
+        changeInBackground(change,name,secret,log,null);
+    }
+    public void changeInBackground(PackageCatalogDialog.Change change,String name,char[] secret,OperationLog log,DebianPackageJournal journal)throws IOException{
+        DebianPackageJournal.Entry entry=null;
+        boolean completed=false;
         boolean installing=change==PackageCatalogDialog.Change.INSTALL;
         String action=installing?"instalação":"remoção";
         Process process=null;byte[] password=null;
@@ -127,11 +170,21 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             command.addAll(installing?DebianAptPolicy.install(name,d.candidate,false,true):
                 DebianAptPolicy.remove(name,true));
             log.update(installing?"Instalando pacote":password!=null?"Autenticando conta administrativa":"Aguardando plano real do APT","");
-            process=account.command(personal?profile.uid+":"+profile.gid:"0:0",personal?profile.guestHome():"/root",
-                command.toArray(new String[0])).start();
+            ProcessBuilder launch=account.command(personal?profile.uid+":"+profile.gid:"0:0",personal?profile.guestHome():"/root",
+                command.toArray(new String[0]));
+            if(journal!=null){
+                entry=journal.begin(installing?DebianPackageJournal.Action.INSTALL:DebianPackageJournal.Action.REMOVE,
+                    name,installing?"":value(d.installed),installing?value(d.candidate):"");
+                journal.authorize(entry.id);journal.running(entry.id);
+            }
+            process=launch.start();
             final Process pending=process;
             // Only expire the pre-confirmation phase; never kill a running DPKG transaction on a timer.
-            if(!installing)deadline.schedule(()->{if(decision.compareAndSet(false,true)){expired.set(true);pending.destroy();}},60,java.util.concurrent.TimeUnit.SECONDS);
+            if(!installing)deadline.schedule(()->{if(decision.compareAndSet(false,true)){
+                expired.set(true);
+                // Refuse by closing input; never signal a package process.
+                try{pending.getOutputStream().close();}catch(IOException ignored){}
+            }},60,java.util.concurrent.TimeUnit.SECONDS);
             boolean approved=false,answered=false;
             int authPrompts=0;
             StringBuilder prefix=new StringBuilder(),chunk=new StringBuilder();
@@ -176,6 +229,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                 if(chunk.length()>0)log.update(null,chunk.toString());
             }
             int code=process.waitFor();
+            if(entry!=null)journal.exited(entry.id,code);
             require(!expired.get(),"Tempo limite antes da confirmação do APT. Nenhuma remoção foi autorizada.");
             if(installing)require(code==0,"Instalação não concluída pelo APT (código "+code+"). Consulte o log.");
             else require(approved&&code==0,"Remoção não confirmada pelo APT (código "+code+"). Nenhuma remoção em cascata é autorizada.");
@@ -186,10 +240,31 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                 String status=account.root(30,"/usr/bin/dpkg-query","-W","-f=${db:Status-Status} ${Version}","--",name);
                 require(status.trim().equals("installed "+d.candidate),"O DPKG não confirmou a versão instalada");
             }else require(!installed().containsKey(name),"O pacote ainda consta como instalado");
+            if(entry!=null)validateJournal(journal,entry,false);
+            completed=true;
         }catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException("Operação interrompida; verifique o DPKG",e);}
         catch(IOException e){if(expired.get())throw new IOException("Tempo limite antes da confirmação do APT. Nenhuma remoção foi autorizada.",e);throw e;}
         finally{deadline.shutdownNow();Arrays.fill(secret,'\0');if(password!=null)Arrays.fill(password,(byte)0);
-            if(process!=null&&process.isAlive())process.destroy();
+            // The caller retains ownership until the native process really exits,
+            // including on I/O failure or interruption. Never kill DPKG on a timer.
+            if(process!=null&&process.isAlive()){
+                boolean interrupted=Thread.interrupted();
+                try{process.getOutputStream().close();}catch(IOException ignored){}
+                try{
+                    byte[] drain=new byte[4096];
+                    while(process.getInputStream().read(drain)!=-1){}
+                }catch(IOException ignored){}
+                for(;;)try{process.waitFor();break;}catch(InterruptedException e){interrupted=true;}
+                if(interrupted)Thread.currentThread().interrupt();
+            }
+            if(entry!=null&&!completed){
+                DebianPackageJournal.Entry state=journal.current();
+                if(state!=null&&state.id.equals(entry.id)&&state.unresolved()){
+                    if(state.phase==DebianPackageJournal.Phase.RUNNING&&process!=null&&!process.isAlive())
+                        journal.exited(entry.id,process.exitValue());
+                    journal.pending(entry.id);
+                }
+            }
         }
     }
 
@@ -198,6 +273,10 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         DebianAccount.Profile p=account.current();return p==null||!p.defaultUser||p.admin;
     }
     public String[] operation(String action,String name,DebianAccount.Profile profile)throws IOException{
+        return prepareOperation(action,name,profile).argv;
+    }
+    public OperationPlan prepareOperation(String action,String name,DebianAccount.Profile profile)throws IOException{
+        String previous="",candidate="";
         require(profile==null||!profile.defaultUser||profile.admin,"A conta atual não possui privilégios administrativos");
         List<String> command=new ArrayList<>();
         switch(action){
@@ -207,6 +286,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             case "install":case "upgrade":case "remove":
                 require(validPackage(name),"Nome de pacote inválido");
                 PackageCatalogDialog.Detail d=detail(name);
+                previous=value(d.installed);candidate="remove".equals(action)?"":value(d.candidate);
                 if("remove".equals(action)){
                     require(d.installed!=null&&!d.protectedPackage,"Pacote não instalado ou protegido");
                     command.addAll(DebianAptPolicy.remove(name,false));
@@ -226,6 +306,8 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         // Always authenticate through the real guest sudo for ordinary users.
         if(profile!=null&&profile.defaultUser)Collections.addAll(argv,"/usr/bin/sudo","--");
         argv.addAll(command);
-        return argv.toArray(new String[0]);
+        DebianPackageJournal.Action kind="check".equals(action)?null:
+            DebianPackageJournal.Action.valueOf(action.toUpperCase(Locale.ROOT));
+        return new OperationPlan(kind,name,previous,candidate,argv.toArray(new String[0]));
     }
 }

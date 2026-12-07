@@ -45,8 +45,14 @@ public final class DebianPackageJournal {
     private static final java.nio.file.attribute.FileAttribute<java.util.Set<java.nio.file.attribute.PosixFilePermission>>
         FILE_MODE=PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")),
         DIR_MODE=PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"));
+    public interface DirectorySync {void sync(Path directory)throws IOException;}
     private final Path directory,current,lock;
+    private final DirectorySync directorySync;
     public DebianPackageJournal(File privateFiles)throws IOException{
+        this(privateFiles,dir->{try(FileChannel channel=FileChannel.open(dir,StandardOpenOption.READ)){channel.force(true);}});
+    }
+    public DebianPackageJournal(File privateFiles,DirectorySync directorySync)throws IOException{
+        this.directorySync=Objects.requireNonNull(directorySync);
         Path parent=privateFiles.toPath().toAbsolutePath().normalize();
         require(Files.isDirectory(parent,LinkOption.NOFOLLOW_LINKS)&&parent.equals(parent.toRealPath()),
             "Diretório privado do journal inválido");
@@ -156,7 +162,7 @@ public final class DebianPackageJournal {
         return decode(read(current));
     }
     private void syncDirectory()throws IOException{
-        try(FileChannel channel=FileChannel.open(directory,StandardOpenOption.READ)){channel.force(true);}
+        directorySync.sync(directory);
     }
     private void write(Path destination,byte[] data)throws IOException{
         if(!Files.notExists(destination,LinkOption.NOFOLLOW_LINKS))regular(destination);

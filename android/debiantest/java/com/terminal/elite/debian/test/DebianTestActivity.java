@@ -403,6 +403,7 @@ public final class DebianTestActivity extends Activity {
             public boolean connectionCenters(){return true;}
             public boolean updatesCenter(){return true;}
             public boolean closesExitedShell(SessionRegistry.Entry entry){return owner.closesExitedShell(entry);}
+            public boolean mayCloseSession(SessionRegistry.Entry entry){return owner.mayCloseSession(entry);}
             public boolean keepOpenAfterLastSession(){
                 UpdateCoordinator.Phase phase=owner.updates().state().phase;
                 return UpdateFlowPolicy.keepOpen(phase==UpdateCoordinator.Phase.DOWNLOADING,

@@ -6,6 +6,7 @@ import com.terminal.elite.debian.DebianEnvironment;
 import com.terminal.elite.debian.DebianAccount;
 import com.terminal.elite.debian.DebianRemote;
 import com.terminal.elite.debian.DebianPackages;
+import com.terminal.elite.debian.DebianPackageJournal;
 import com.terminal.elite.debian.DebianConnections;
 import com.terminal.elite.engine.SessionRegistry;
 import java.io.*;
@@ -35,6 +36,34 @@ public final class DebianTestApplication extends Application implements androidx
 
     private final Map<Long,String> paths=new HashMap<>();
     private SessionRegistry.Entry packageOperation;
+    private DebianPackageJournal packageJournal;
+    private String terminalPackageStatus;
+    private synchronized DebianPackageJournal journal()throws IOException{
+        if(packageJournal==null)packageJournal=new DebianPackageJournal(getFilesDir().getCanonicalFile(),dir->{
+            java.io.FileDescriptor fd=null;
+            try{
+                fd=android.system.Os.open(dir.toString(),android.system.OsConstants.O_RDONLY|
+                    android.system.OsConstants.O_DIRECTORY|android.system.OsConstants.O_CLOEXEC,0);
+                android.system.Os.fsync(fd);
+            }catch(android.system.ErrnoException e){throw new IOException("Não foi possível sincronizar o journal APT",e);}
+            finally{if(fd!=null)try{android.system.Os.close(fd);}catch(android.system.ErrnoException e){throw new IOException("Não foi possível fechar o journal APT",e);}}
+        });
+        return packageJournal;
+    }
+    private boolean legacyPending(){return getSharedPreferences("elite-package-removal",MODE_PRIVATE).getBoolean("pending",false);}
+    private DebianPackageJournal.Entry pendingPackage()throws IOException{
+        DebianPackageJournal j=journal();
+        DebianPackageJournal.Entry entry=j.current();
+        if(legacyPending()&&(entry==null||!entry.unresolved()))entry=j.importLegacyPending();
+        return entry!=null&&entry.unresolved()?entry:null;
+    }
+    private void requireNoPendingPackage()throws IOException{
+        if(pendingPackage()!=null)throw new IOException("Operação APT pendente. Use Verificar e Recuperar antes de outra alteração.");
+    }
+    private void clearLegacyAfterRecovery()throws IOException{
+        if(legacyPending()&&!getSharedPreferences("elite-package-removal",MODE_PRIVATE).edit().remove("pending").commit())
+            throw new IOException("Recuperação registrada, mas marcador antigo não confirmado");
+    }
     // Track only checks launched by the central, by immutable session ID.
     private final Map<Long,Long> checkReturns=new HashMap<>();
     public synchronized String finishSuccessfulChecks(){
@@ -60,6 +89,7 @@ public final class DebianTestApplication extends Application implements androidx
     public synchronized String packageStatus(){
         com.terminal.elite.product.PackageCatalogDialog.ChangeState background=changeState;
         if(background!=null)return background.stage;
+        if(terminalPackageStatus!=null)return terminalPackageStatus;
         if(packageOperation==null){background=changeState();return background==null?null:background.stage;}
         com.terminal.elite.engine.SessionController c=packageOperation.controller();
         return c.isTerminated()?"Última operação: "+(c.exitCode()==null?"interrompida":c.exitCode()==0?"concluída (código 0)":"falha (código "+c.exitCode()+")"):"Operação APT em execução. Consulte a sessão.";
@@ -73,6 +103,7 @@ public final class DebianTestApplication extends Application implements androidx
             if(packagePreparing||(packageOperation!=null&&!packageOperation.controller().isTerminated())
                 ||(accountWork!=null&&!accountWork.success&&!accountWork.failed)||(setupState!=null&&setupState.running()))
                 throw new IOException("Conclua as operações críticas antes de atualizar.");
+            requireNoPendingPackage();
             // Explicit update consent permits closing normal sessions. The package
             // transaction guard below refuses closure while APT/DPKG owns a lock.
             updateFrozen=true;
@@ -100,9 +131,17 @@ public final class DebianTestApplication extends Application implements androidx
     private volatile com.terminal.elite.product.PackageCatalogDialog.ChangeState changeState;
     public com.terminal.elite.product.PackageCatalogDialog.ChangeState changeState(){
         com.terminal.elite.product.PackageCatalogDialog.ChangeState current=changeState;
-        if(current==null&&getSharedPreferences("elite-package-removal",MODE_PRIVATE).getBoolean("pending",false))
-            return new com.terminal.elite.product.PackageCatalogDialog.ChangeState(false,false,
-                "Operação anterior interrompida. Verifique o DPKG antes de tentar novamente.","");
+        if(current==null){
+            try{
+                DebianPackageJournal.Entry entry=journal().current();
+                if(legacyPending()||(entry!=null&&entry.unresolved()))
+                    return new com.terminal.elite.product.PackageCatalogDialog.ChangeState(false,false,
+                        "Operação APT pendente. Verifique o DPKG e use Recuperar.","");
+            }catch(IOException|RuntimeException e){
+                return new com.terminal.elite.product.PackageCatalogDialog.ChangeState(false,false,
+                    "Registro APT indisponível. Alterações bloqueadas até diagnóstico.","");
+            }
+        }
         return current;
     }
     public boolean packagePasswordRequired()throws IOException{
@@ -114,8 +153,8 @@ public final class DebianTestApplication extends Application implements androidx
             requireUnfrozen();
             if(packagePreparing||(packageOperation!=null&&!packageOperation.controller().isTerminated()))
                 throw new IOException("Já existe uma operação APT nesta central");
-            if(!getSharedPreferences("elite-package-removal",MODE_PRIVATE).edit().putBoolean("pending",true).commit())
-                throw new IOException("Não foi possível registrar a operação");
+            requireNoPendingPackage();
+            terminalPackageStatus=null;
             packagePreparing=true;
             changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(true,false,(installing?"Preparando instalação de ":"Preparando remoção de ")+name,"");
             new Thread(()->{
@@ -125,9 +164,7 @@ public final class DebianTestApplication extends Application implements androidx
                         String logs=previous.logs+output;
                         if(logs.length()>32768)logs=logs.substring(logs.length()-32768);
                         changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(true,false,stage==null?previous.stage:stage,logs);
-                    });
-                    if(!getSharedPreferences("elite-package-removal",MODE_PRIVATE).edit().remove("pending").commit())
-                        throw new IOException("Operação executada, mas registro final não confirmado");
+                    },journal());
                     synchronized(this){packagePreparing=false;changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(false,true,installing?"Instalação validada":"Remoção validada",changeState.logs);}
                 }catch(IOException|RuntimeException e){
                     synchronized(this){packagePreparing=false;changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(false,false,
@@ -144,11 +181,33 @@ public final class DebianTestApplication extends Application implements androidx
             requireUnfrozen();
             if(packagePreparing||(packageOperation!=null&&!packageOperation.controller().isTerminated()))throw new IOException("Já existe uma operação APT nesta central");
             packagePreparing=true;
-            changeState=null;
+            changeState=null;terminalPackageStatus=null;
         }
+        DebianPackageJournal.Entry record=null;
+        boolean recovering=false,watching=false;
         try{
+            DebianPackageJournal.Entry pending=null;
+            boolean check="check".equals(action);
+            if(!check){
+                pending=pendingPackage();
+                if(pending!=null&&!"recover".equals(action))throw new IOException("Operação APT pendente. Verifique e recupere antes de continuar.");
+            }
             DebianEnvironment r=prepare();DebianAccount.Profile profile=account().current();
-            String[] args=packages().operation(action,name,profile);
+            DebianPackages service=packages();
+            DebianPackages.OperationPlan plan=service.prepareOperation(action,name,profile);
+            String[] args=plan.argv;
+            if(!check){
+                if("recover".equals(action)){
+                    try(DebianEnvironment.PackageUpdateGuard guard=r.guardPackageTransactions()){guard.requireHeld();}
+                }
+                if(pending!=null){
+                    record=pending;recovering=true;
+                    journal().pending(record.id);journal().recovering(record.id);
+                }else{
+                    record=journal().begin(plan.action,plan.name,plan.previous,plan.candidate);
+                    journal().authorize(record.id);journal().running(record.id);
+                }
+            }
             String cwd=r.interactive(this,null,profile).cwd;
             synchronized(this){
                 if(Thread.currentThread().isInterrupted())throw new IOException("Preparação interrompida");
@@ -157,8 +216,48 @@ public final class DebianTestApplication extends Application implements androidx
                 paths.put(packageOperation.id(),cwd);
                 checkReturns.keySet().removeIf(id->registry.get(id)==null);
                 if("check".equals(action))checkReturns.put(packageOperation.id(),previous);
+                if(record!=null){
+                    final DebianPackageJournal.Entry registered=record;
+                    final boolean recovery=recovering;
+                    final SessionRegistry.Entry operation=packageOperation;
+                    terminalPackageStatus="Operação APT em execução. Consulte a sessão.";
+                    new Thread(()->finishPackageOperation(operation,registered,recovery,service),"elite-apt-journal-owner").start();
+                    watching=true;
+                }
             }
-        }finally{synchronized(this){packagePreparing=false;}}
+        }finally{
+            if(!watching){
+                try{if(record!=null)journal().pending(record.id);}
+                finally{synchronized(this){packagePreparing=false;}}
+            }
+        }
+    }
+    private void finishPackageOperation(SessionRegistry.Entry operation,DebianPackageJournal.Entry record,
+            boolean recovery,DebianPackages service){
+        boolean interrupted=false;
+        String status="Falha: operação APT pendente. Verifique e recupere.";
+        try{
+            while(!operation.controller().isTerminated()){
+                try{operation.controller().awaitTermination(1000);}
+                catch(InterruptedException e){interrupted=true;}
+            }
+            Integer code=operation.controller().exitCode();
+            if(code==null){journal().pending(record.id);return;}
+            if(recovery)journal().recoveryExited(record.id,code);else journal().exited(record.id,code);
+            if(code!=0){status="Falha APT (código "+code+"). Verifique e recupere.";return;}
+            service.validateJournal(journal(),record,recovery);
+            if(recovery)clearLegacyAfterRecovery();
+            status=recovery?"Recuperação validada (código 0); consulte o estado atual do pacote.":"Última operação concluída (código 0), integridade validada.";
+        }catch(IOException|RuntimeException e){
+            status="Falha na validação APT: "+(e.getMessage()==null?"registro pendente":e.getMessage());
+            try{
+                DebianPackageJournal.Entry current=journal().current();
+                if(current!=null&&current.id.equals(record.id)&&current.unresolved())journal().pending(record.id);
+            }catch(IOException|RuntimeException ignored){}
+        }finally{
+            synchronized(this){terminalPackageStatus=status;packagePreparing=false;}
+            if(interrupted)Thread.currentThread().interrupt();
+        }
     }
     private DebianConnections connections;
     private final Map<Long,String> sessionKinds=new HashMap<>();
@@ -318,6 +417,9 @@ public final class DebianTestApplication extends Application implements androidx
             if("/mnt/elite-shared".equals(path(entry)))registry.remove(entry.id());
         }
     }
+    public synchronized boolean mayCloseSession(SessionRegistry.Entry entry){
+        return packageOperation==null||packageOperation.id()!=entry.id()||(!packagePreparing&&entry.controller().isTerminated());
+    }
     synchronized void endSessionsFromNotification()throws IOException{
         // Protect both background transactions and the live PTY of a central APT operation.
         if(packagePreparing||(packageOperation!=null&&!packageOperation.controller().isTerminated()))
@@ -325,6 +427,7 @@ public final class DebianTestApplication extends Application implements androidx
         endSessions();
     }
     public synchronized void endSessions(){
+        if(packagePreparing||(packageOperation!=null&&!packageOperation.controller().isTerminated()))return;
         for(SessionRegistry.Entry entry:registry.entries())registry.remove(entry.id());
         paths.clear();sessionKinds.clear();shellSessions.clear();initialized=false;stopRemote();
     }

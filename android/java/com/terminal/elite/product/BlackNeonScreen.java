@@ -53,6 +53,7 @@ public final class BlackNeonScreen extends LinearLayout {
         default boolean connectionCenters(){return false;}
         default boolean updatesCenter(){return false;}
         default boolean closesExitedShell(SessionRegistry.Entry entry){return false;}
+        default boolean mayCloseSession(SessionRegistry.Entry entry){return true;}
         default boolean keepOpenAfterLastSession(){return false;}
         default String finishSuccessfulChecks(){return null;}
     }
@@ -612,13 +613,18 @@ public final class BlackNeonScreen extends LinearLayout {
         });
     }
     private void confirmClose(SessionRegistry.Entry e){
+        if(!host.mayCloseSession(e)){
+            showSessionDialog(EliteDialogs.builder(getContext()).setTitle("Operação APT ativa")
+                .setMessage("Aguarde a conclusão e a verificação da operação antes de fechar esta sessão.")
+                .setPositiveButton("OK",null));return;
+        }
         SessionRegistry sessions=host.sessions();
         boolean last=sessions.entries().size()==1;
         String message="Fechar "+e.name()+"? Os comandos em execução nesta sessão serão interrompidos. "
             +(last?(host.keepOpenAfterLastSession()?"O aplicativo permanecerá aberto para continuar a atualização.":"Ao fechar a última sessão, o aplicativo será encerrado."):"As outras sessões permanecerão abertas.");
         showSessionDialog(EliteDialogs.builder(getContext()).setTitle("Fechar sessão?").setMessage(message)
             .setNegativeButton("Cancelar",null).setPositiveButton("Fechar sessão",(d,w)->{
-                if(sessions.remove(e.id()))afterCloseSession();
+                if(host.mayCloseSession(e)&&sessions.remove(e.id()))afterCloseSession();
             }));
     }
     private boolean closeExitedShells(){
