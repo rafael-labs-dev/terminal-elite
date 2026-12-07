@@ -8,6 +8,9 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -30,17 +33,20 @@ public final class DebianPackageJournal {
         public final int recoveryAttempts;
         public final boolean auditClean,dependencyCheck;
         public final Observation observation;
+        /** Empty for historical schema 2 removals, whose full plan is unknown. */
+        public final Map<String,String> removalPlan;
         private Entry(String id,Action action,String name,String previous,String candidate,
                 Phase phase,long started,long updated,Integer exitCode,boolean auditClean,
-                boolean dependencyCheck,Observation observation,int recoveryAttempts,Integer recoveryExitCode){
+                boolean dependencyCheck,Observation observation,int recoveryAttempts,Integer recoveryExitCode,Map<String,String> removalPlan){
             this.id=id;this.action=action;this.name=name;this.previous=previous;this.candidate=candidate;
             this.phase=phase;this.started=started;this.updated=updated;this.exitCode=exitCode;
             this.auditClean=auditClean;this.dependencyCheck=dependencyCheck;this.observation=observation;
             this.recoveryAttempts=recoveryAttempts;this.recoveryExitCode=recoveryExitCode;
+            this.removalPlan=Collections.unmodifiableMap(new TreeMap<>(removalPlan));
         }
         public boolean unresolved(){return phase!=Phase.VALIDATED&&phase!=Phase.RECONCILED;}
     }
-    private static final int MAGIC=0x45415054, SCHEMA=2, MAX_BYTES=4096;
+    private static final int MAGIC=0x45415054, SCHEMA=3, LEGACY_SCHEMA=2, MAX_BYTES=65536, MAX_PLAN=100;
     private static final Object PROCESS_LOCK=new Object();
     private static final java.nio.file.attribute.FileAttribute<java.util.Set<java.nio.file.attribute.PosixFilePermission>>
         FILE_MODE=PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")),
@@ -111,18 +117,44 @@ public final class DebianPackageJournal {
         }
         return (action==Action.REMOVE?found==0:found==1&&matched)?Observation.MATCHED:Observation.NOT_MATCHED;
     }
+    /** Compare the entire persisted removal plan, not just its primary selector.
+     * Historical schema 2 removals have no complete plan; do not invent one.
+     */
+    public static Observation observe(Entry entry,String inventory)throws IOException{
+        if(entry.action!=Action.REMOVE)return observeInventory(entry.action,entry.name,entry.candidate,inventory);
+        if(entry.removalPlan.isEmpty()){
+            observeInventory(entry.action,entry.name,entry.candidate,inventory);
+            return Observation.UNKNOWN;
+        }
+        boolean allAbsent=true;
+        for(String target:entry.removalPlan.keySet()){
+            if(observeInventory(Action.REMOVE,target,"",inventory)!=Observation.MATCHED)allAbsent=false;
+        }
+        return allAbsent?Observation.MATCHED:Observation.NOT_MATCHED;
+    }
+    private static void validateRemovalPlan(Action action,String name,String previous,Map<String,String> targets,boolean legacyAllowed)throws IOException{
+        require(targets!=null&&targets.size()<=MAX_PLAN,"Plano de remoção excede limite do journal");
+        if(action!=Action.REMOVE){require(targets.isEmpty(),"Plano de remoção em ação incompatível");return;}
+        if(targets.isEmpty()&&legacyAllowed)return;
+        require(previous.equals(targets.get(name)),"Plano de remoção não corresponde ao pacote principal");
+        for(Map.Entry<String,String> target:targets.entrySet()){
+            require(packageName(target.getKey())&&version(target.getValue()),"Item do plano de remoção inválido");
+        }
+    }
     private static byte[] sha(byte[] data)throws IOException{
         try{return MessageDigest.getInstance("SHA-256").digest(data);}
         catch(NoSuchAlgorithmException e){throw new IOException("SHA-256 indisponível",e);}
     }
-    private static boolean observationAllowed(Action a,Observation o){
-        return named(a)?o==Observation.MATCHED||o==Observation.NOT_MATCHED:
-            a==Action.LEGACY?o==Observation.UNKNOWN:o==Observation.NOT_APPLICABLE;
+    private static boolean observationAllowed(Entry e,Observation o){
+        if(e.action==Action.REMOVE&&e.removalPlan.isEmpty()&&o==Observation.UNKNOWN)return true;
+        return named(e.action)?o==Observation.MATCHED||o==Observation.NOT_MATCHED:
+            e.action==Action.LEGACY?o==Observation.UNKNOWN:o==Observation.NOT_APPLICABLE;
     }
     private static void validate(Entry e)throws IOException{
         require(e.id!=null&&e.id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"),
             "Identificador do journal inválido");
         plan(e.action,e.name,e.previous,e.candidate);
+        validateRemovalPlan(e.action,e.name,e.previous,e.removalPlan,true);
         require(e.started>0&&e.updated>0&&e.phase!=null&&e.observation!=null,"Estado do journal inválido");
         require(e.exitCode==null||(e.exitCode>=0&&e.exitCode<=255),"Código de saída inválido");
         require(e.recoveryAttempts>=0&&e.recoveryAttempts<=1000000&&
@@ -136,7 +168,7 @@ public final class DebianPackageJournal {
                 &&(named(e.action)?e.observation==Observation.MATCHED:e.observation==Observation.NOT_APPLICABLE),
                 "Validação sem evidência");
         }else if(e.phase==Phase.RECONCILED){
-            require(e.auditClean&&e.dependencyCheck&&observationAllowed(e.action,e.observation),"Reconciliação sem evidência");
+            require(e.auditClean&&e.dependencyCheck&&observationAllowed(e,e.observation),"Reconciliação sem evidência");
         }else{
             require(!e.auditClean&&!e.dependencyCheck&&e.observation==Observation.UNKNOWN,"Evidência prematura");
             if(e.phase==Phase.VERIFYING)require(Integer.valueOf(0).equals(e.exitCode),"Verificação sem retorno zero");
@@ -154,6 +186,8 @@ public final class DebianPackageJournal {
             out.writeLong(e.started);out.writeLong(e.updated);out.writeInt(e.exitCode==null?-1:e.exitCode);
             out.writeBoolean(e.auditClean);out.writeBoolean(e.dependencyCheck);out.writeUTF(e.observation.name());
             out.writeInt(e.recoveryAttempts);out.writeInt(e.recoveryExitCode==null?-1:e.recoveryExitCode);
+            out.writeInt(e.removalPlan.size());
+            for(Map.Entry<String,String> target:e.removalPlan.entrySet()){out.writeUTF(target.getKey());out.writeUTF(target.getValue());}
         }
         byte[] bytes=payload.toByteArray(),digest=sha(bytes);
         require(bytes.length+digest.length<=MAX_BYTES,"Journal excede limite");
@@ -164,14 +198,21 @@ public final class DebianPackageJournal {
         byte[] data=Arrays.copyOf(all,all.length-32);
         require(MessageDigest.isEqual(sha(data),Arrays.copyOfRange(all,data.length,all.length)),"Integridade do journal inválida");
         try(DataInputStream in=new DataInputStream(new ByteArrayInputStream(data))){
-            require(in.readInt()==MAGIC&&in.readInt()==SCHEMA,"Versão do journal desconhecida");
+            require(in.readInt()==MAGIC,"Registro APT inválido");
+            int schema=in.readInt();
+            require(schema==SCHEMA||(schema==LEGACY_SCHEMA&&all.length<=4096),"Versão do journal desconhecida");
             String id=in.readUTF();Action a=Action.valueOf(in.readUTF());
             String n=in.readUTF(),p=in.readUTF(),c=in.readUTF();Phase phase=Phase.valueOf(in.readUTF());
             long start=in.readLong(),updated=in.readLong();int code=in.readInt();
             boolean audit=in.readBoolean(),check=in.readBoolean();Observation observation=Observation.valueOf(in.readUTF());
             int attempts=in.readInt(),recovery=in.readInt();
+            Map<String,String> targets=new TreeMap<>();
+            if(schema==SCHEMA){
+                int count=in.readInt();require(count>=0&&count<=MAX_PLAN,"Plano de remoção excede limite do journal");
+                for(int i=0;i<count;i++)require(targets.put(in.readUTF(),in.readUTF())==null,"Item duplicado no plano de remoção");
+            }
             Entry e=new Entry(id,a,n,p,c,phase,start,updated,code==-1?null:code,
-                audit,check,observation,attempts,recovery==-1?null:recovery);
+                audit,check,observation,attempts,recovery==-1?null:recovery,targets);
             require(in.read()==-1,"Conteúdo inesperado no journal");validate(e);return e;
         }catch(IllegalArgumentException e){throw new IOException("Registro APT inválido",e);}
     }
@@ -212,7 +253,7 @@ public final class DebianPackageJournal {
         Path destination=directory.resolve(e.id+".record");
         byte[] data=encode(e);
         if(Files.notExists(destination,LinkOption.NOFOLLOW_LINKS))write(destination,data);
-        else require(Arrays.equals(read(destination),data),"Histórico do journal conflitante");
+        else require(Arrays.equals(encode(decode(read(destination))),data),"Histórico do journal conflitante");
     }
     private interface Task<T>{T run()throws IOException;}
     private <T> T locked(Task<T> task)throws IOException{
@@ -250,21 +291,30 @@ public final class DebianPackageJournal {
     }
     public Entry begin(Action action,String name,String previous,String candidate)throws IOException{
         require(action!=Action.LEGACY,"Importação legada exige caminho explícito");
-        return locked(()->beginLocked(action,name,previous,candidate,Phase.PLANNED));
+        if(action==Action.REMOVE){plan(action,name,previous,candidate);return beginRemoval(name,previous,Collections.singletonMap(name,previous));}
+        return locked(()->beginLocked(action,name,previous,candidate,Phase.PLANNED,Collections.emptyMap()));
+    }
+    public Entry beginRemoval(String name,String previous,Map<String,String> targets)throws IOException{
+        require(targets!=null,"Plano de remoção inválido");
+        // Validate before copying to avoid accepting null keys, oversized plans or a missing primary.
+        plan(Action.REMOVE,name,previous,"");
+        validateRemovalPlan(Action.REMOVE,name,previous,targets,false);
+        Map<String,String> snapshot=new TreeMap<>(targets);
+        return locked(()->beginLocked(Action.REMOVE,name,previous,"",Phase.PLANNED,snapshot));
     }
     public Entry importLegacyPending()throws IOException{
         return locked(()->{
             Entry old=load();
             if(old!=null&&old.unresolved())return old;
-            return beginLocked(Action.LEGACY,"","","",Phase.PENDING);
+            return beginLocked(Action.LEGACY,"","","",Phase.PENDING,Collections.emptyMap());
         });
     }
-    private Entry beginLocked(Action action,String name,String previous,String candidate,Phase phase)throws IOException{
-        plan(action,name,previous,candidate);Entry old=load();
+    private Entry beginLocked(Action action,String name,String previous,String candidate,Phase phase,Map<String,String> targets)throws IOException{
+        plan(action,name,previous,candidate);validateRemovalPlan(action,name,previous,targets,false);Entry old=load();
         if(old!=null){require(!old.unresolved(),"Operação APT pendente; verifique e recupere antes de continuar");archive(old);}
         long now=System.currentTimeMillis();
         Entry next=new Entry(UUID.randomUUID().toString(),action,name,previous,candidate,phase,now,now,
-            null,false,false,Observation.UNKNOWN,0,null);
+            null,false,false,Observation.UNKNOWN,0,null,targets);
         write(current,encode(next));return next;
     }
     private Entry owned(String id)throws IOException{
@@ -274,7 +324,7 @@ public final class DebianPackageJournal {
         return save(e,phase,code,audit,check,observation,e.recoveryAttempts,e.recoveryExitCode);
     }
     private Entry save(Entry e,Phase phase,Integer code,boolean audit,boolean check,Observation observation,int recoveryAttempts,Integer recoveryExitCode)throws IOException{
-        Entry next=new Entry(e.id,e.action,e.name,e.previous,e.candidate,phase,e.started,System.currentTimeMillis(),code,audit,check,observation,recoveryAttempts,recoveryExitCode);
+        Entry next=new Entry(e.id,e.action,e.name,e.previous,e.candidate,phase,e.started,System.currentTimeMillis(),code,audit,check,observation,recoveryAttempts,recoveryExitCode,e.removalPlan);
         write(current,encode(next));return next;
     }
     private Entry advance(String id,Phase from,Phase to)throws IOException{

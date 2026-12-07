@@ -172,7 +172,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         if(entry.name.isEmpty())return DebianPackageJournal.Observation.NOT_APPLICABLE;
         String data=account.root(30,"/usr/bin/env","LC_ALL=C","/usr/bin/dpkg-query","-W",
             "-f=${db:Status-Status}\\t${binary:Package}\\t${Architecture}\\t${Version}\\n");
-        return DebianPackageJournal.observeInventory(entry.action,entry.name,entry.candidate,data);
+        return DebianPackageJournal.observe(entry,data);
     }
     public void validateJournal(DebianPackageJournal journal,DebianPackageJournal.Entry entry,boolean recovery)throws IOException{
         // Native APT check owns its own locks. A later observation does not claim
@@ -328,8 +328,9 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                     entry=pendingEntry;linkedRecovery=true;
                     journal.pending(entry.id);journal.recovering(entry.id);
                 }else{
-                    entry=journal.begin(DebianPackageJournal.Action.valueOf(change.name()),
-                        name,d==null?"":value(d.installed),d==null||removing?"":value(d.candidate));
+                    entry=removing?journal.beginRemoval(name,value(d.installed),removalApproval):
+                        journal.begin(DebianPackageJournal.Action.valueOf(change.name()),
+                            name,d==null?"":value(d.installed),d==null?"":value(d.candidate));
                     journal.authorize(entry.id);journal.running(entry.id);
                 }
             }

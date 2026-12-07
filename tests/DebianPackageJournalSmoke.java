@@ -157,6 +157,81 @@ public final class DebianPackageJournalSmoke {
             j.recovering(next.id);j.recoveryExited(next.id,0);j.reconciled(next.id,true,true,DebianPackageJournal.Observation.NOT_APPLICABLE);
             check(restarted.lastValidatedRefresh()==verified.updated,"repair_not_new_refresh_timestamp");
 
+            // Full removal plan is durable before launch, immutable, bounded and checked after recovery.
+            java.util.Map<String,String> targets=new java.util.TreeMap<>();
+            targets.put("elite-fixture:arm64","2.0");
+            targets.put("elite-dependent","1.0");
+            refuse(()->j.beginRemoval("elite-fixture:arm64","3.0",targets),"removal_primary_version_mismatch");
+            refuse(()->j.beginRemoval("elite-missing","2.0",targets),"removal_primary_missing");
+            java.util.Map<String,String> excessive=new java.util.TreeMap<>(targets);
+            for(int i=0;i<100;i++)excessive.put("elite-extra-"+i,"1.0");
+            refuse(()->j.beginRemoval("elite-fixture:arm64","2.0",excessive),"removal_plan_bound");
+            DebianPackageJournal.Entry multi=j.beginRemoval("elite-fixture:arm64","2.0",targets);
+            targets.clear();
+            check(restarted.current().removalPlan.size()==2&&multi.removalPlan.size()==2,"complete_removal_plan_durable");
+            boolean immutable=false;
+            try{multi.removalPlan.clear();}catch(UnsupportedOperationException expected){immutable=true;}
+            check(immutable,"removal_plan_immutable");
+            j.authorize(multi.id);j.running(multi.id);
+            DebianPackageJournal.Entry retained=restarted.current();
+            check(retained.removalPlan.equals(multi.removalPlan),"running_retains_removal_plan");
+            String primaryAbsent="config-files\telite-fixture:arm64\tarm64\t2.0\n";
+            String dependentPresent="installed\telite-dependent\tall\t1.0\n";
+            String unrelated="installed\telite-other\tarm64\t1.0\n";
+            check(DebianPackageJournal.observe(retained,primaryAbsent+dependentPresent+unrelated)==DebianPackageJournal.Observation.NOT_MATCHED,"partial_removal_never_matches_plan");
+            check(DebianPackageJournal.observe(retained,primaryAbsent+unrelated)==DebianPackageJournal.Observation.MATCHED,"all_planned_targets_absent");
+            j.pending(multi.id);j.recovering(multi.id);j.recoveryExited(multi.id,0);
+            j.reconciled(multi.id,true,true,DebianPackageJournal.observe(retained,primaryAbsent+dependentPresent+unrelated));
+            check(restarted.current().observation==DebianPackageJournal.Observation.NOT_MATCHED&&
+                restarted.current().removalPlan.equals(multi.removalPlan),"recovery_records_partial_plan_not_success");
+
+            // Real schema-2 byte layout, generated from a known pending record.
+            // The digest and permissions are preserved; no dependent plan is invented.
+            DebianPackageJournal.Entry old=j.begin(DebianPackageJournal.Action.REMOVE,"elite-fixture","2.0","");
+            j.authorize(old.id);j.running(old.id);j.pending(old.id);
+            DebianPackageJournal.Entry oldPending=j.current();
+            java.io.ByteArrayOutputStream payload=new java.io.ByteArrayOutputStream();
+            try(java.io.DataOutputStream out=new java.io.DataOutputStream(payload)){
+                out.writeInt(0x45415054);out.writeInt(2);out.writeUTF(oldPending.id);out.writeUTF(oldPending.action.name());
+                out.writeUTF(oldPending.name);out.writeUTF(oldPending.previous);out.writeUTF(oldPending.candidate);out.writeUTF(oldPending.phase.name());
+                out.writeLong(oldPending.started);out.writeLong(oldPending.updated);out.writeInt(-1);
+                out.writeBoolean(false);out.writeBoolean(false);out.writeUTF("UNKNOWN");out.writeInt(0);out.writeInt(-1);
+            }
+            byte[] legacyBytes=payload.toByteArray();
+            payload.write(java.security.MessageDigest.getInstance("SHA-256").digest(legacyBytes));
+            Files.write(current,payload.toByteArray());
+            DebianPackageJournal.Entry migrated=restarted.current();
+            check(migrated.id.equals(old.id)&&migrated.removalPlan.isEmpty()&&migrated.unresolved(),"schema2_pending_removal_read");
+            check(DebianPackageJournal.observe(migrated,primaryAbsent+unrelated)==DebianPackageJournal.Observation.UNKNOWN,"schema2_unknown_plan_not_invented");
+            j.recovering(migrated.id);j.recoveryExited(migrated.id,0);
+            j.reconciled(migrated.id,true,true,DebianPackageJournal.Observation.UNKNOWN);
+            check(restarted.current().observation==DebianPackageJournal.Observation.UNKNOWN&&
+                restarted.current().removalPlan.isEmpty(),"schema2_recovery_keeps_unknown_plan");
+            check(restarted.lastValidatedRefresh()==verified.updated,"migration_preserves_refresh");
+            // Simulate a schema 2 completed refresh already archived before a crash.
+            DebianPackageJournal.Entry historic=j.begin(DebianPackageJournal.Action.REFRESH,"","","");
+            j.authorize(historic.id);j.running(historic.id);j.exited(historic.id,0);
+            DebianPackageJournal.Entry historicDone=j.validated(historic.id,true,true,DebianPackageJournal.Observation.NOT_APPLICABLE);
+            java.io.ByteArrayOutputStream oldRefresh=new java.io.ByteArrayOutputStream();
+            try(java.io.DataOutputStream out=new java.io.DataOutputStream(oldRefresh)){
+                out.writeInt(0x45415054);out.writeInt(2);out.writeUTF(historicDone.id);out.writeUTF("REFRESH");
+                out.writeUTF("");out.writeUTF("");out.writeUTF("");out.writeUTF("VALIDATED");
+                out.writeLong(historicDone.started);out.writeLong(historicDone.updated);out.writeInt(0);
+                out.writeBoolean(true);out.writeBoolean(true);out.writeUTF("NOT_APPLICABLE");out.writeInt(0);out.writeInt(-1);
+            }
+            oldRefresh.write(java.security.MessageDigest.getInstance("SHA-256").digest(oldRefresh.toByteArray()));
+            byte[] archivedOld=oldRefresh.toByteArray();
+            Files.write(current,archivedOld);
+            Path archive=directory.resolve(historicDone.id+".record");
+            Files.write(archive,archivedOld,StandardOpenOption.CREATE_NEW);
+            Files.setPosixFilePermissions(archive,PosixFilePermissions.fromString("rw-------"));
+            check(restarted.lastValidatedRefresh()==historicDone.updated,"schema2_archive_refresh_read");
+            j.begin(DebianPackageJournal.Action.REFRESH,"","","");
+            check(java.util.Arrays.equals(Files.readAllBytes(archive),archivedOld),"schema2_archive_retry_preserves_original_bytes");
+            check(restarted.lastValidatedRefresh()==historicDone.updated,"mixed_schema_history_preserves_refresh");
+
+
+
         }finally{
             try(Stream<Path> walk=Files.walk(root)){
                 for(Path p:(Iterable<Path>)walk.sorted(Comparator.reverseOrder())::iterator)Files.deleteIfExists(p);
