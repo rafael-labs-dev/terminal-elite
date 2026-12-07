@@ -1,0 +1,92 @@
+package com.terminal.elite.debian;
+
+import java.io.IOException;
+import java.nio.file.*;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Comparator;
+import java.util.stream.Stream;
+
+public final class DebianPackageJournalSmoke {
+    private static int count;
+    private static void check(boolean yes,String label){
+        if(!yes)throw new AssertionError(label);
+        count++;System.out.println("ELITE_APT_JOURNAL_CASE_OK "+label);
+    }
+    private interface Attempt{void run()throws IOException;}
+    private static void refuse(Attempt attempt,String label)throws IOException{
+        boolean refused=false;
+        try{attempt.run();}catch(IOException expected){refused=true;}
+        check(refused,label);
+    }
+    public static void main(String[] args)throws Exception{
+        Path root=Files.createTempDirectory("elite-apt-journal").toRealPath();
+        try{
+            DebianPackageJournal j=new DebianPackageJournal(root.toFile());
+            check(j.current()==null,"empty_journal");
+            refuse(()->j.begin(DebianPackageJournal.Action.INSTALL,"--help","","1.0"),"invalid_package");
+            refuse(()->j.begin(DebianPackageJournal.Action.INSTALL,"elite-fixture","",""),"missing_candidate");
+            DebianPackageJournal.Entry a=j.begin(DebianPackageJournal.Action.INSTALL,"elite-fixture","","1:2.0~rc1-1");
+            check(a.unresolved()&&a.phase==DebianPackageJournal.Phase.PLANNED,"planned_durable");
+            Path directory=root.resolve("elite-apt-journal-v1"),current=directory.resolve("current");
+            check(Files.getPosixFilePermissions(current).equals(PosixFilePermissions.fromString("rw-------")),"private_mode");
+            DebianPackageJournal restarted=new DebianPackageJournal(root.toFile());
+            check(restarted.current().id.equals(a.id)&&restarted.current().candidate.equals("1:2.0~rc1-1"),"restart_reads_plan");
+            refuse(()->restarted.begin(DebianPackageJournal.Action.REFRESH,"","",""),"pending_blocks_new_mutation");
+            refuse(()->j.running(a.id),"cannot_skip_authorization");
+            refuse(()->j.authorize("different-id"),"wrong_operation_id");
+            j.authorize(a.id);j.running(a.id);
+            check(restarted.current().phase==DebianPackageJournal.Phase.RUNNING,"running_survives_restart");
+            refuse(()->j.validated(a.id,true,true,DebianPackageJournal.Observation.MATCHED),"no_exit_no_success");
+            refuse(()->j.reconciled(a.id,true,true,DebianPackageJournal.Observation.MATCHED),"must_mark_pending_after_process_end");
+            j.exited(a.id,0);
+            check(restarted.current().phase==DebianPackageJournal.Phase.VERIFYING,"zero_exit_not_final");
+            refuse(()->j.validated(a.id,false,true,DebianPackageJournal.Observation.MATCHED),"dirty_audit_refused");
+            refuse(()->j.validated(a.id,true,false,DebianPackageJournal.Observation.MATCHED),"failed_check_refused");
+            refuse(()->j.validated(a.id,true,true,DebianPackageJournal.Observation.NOT_MATCHED),"wrong_postcondition_refused");
+            j.validated(a.id,true,true,DebianPackageJournal.Observation.MATCHED);
+            check(!restarted.current().unresolved(),"validated_after_three_proofs");
+            refuse(()->j.pending(a.id),"terminal_record_cannot_change");
+            DebianPackageJournal.Entry b=j.begin(DebianPackageJournal.Action.UPGRADE,"elite-fixture","1.0","2.0");
+            check(Files.isRegularFile(directory.resolve(a.id+".record")),"prior_result_archived");
+            j.authorize(b.id);j.running(b.id);j.exited(b.id,100);
+            check(restarted.current().unresolved()&&restarted.current().exitCode==100,"nonzero_exit_pending");
+            refuse(()->j.reconciled(b.id,true,false,DebianPackageJournal.Observation.NOT_MATCHED),"recovery_requires_check");
+            refuse(()->j.reconciled(b.id,true,true,DebianPackageJournal.Observation.UNKNOWN),"known_package_requires_observation");
+            j.reconciled(b.id,true,true,DebianPackageJournal.Observation.NOT_MATCHED);
+            check(restarted.current().phase==DebianPackageJournal.Phase.RECONCILED&&
+                restarted.current().exitCode==100&&restarted.current().observation==DebianPackageJournal.Observation.NOT_MATCHED,
+                "recovery_does_not_claim_original_success");
+            DebianPackageJournal.Entry legacy=j.importLegacyPending();
+            check(legacy.action==DebianPackageJournal.Action.LEGACY&&legacy.unresolved(),"legacy_marker_imported");
+            check(j.importLegacyPending().id.equals(legacy.id),"legacy_import_idempotent_while_pending");
+            j.reconciled(legacy.id,true,true,DebianPackageJournal.Observation.UNKNOWN);
+            check(restarted.current().phase==DebianPackageJournal.Phase.RECONCILED,"legacy_recovery_without_inventing_package");
+            DebianPackageJournal.Entry c=j.begin(DebianPackageJournal.Action.REMOVE,"elite-fixture","2.0","");
+            j.authorize(c.id);j.running(c.id);j.pending(c.id);
+            check(restarted.current().unresolved()&&restarted.current().exitCode==null,"interruption_no_invented_exit");
+            byte[] saved=Files.readAllBytes(current),bad=saved.clone();
+            bad[10]^=1;Files.write(current,bad);
+            refuse(j::current,"corrupt_record_refused");
+            refuse(()->j.begin(DebianPackageJournal.Action.REFRESH,"","",""),"corruption_blocks_mutation");
+            check(java.util.Arrays.equals(Files.readAllBytes(current),bad),"corrupt_evidence_preserved");
+            Files.write(current,saved);
+            Path other=directory.resolve("unrelated");Files.write(other,new byte[]{1});
+            Files.delete(current);Files.createSymbolicLink(current,other);
+            refuse(j::current,"symlink_refused");
+            check(Files.readAllBytes(other)[0]==1,"symlink_target_untouched");
+            Files.delete(current);Files.write(current,saved,StandardOpenOption.CREATE_NEW);
+            Files.setPosixFilePermissions(current,PosixFilePermissions.fromString("rw-------"));
+            try(java.nio.channels.FileChannel channel=java.nio.channels.FileChannel.open(directory.resolve("lock"),StandardOpenOption.WRITE);
+                    java.nio.channels.FileLock held=channel.lock()){
+                check(held.isValid(),"journal_lock_fixture");
+                refuse(restarted::current,"concurrent_journal_lock_refused");
+            }
+            check(restarted.current().id.equals(c.id),"lock_release_retains_state");
+        }finally{
+            try(Stream<Path> walk=Files.walk(root)){
+                for(Path p:(Iterable<Path>)walk.sorted(Comparator.reverseOrder())::iterator)Files.deleteIfExists(p);
+            }
+        }
+        System.out.println("ELITE_APT_JOURNAL_OK "+count);
+    }
+}
