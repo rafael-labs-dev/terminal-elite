@@ -84,7 +84,7 @@ final class DebianAptPolicy {
         String text=output==null?"":output.substring(Math.max(0,output.length()-65536)).toLowerCase(java.util.Locale.ROOT);
         if(text.contains("could not get lock")||text.contains("unable to acquire the dpkg frontend lock")||
             text.contains("unable to lock the administration directory")||text.contains("is locked by another process"))return Failure.LOCK;
-        if(text.contains("no space left on device")||text.contains("not enough free space")||text.contains("disk quota exceeded"))return Failure.SPACE;
+        if(text.contains("no space left on device")||(text.contains("not enough free space")||text.contains("don't have enough free space"))||text.contains("disk quota exceeded"))return Failure.SPACE;
         if(text.contains("no_pubkey")||text.contains("expkeysig")||text.contains("badsig")||
             text.contains("is not signed")||text.contains("signatures couldn't be verified")||
             text.contains("does not have a release file")||text.contains("certificate verification failed"))return Failure.TRUST;

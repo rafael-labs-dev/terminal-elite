@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Run the exact policy arguments against disposable Debian, not Android/PRoot."""
 import fcntl
+import hashlib
+import email.utils
 import os
 import pathlib
 import subprocess
@@ -151,6 +153,70 @@ apt-mark hold elite-fixture''')
         assert unsigned.returncode==100
         diagnostic(unsigned.stdout,"TRUST");marker("native_unsigned_source_diagnostic")
         run(cid,*policy("check"));marker("failed_acquisition_preserves_integrity")
-        print("ELITE_APT_NATIVE_OK 28",flush=True)
+        # A temporary signed file repository, isolated from the user's sources.
+        # A new test-only signing key is created in the ephemeral runner.
+        repo=pathlib.Path(temp)/"signed-repo"
+        pool=repo/"pool"
+        pool.mkdir(parents=True)
+        package=pool/"elite-fixture-v2.deb"
+        docker("cp",cid+":/tmp/elite-fixture-v2.deb",str(package))
+        data=package.read_bytes()
+        metadata=("Package: elite-fixture\nVersion: 2.0\nArchitecture: all\n"
+                  "Maintainer: Elite Test <test@example.invalid>\nDescription: Disposable fixture\n"
+                  "Filename: pool/elite-fixture-v2.deb\nSize: "+str(len(data))+
+                  "\nSHA256: "+hashlib.sha256(data).hexdigest()+"\n\n").encode()
+        release=repo/"dists"/"stable"
+        hashes=[]
+        for component in ("main","extra"):
+            relative=component+"/binary-arm64/Packages"
+            target=release/relative
+            target.parent.mkdir(parents=True)
+            target.write_bytes(metadata)
+            hashes.append(" "+hashlib.sha256(metadata).hexdigest()+" "+str(len(metadata))+" "+relative)
+        release_file=release/"Release"
+        release_file.write_text("Origin: Elite Disposable Test\nLabel: Elite Disposable Test\n"
+            "Suite: stable\nCodename: stable\nDate: "+email.utils.formatdate(usegmt=True)+
+            "\nArchitectures: arm64\nComponents: main extra\nDescription: Disposable test repository\nSHA256:\n"+
+            "\n".join(hashes)+"\n")
+        gnupg=pathlib.Path(temp)/"gnupg"
+        gnupg.mkdir(mode=0o700)
+        gpg=["gpg","--homedir",str(gnupg),"--batch","--yes"]
+        subprocess.run(gpg+["--pinentry-mode","loopback","--passphrase","","--quick-gen-key",
+            "Elite disposable fixture <test@example.invalid>","rsa2048","sign","1d"],check=True,timeout=45)
+        subprocess.run(gpg+["--pinentry-mode","loopback","--passphrase","","--output",str(release/"InRelease"),
+            "--clearsign",str(release_file)],check=True,timeout=30)
+        keyring=pathlib.Path(temp)/"elite-test-keyring.gpg"
+        with keyring.open("wb") as key:
+            subprocess.run(gpg+["--export"],stdout=key,check=True,timeout=30)
+        # Replace source configuration ONLY inside this disposable container.
+        docker("cp",str(repo),cid+":/tmp/elite-signed")
+        docker("cp",str(keyring),cid+":/tmp/elite-test-keyring.gpg")
+        run(cid,"/bin/sh","-ec",'''chmod -R a+rX /tmp/elite-signed
+chmod 644 /tmp/elite-test-keyring.gpg
+mkdir -p /tmp/elite-original-sources
+for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+    [ ! -f "$source" ] || mv "$source" /tmp/elite-original-sources/
+done
+printf 'deb [signed-by=/tmp/elite-test-keyring.gpg] file:/tmp/elite-signed stable main extra\n' >/etc/apt/sources.list
+dpkg -i /tmp/elite-fixture.deb''')
+        run(cid,*policy("refresh"));marker("native_signed_refresh")
+        present=run(cid,*index_argv).stdout.strip().split(" ")
+        assert int(present[0])>=2 and present[0]==present[1],present
+        marker("native_index_presence")
+        data=run(cid,"/usr/bin/env","LC_ALL=C","apt-cache","policy","elite-fixture").stdout
+        compare=subprocess.check_output(["java","-cp",java,"com.terminal.elite.debian.DebianAptPolicySmoke","batch-policy","arm64","elite-fixture","1.0"],input=data,text=True).rstrip("\0").split("\0")
+        assert run(cid,*compare).stdout.strip()=="elite-fixture"
+        marker("native_signed_catalog_candidate")
+        run(cid,*policy("install")[:-1],"elite-fixture=2.0")
+        assert observed("UPGRADE","elite-fixture","2.0")=="MATCHED"
+        marker("native_signed_candidate_install")
+        targets=run(cid,"apt-get","indextargets","--format","$(FILENAME)","Identifier: Packages").stdout.splitlines()
+        assert len(targets)>=2
+        run(cid,"rm","--",targets[0])
+        partial=run(cid,*index_argv).stdout.strip().split(" ")
+        assert 0<int(partial[0])<int(partial[1]),partial
+        marker("native_index_partial")
+        run(cid,*policy("check"));marker("native_signed_final_integrity")
+        print("ELITE_APT_NATIVE_OK 34",flush=True)
     finally:
         docker("rm","-f",cid,ok=False)
