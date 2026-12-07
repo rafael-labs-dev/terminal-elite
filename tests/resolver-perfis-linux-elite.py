@@ -290,9 +290,61 @@ smokes = {
     ''',
     "network-diagnostics": '''
         ip -Version; ss -V; ping -V; dig -v
-        ip link show lo; ss -n -l
-        printf 'exit\\n' | nslookup
+        ip link show lo
         command -v nslookup
+        python3 - <<'PY_NET'
+import socket, struct, subprocess, threading
+# All sockets are confined to loopback in the disconnected fixture.
+# The previous generic ss -n -l query also enumerated Netlink sockets
+# and returned EINVAL. Test TCP/UDP explicitly without concealing it.
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as tcp, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as dns:
+    tcp.bind(("127.0.0.1", 0))
+    tcp.listen(1)
+    dns.bind(("127.0.0.1", 0))
+    port = dns.getsockname()[1]
+    def check(*args):
+        output = subprocess.check_output(args, text=True, stderr=subprocess.STDOUT, timeout=15)
+        print(output.strip(), flush=True)
+        return output
+    assert str(tcp.getsockname()[1]) in check("ss", "-ltn")
+    assert str(port) in check("ss", "-lun")
+    check("ping", "-c", "1", "-W", "2", "127.0.0.1")
+    dns.settimeout(12)
+    errors = []
+    def answer():
+        try:
+            for _ in range(2):
+                req, peer = dns.recvfrom(4096)
+                assert len(req) >= 17
+                end = 12
+                labels = []
+                while req[end]:
+                    length = req[end]
+                    assert 0 < length <= 63
+                    labels.append(req[end+1:end+1+length].decode("ascii"))
+                    end += length + 1
+                assert ".".join(labels) == "elite.invalid"
+                end += 1
+                qtype, qclass = struct.unpack("!HH", req[end:end+4])
+                assert (qtype, qclass) == (1, 1)
+                response = req[:2] + struct.pack("!HHHHH", 0x8180, 1, 1, 0, 0)
+                response += req[12:end+4] + bytes.fromhex("c00c000100010000003c0004")
+                response += socket.inet_aton("192.0.2.42")
+                dns.sendto(response, peer)
+        except Exception as exc:
+            errors.append(str(exc))
+    worker = threading.Thread(target=answer, daemon=True)
+    worker.start()
+    try:
+        assert check("dig", "@127.0.0.1", "-p", str(port), "elite.invalid.", "A",
+                     "+short", "+time=2", "+tries=1").strip() == "192.0.2.42"
+        assert "192.0.2.42" in check("nslookup", "-type=A", "-port="+str(port),
+                                      "elite.invalid.", "127.0.0.1")
+    finally:
+        worker.join(13)
+    assert not worker.is_alive() and not errors, errors
+print("ELITE_LOCAL_TCP_UDP_ICMP_DNS_OK", flush=True)
+PY_NET
     ''',
     "btop": '''
         btop --version
@@ -404,6 +456,7 @@ try:
         report["baseline_reconstruction"] = baseline
         report["limitations"] = ["Candidate package inventory reconstructed, not byte-identical rootfs",
                                  "Native Linux is not Android/PRoot or 16 KiB runtime proof",
+                                 "Generic ss Netlink query failed in E308; TCP/UDP loopback and local DNS tested separately",
                                  "Installed-Size is metadata, not peak disk consumption",
                                  "No user profile or production image changed"]
         report["exercise"] = exercise(combined_result,before)
