@@ -229,6 +229,25 @@ public final class DebianPackageJournal {
         }catch(java.nio.channels.OverlappingFileLockException e){throw new IOException("Journal APT ocupado",e);}
     }
     public Entry current()throws IOException{return locked(this::load);}
+    private static long refreshTime(Entry entry){
+        return entry!=null&&entry.action==Action.REFRESH&&entry.phase==Phase.VALIDATED?entry.updated:0;
+    }
+    /** Reuse the durable audit history. A repaired refresh is not a proven
+     * successful index acquisition. Refuse corrupt history and bound the scan. */
+    public long lastValidatedRefresh()throws IOException{
+        return locked(()->{
+            long latest=refreshTime(load());int count=0;
+            try(DirectoryStream<Path> entries=Files.newDirectoryStream(directory,"*.record")){
+                for(Path path:entries){
+                    require(++count<=2048,"Histórico APT excede limite de consulta");
+                    Entry entry=decode(read(path));
+                    require(!entry.unresolved()&&path.getFileName().toString().equals(entry.id+".record"),"Histórico APT inválido");
+                    latest=Math.max(latest,refreshTime(entry));
+                }
+            }
+            return latest;
+        });
+    }
     public Entry begin(Action action,String name,String previous,String candidate)throws IOException{
         require(action!=Action.LEGACY,"Importação legada exige caminho explícito");
         return locked(()->beginLocked(action,name,previous,candidate,Phase.PLANNED));

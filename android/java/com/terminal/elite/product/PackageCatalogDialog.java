@@ -37,6 +37,7 @@ public final class PackageCatalogDialog {
     public interface Source {
         List<Item> query(String term,boolean updates)throws IOException;
         Detail detail(String name)throws IOException;
+        default String indexStatus()throws IOException{return null;}
     }
     public interface Operation {
         void run(String action,String name)throws IOException;
@@ -155,10 +156,17 @@ public final class PackageCatalogDialog {
         void load(String term,boolean onlyUpdates){
             if(closed||busy)return;busy=true;enabled();status.setText(operationContext());summary.setText("Consultando APT e DPKG…");
             worker.execute(()->{try{
-                List<Item> result=source.query(term,onlyUpdates);activity.runOnUiThread(()->{
+                List<Item> result=source.query(term,onlyUpdates);
+                String observation=null;
+                if(onlyUpdates||!term.isEmpty()){
+                    try{observation=source.indexStatus();}
+                    catch(IOException|RuntimeException e){observation="Estado dos índices não verificado. A consulta pode estar desatualizada.";}
+                }
+                final String indexNote=observation;
+                activity.runOnUiThread(()->{
                     if(closed)return;rows=result.size()>200?result.subList(0,200):result;adapter.notifyDataSetChanged();
-                    status.setText(operationContext());
-                    summary.setText((onlyUpdates?"Atualizações disponíveis: ":term.isEmpty()?"Pacotes instalados: ":"Resultados: ")+result.size()+(result.size()>200?" (refine a busca; exibindo 200)":""));busy=false;enabled();
+                    status.setText(operationContext()+(indexNote==null?"":"\n"+indexNote));
+                    summary.setText((onlyUpdates?"Candidatos mais recentes nos índices locais: ":term.isEmpty()?"Pacotes instalados: ":"Resultados: ")+result.size()+(result.size()>200?" (refine a busca; exibindo 200)":""));busy=false;enabled();
                 });
             }catch(IOException|RuntimeException e){failed(e);}});
         }

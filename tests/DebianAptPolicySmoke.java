@@ -19,6 +19,10 @@ public final class DebianAptPolicySmoke {
         }
     }
     public static void main(String[] args)throws Exception{
+        if(args.length==1&&args[0].equals("index-inventory")){
+            for(String arg:DebianAptPolicy.indexInventory())System.out.print(arg+"\0");
+            return;
+        }
         if(args.length==4&&args[0].equals("detail-policy")){
             try(java.util.Scanner in=new java.util.Scanner(System.in,"UTF-8")){
                 in.useDelimiter("\\A");
@@ -128,6 +132,15 @@ public final class DebianAptPolicySmoke {
         check(DebianAptPolicy.singleRemoval(removal,"libc6:arm64","arm64"),"native_removal_alias");
         check(!DebianAptPolicy.singleRemoval(removal,"libc6:armhf","arm64"),"foreign_removal_refused");
         check(!DebianAptPolicy.singleRemoval(removal.replace("  libc6\n","  libc6 apt\n"),"libc6:arm64","arm64"),"alias_no_cascade");
+        check(Arrays.equals(DebianAptPolicy.indexCounts("0 0\n"),new int[]{0,0}),"index_absent");
+        check(Arrays.equals(DebianAptPolicy.indexCounts("1 2\n"),new int[]{1,2}),"index_partial");
+        for(String badCounts:new String[]{"2 1","warning\n1 1","-1 2","1000000 1000000"}){
+            boolean refused=false;try{DebianAptPolicy.indexCounts(badCounts);}catch(java.io.IOException e){refused=true;}
+            check(refused,"index_invalid_"+n);
+        }
+        check(DebianAptPolicy.indexDescription(0,0,0,1000).contains("desconhecida"),"index_freshness_unknown");
+        check(DebianAptPolicy.indexDescription(1,1,1,86400001L).contains("24 h"),"index_advisory_age");
+        check(DebianAptPolicy.indexDescription(1,1,2000,1000).contains("desconhecida"),"index_future_clock");
         System.out.println("ELITE_APT_POLICY_OK "+n);
     }
 }

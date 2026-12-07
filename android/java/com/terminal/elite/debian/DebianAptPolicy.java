@@ -41,6 +41,31 @@ final class DebianAptPolicy {
         if(background)Collections.addAll(args,"-o","Dpkg::Use-Pty=0","-o","APT::Color=0");
         return args;
     }
+    /** Read the package-index targets reported by APT. Presence alone is not
+     * proof of freshness, signature validity or repository reachability. */
+    static String[] indexInventory(){
+        String script="targets=$(/usr/bin/apt-get indextargets --format '$(FILENAME)' 'Identifier: Packages') || exit $?; "+
+            "total=0; present=0; while IFS= read -r path; do "+
+            "[ -n \"$path\" ] || continue; case \"$path\" in /*) ;; *) exit 2;; esac; "+
+            "total=$((total+1)); [ ! -f \"$path\" ] || [ ! -s \"$path\" ] || present=$((present+1)); "+
+            "done <<EOF\n$targets\nEOF\nprintf '%s %s\\n' \"$present\" \"$total\"";
+        return new String[]{"/bin/sh","-c",script,"elite-apt-index"};
+    }
+    static int[] indexCounts(String value)throws java.io.IOException{
+        if(value==null||!value.trim().matches("[0-9]{1,6} [0-9]{1,6}"))
+            throw new java.io.IOException("Inventário dos índices APT inválido");
+        String[] f=value.trim().split(" ");int present=Integer.parseInt(f[0]),total=Integer.parseInt(f[1]);
+        if(present>total)throw new java.io.IOException("Contagem de índices APT inválida");
+        return new int[]{present,total};
+    }
+    static String indexDescription(int present,int total,long refresh,long now){
+        String state=present==0?"Nenhum índice de pacotes localizado":present<total?
+            "Índices locais parciais ("+present+"/"+total+")":"Índices locais presentes ("+present+")";
+        if(refresh<=0||refresh>now)return state+". Última atualização pela central desconhecida.";
+        java.text.DateFormat date=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT,new java.util.Locale("pt","BR"));
+        String age=now-refresh>=86400000L?" Recomenda-se atualizar (registro com 24 h ou mais).":" Atualidade dos repositórios não verificada.";
+        return state+". Última atualização validada pela central: "+date.format(new java.util.Date(refresh))+"."+age;
+    }
     static String[] nativeQuery(String... args){
         List<String> command=new ArrayList<>(Arrays.asList("/usr/bin/env","LC_ALL=C"));
         Collections.addAll(command,args);return command.toArray(new String[0]);

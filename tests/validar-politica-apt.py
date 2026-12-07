@@ -135,6 +135,10 @@ apt-mark hold elite-fixture''')
         compare=subprocess.check_output(["java","-cp",java,"com.terminal.elite.debian.DebianAptPolicySmoke","batch-policy","arm64","elite-fixture","1:2.0~rc1-1"],input=policy_fixture,text=True).rstrip("\0").split("\0")
         assert run(cid,*compare).stdout.strip()=="elite-fixture"
         marker("native_compare_epoch_tilde")
-        print("ELITE_APT_NATIVE_OK 24",flush=True)
+        index_argv=subprocess.check_output(["java","-cp",java,"com.terminal.elite.debian.DebianAptPolicySmoke","index-inventory"]).decode().rstrip("\0").split("\0")
+        counts=run(cid,*index_argv).stdout.strip().split(" ")
+        assert len(counts)==2 and int(counts[0])==0 and int(counts[1])>=0
+        marker("native_index_absence")
+        print("ELITE_APT_NATIVE_OK 25",flush=True)
     finally:
         docker("rm","-f",cid,ok=False)

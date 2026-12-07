@@ -145,6 +145,18 @@ public final class DebianPackageJournalSmoke {
             j.pending(interrupted.id);j.recovering(interrupted.id);j.recoveryExited(interrupted.id,0);
             j.reconciled(interrupted.id,true,true,DebianPackageJournal.Observation.NOT_APPLICABLE);
             check(!restarted.current().unresolved(),"crash_reconciled_only_after_explicit_recovery");
+            check(j.lastValidatedRefresh()==0,"recovery_not_refresh_success");
+            DebianPackageJournal.Entry refresh=j.begin(DebianPackageJournal.Action.REFRESH,"","","");
+            j.authorize(refresh.id);j.running(refresh.id);j.exited(refresh.id,0);
+            check(j.lastValidatedRefresh()==0,"refresh_unverified_exit_not_timestamp");
+            DebianPackageJournal.Entry verified=j.validated(refresh.id,true,true,DebianPackageJournal.Observation.NOT_APPLICABLE);
+            check(restarted.lastValidatedRefresh()==verified.updated,"refresh_verified_timestamp");
+            DebianPackageJournal.Entry next=j.begin(DebianPackageJournal.Action.REFRESH,"","","");
+            j.authorize(next.id);j.running(next.id);j.exited(next.id,100);
+            check(restarted.lastValidatedRefresh()==verified.updated,"failed_refresh_preserves_last_success");
+            j.recovering(next.id);j.recoveryExited(next.id,0);j.reconciled(next.id,true,true,DebianPackageJournal.Observation.NOT_APPLICABLE);
+            check(restarted.lastValidatedRefresh()==verified.updated,"repair_not_new_refresh_timestamp");
+
         }finally{
             try(Stream<Path> walk=Files.walk(root)){
                 for(Path p:(Iterable<Path>)walk.sorted(Comparator.reverseOrder())::iterator)Files.deleteIfExists(p);

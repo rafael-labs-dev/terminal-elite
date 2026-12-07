@@ -11,8 +11,20 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
     private final Context context;
     private final DebianEnvironment environment;
     private final DebianAccount account;
+    public interface RefreshHistory {long lastValidatedRefresh()throws IOException;}
+    private final RefreshHistory refreshHistory;
     public DebianPackages(Context context,DebianEnvironment environment,DebianAccount account){
+        this(context,environment,account,()->0L);
+    }
+    public DebianPackages(Context context,DebianEnvironment environment,DebianAccount account,RefreshHistory refreshHistory){
         this.context=context.getApplicationContext();this.environment=environment;this.account=account;
+        this.refreshHistory=Objects.requireNonNull(refreshHistory);
+    }
+    @Override public String indexStatus()throws IOException{
+        int[] counts=DebianAptPolicy.indexCounts(nativeQuery(DebianAptPolicy.indexInventory()));
+        long last=0;
+        try{last=refreshHistory.lastValidatedRefresh();}catch(IOException|RuntimeException ignored){}
+        return DebianAptPolicy.indexDescription(counts[0],counts[1],last,System.currentTimeMillis());
     }
     private static void require(boolean yes,String message)throws IOException{if(!yes)throw new IOException(message);}
     public static boolean validPackage(String value){
@@ -237,6 +249,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                     name,installing?"":value(d.installed),installing?value(d.candidate):"");
                 journal.authorize(entry.id);journal.running(entry.id);
             }
+            String nativeArch=installing?null:nativeArchitecture();
             process=launch.start();
             final Process pending=process;
             // Only expire the pre-confirmation phase; never kill a running DPKG transaction on a timer.
@@ -245,7 +258,6 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                 // Refuse by closing input; never signal a package process.
                 try{pending.getOutputStream().close();}catch(IOException ignored){}
             }},60,java.util.concurrent.TimeUnit.SECONDS);
-            String nativeArch=installing?null:nativeArchitecture();
             boolean approved=false,answered=false;
             int authPrompts=0;
             StringBuilder prefix=new StringBuilder(),chunk=new StringBuilder();

@@ -87,7 +87,7 @@ public final class DebianTestApplication extends Application implements androidx
         }
         return completed?"Verificação concluída com sucesso.":null;
     }
-    public synchronized DebianPackages packages()throws IOException{return new DebianPackages(this,prepare(),account());}
+    public synchronized DebianPackages packages()throws IOException{return new DebianPackages(this,prepare(),account(),()->journal().lastValidatedRefresh());}
     public synchronized String packageStatus(){
         com.terminal.elite.product.PackageCatalogDialog.ChangeState background=changeState;
         if(background!=null)return background.stage;
