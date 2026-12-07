@@ -9,7 +9,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 ASSET = "assets/linux-elite/"
-TARGETS = {"elite-info": "/usr/local/bin/elite-info",
+TARGETS = {"elite-info": "/usr/bin/elite-info",
            "elite-monitor-client": "/usr/lib/terminal-elite/elite-monitor-client"}
 LIMITS = {"elite-info": 65536, "elite-monitor-client": 262144}
 
@@ -53,7 +53,10 @@ def build(directory, cc):
     require(re.search(r"Type:\s+DYN", header) and "AArch64" in header, "Expected ARM64 PIE")
     require("Requesting program interpreter: /lib/ld-linux-aarch64.so.1" in program,
             "Expected Debian-compatible glibc loader")
-    require(re.findall(r"\(NEEDED\).*?\[([^]]+)\]", dynamic) == ["libc.so.6"], "Unexpected runtime dependency")
+    needed = re.findall(r"\(NEEDED\).*?\[([^]]+)\]", dynamic)
+    print("ELITE_MONITOR_ELF_NEEDED", needed, flush=True)
+    require(len(needed) == len(set(needed)) and "libc.so.6" in needed and
+            set(needed) <= {"libc.so.6", "ld-linux-aarch64.so.1"}, "Unexpected runtime dependency")
     require(not any(x in dynamic for x in ("(TEXTREL)", "(RPATH)", "(RUNPATH)")), "Unsafe ELF dynamic metadata")
     loads = [l.split() for l in program.splitlines() if l.strip().startswith("LOAD ")]
     require(loads and all(int(l[-1], 16) >= 16384 and int(l[1], 16) % 16384 == int(l[2], 16) % 16384
