@@ -40,7 +40,7 @@ int main(void) {
     char first[2]={(char)('A'+200%26),0},last[2]={(char)('A'+1199%26),0};
     line(s,0,first);line(s,999,last);assert(!elite_screen_history_row(s,1000));
     n=elite_screen_resize_copy(s,1,512);assert(n);
-    unsigned expected=(512U*1024U)/(512U*sizeof(struct elite_cell));
+    unsigned expected=ELITE_HISTORY_BYTE_LIMIT/(512U*sizeof(struct elite_cell));
     assert(elite_screen_history_count(n)==expected);
     assert(elite_screen_history_row(n,expected-1)[0].codepoint==(uint32_t)last[0]);
     assert(elite_screen_history_row(n,0)[0].codepoint==(uint32_t)('A'+(1200-expected)%26));

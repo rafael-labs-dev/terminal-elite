@@ -37,7 +37,8 @@ bool elite_screen_resize_barrier(const struct elite_screen *screen);
 bool elite_screen_resize_barrier_tentative(const struct elite_screen *screen);
 bool elite_screen_resize_would_hide_cursor(const struct elite_screen *screen,
                                            unsigned rows,unsigned columns);
-enum { ELITE_SCREEN_DIMENSION_LIMIT = 512 };
+enum { ELITE_SCREEN_DIMENSION_LIMIT = 512, ELITE_HISTORY_LINE_LIMIT = 1000,
+       ELITE_HISTORY_BYTE_LIMIT = 2 * 1024 * 1024 };
 void elite_screen_dimensions(const struct elite_screen *screen,
                              unsigned *rows, unsigned *columns);
 void elite_screen_feed(struct elite_screen *screen, const uint8_t *bytes, size_t length);

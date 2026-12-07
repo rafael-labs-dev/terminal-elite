@@ -26,6 +26,16 @@ jobs:
       - name: Compilar e testar
         run: |
           set -euo pipefail
-          cmake -S . -B "$RUNNER_TEMP/elite-host" -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang
+          cmake -S . -B "$RUNNER_TEMP/elite-host" -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DELITE_BUILD_JNI=ON
           cmake --build "$RUNNER_TEMP/elite-host" -j2
           ctest --test-dir "$RUNNER_TEMP/elite-host" --output-on-failure --verbose
+      - name: Validar ponte Java JNI e capacidade de historico
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/elite-java"
+          mkdir -p "$out"
+          javac -d "$out" -sourcepath java:tests tests/{HistoryBridgeSmoke,ControllerSmoke,JniSmoke,JniMemorySmoke}.java
+          for klass in com.terminal.elite.engine.HistoryBridgeSmoke com.terminal.elite.engine.ControllerSmoke JniSmoke; do
+            java -Xmx128m -Djava.library.path="$RUNNER_TEMP/elite-host" -cp "$out" "$klass"
+          done
+          java -Xmx12m -Djava.library.path="$RUNNER_TEMP/elite-host" -cp "$out" JniMemorySmoke

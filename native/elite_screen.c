@@ -89,7 +89,7 @@ struct elite_screen {
     bool cursor_excursion;
     unsigned excursion_row, excursion_column;
     struct row_meta meta[DIMENSION_LIMIT], primary_meta[DIMENSION_LIMIT];
-    struct row_meta history_meta[1000];
+    struct row_meta history_meta[ELITE_HISTORY_LINE_LIMIT];
     struct elite_cell cells[];
 };
 
@@ -238,10 +238,10 @@ void elite_screen_cursor(const struct elite_screen *s, unsigned *row, unsigned *
 
 static unsigned min(unsigned a, unsigned b) { return a < b ? a : b; }
 
-/* Lazily allocate a bounded primary-buffer history. At most 512 KiB
+/* Lazily allocate a bounded primary-buffer history. At most 2 MiB
  * of cells and at most 1000 physical lines per screen. No UI dependency. */
 static unsigned history_limit(unsigned columns) {
-    return min(1000, (512U * 1024U) / (columns * sizeof(struct elite_cell)));
+    return min(ELITE_HISTORY_LINE_LIMIT, (unsigned)ELITE_HISTORY_BYTE_LIMIT / (columns * sizeof(struct elite_cell)));
 }
 
 static bool history_allocate(struct elite_screen *s) {

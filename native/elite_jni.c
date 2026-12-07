@@ -258,8 +258,8 @@ static jintArray op_historySnapshot5(JNIEnv *env, struct elite_session *s) {
     unsigned cols;
     elite_screen_dimensions(screen, NULL, &cols);
     size_t rows = elite_screen_history_count(screen);
-    if (rows > 1000 || cols < 1 || cols > 512 ||
-            rows * cols > 512U * 1024U / sizeof(struct elite_cell)) {
+    if (rows > ELITE_HISTORY_LINE_LIMIT || cols < 1 || cols > 512 ||
+            rows * cols > ELITE_HISTORY_BYTE_LIMIT / sizeof(struct elite_cell)) {
         invalid(env); return NULL;
     }
     jintArray a = (*env)->NewIntArray(env, (jsize)(2 + rows * cols * ELITE_CELL_FIELDS + rows));
@@ -287,7 +287,7 @@ static jintArray op_historySnapshot5(JNIEnv *env, struct elite_session *s) {
         }
     }
     if (rows && !(*env)->ExceptionCheck(env)) {
-        jint info[1000];
+        jint info[ELITE_HISTORY_LINE_LIMIT];
         for(size_t i=0;i<rows;++i) info[i]=(jint)elite_screen_history_selection_row_info(screen,i);
         (*env)->SetIntArrayRegion(env,a,(jsize)(2+rows*cols*ELITE_CELL_FIELDS),(jsize)rows,info);
     }

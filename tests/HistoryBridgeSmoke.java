@@ -107,8 +107,37 @@ public final class HistoryBridgeSmoke {
         } finally {s.close();}
         check(s.historyFrame()==null,"explicit close clears controller reference");
     }
+    /* Exercise the expanded native/JNI budget with all eight workers.
+     * More than the former 512 KiB must be exported without rejecting
+     * the history frame, changing its order or mixing session output. */
+    private static void expandedHistory() throws Exception {
+        SessionController[] sessions=new SessionController[8];
+        try {
+            for(int i=0;i<sessions.length;i++)
+                sessions[i]=new SessionController("/bin/sh",new String[]{"sh","-c",
+                    "i=0; while [ \"$i\" -lt 600 ]; do printf 'S"+i+"_%04d_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM\\n' \"$i\"; i=$((i+1)); done"},
+                    ENV,"/",17,88);
+            for(int i=0;i<sessions.length;i++) {
+                SessionController s=sessions[i];
+                check(s.awaitTermination(15000)&&s.state()==SessionController.State.EXITED,
+                    "expanded history exit "+s.failure());
+                SessionController.HistoryFrame h=s.historyFrame();
+                check(h!=null&&h.historyRows()==458&&h.columns()==88,"expanded history dimensions");
+                String oldest=String.format("S%d_%04d_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM",i,126);
+                String newest=String.format("S%d_%04d_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM",i,599);
+                for(int c=0;c<oldest.length();c++)
+                    check(h.codepoint(458,0,c)==oldest.charAt(c),"expanded history oldest "+i+" cell "+c);
+                for(int c=0;c<newest.length();c++)
+                    check(h.codepoint(0,15,c)==newest.charAt(c),"expanded history newest "+i+" cell "+c);
+            }
+        } finally {
+            for(SessionController s:sessions)if(s!=null)s.close();
+            for(SessionController s:sessions)if(s!=null)check(s.awaitTermination(5000),"worker cleanup");
+        }
+        System.out.println("HISTORY_2M_JNI_8_SESSIONS_OK");
+    }
     public static void main(String[] args) throws Exception {
-        nativeBridge();unicodeBridge();sgrBridge();controller();
+        nativeBridge();unicodeBridge();sgrBridge();controller();expandedHistory();
         System.out.println("History bridge: metadata, immutable snapshots, viewports, alternate/clear/resize invalidation, natural exit and explicit close passed.");
     }
 }
