@@ -99,7 +99,7 @@ public final class UpdateCoordinator {
     public synchronized boolean download(){
         State current=state;
         if(busy||current.phase!=Phase.AVAILABLE||current.manifest==null||!ReleaseManifest.PACKAGE.equals(app.getPackageName()))return false;
-        busy=true;cancel=false;installRequested=UpdateInstaller.available(app);
+        busy=true;cancel=false;installRequested=false;
         state=new State(Phase.DOWNLOADING,current.release,current.manifest,0,current.manifest.size,"Baixando e verificando APK");
         executor.execute(()->{
             downloadThread=Thread.currentThread();
@@ -122,8 +122,9 @@ public final class UpdateCoordinator {
         return true;
     }
     public synchronized boolean installRequested(){return installRequested;}
-    public synchronized void requestInstall(){
-        if(!busy&&state.phase==Phase.VERIFIED&&verified!=null&&UpdateInstaller.available(app))installRequested=true;
+    public synchronized boolean requestInstall(){
+        if(busy||state.phase!=Phase.VERIFIED||verified==null||!UpdateInstaller.available(app))return false;
+        installRequested=true;return true;
     }
     public synchronized void cancelInstallRequest(){installRequested=false;}
     public synchronized void cancelInstallRequest(String reason){
@@ -136,7 +137,7 @@ public final class UpdateCoordinator {
     public synchronized boolean install(com.terminal.elite.debian.test.DebianTestApplication owner){
         if(!UpdateInstaller.available(app))return false;
         State current=state;
-        if(busy||current.phase!=Phase.VERIFIED||verified==null||!ReleaseManifest.PACKAGE.equals(app.getPackageName())||!UpdateInstaller.allowed(app))return false;
+        if(busy||!installRequested||current.phase!=Phase.VERIFIED||verified==null||!ReleaseManifest.PACKAGE.equals(app.getPackageName())||!UpdateInstaller.allowed(app))return false;
         busy=true;installRequested=false;
         state=new State(Phase.INSTALLING,current.release,current.manifest,current.total,current.total,"Preparando backup e instalador Android");
         executor.execute(()->{

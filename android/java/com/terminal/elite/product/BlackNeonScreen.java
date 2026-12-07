@@ -53,6 +53,7 @@ public final class BlackNeonScreen extends LinearLayout {
         default boolean connectionCenters(){return false;}
         default boolean updatesCenter(){return false;}
         default boolean closesExitedShell(SessionRegistry.Entry entry){return false;}
+        default boolean keepOpenAfterLastSession(){return false;}
         default String finishSuccessfulChecks(){return null;}
     }
     private static final int GRAPHITE=EliteDialogs.GRAPHITE, TEXT=EliteDialogs.TEXT, ACCENT=EliteDialogs.ACCENT,
@@ -614,7 +615,7 @@ public final class BlackNeonScreen extends LinearLayout {
         SessionRegistry sessions=host.sessions();
         boolean last=sessions.entries().size()==1;
         String message="Fechar "+e.name()+"? Os comandos em execução nesta sessão serão interrompidos. "
-            +(last?"Ao fechar a última sessão, o aplicativo será encerrado.":"As outras sessões permanecerão abertas.");
+            +(last?(host.keepOpenAfterLastSession()?"O aplicativo permanecerá aberto para continuar a atualização.":"Ao fechar a última sessão, o aplicativo será encerrado."):"As outras sessões permanecerão abertas.");
         showSessionDialog(EliteDialogs.builder(getContext()).setTitle("Fechar sessão?").setMessage(message)
             .setNegativeButton("Cancelar",null).setPositiveButton("Fechar sessão",(d,w)->{
                 if(sessions.remove(e.id()))afterCloseSession();
@@ -632,6 +633,9 @@ public final class BlackNeonScreen extends LinearLayout {
     private boolean afterCloseSession(){
         if(host.sessions().entries().isEmpty()){
             closeDrawer();
+            if(host.keepOpenAfterLastSession()){
+                refresh();host.action(Action.UPDATES);return false;
+            }
             host.action(Action.EXIT);
             return true;
         }

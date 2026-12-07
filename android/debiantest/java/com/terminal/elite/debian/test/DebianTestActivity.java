@@ -22,6 +22,8 @@ import com.terminal.elite.product.SecondaryScreens;
 import com.terminal.elite.product.StorageLocations;
 import com.terminal.elite.debian.update.UpdateCoordinator;
 import com.terminal.elite.debian.update.UpdateNotifier;
+import com.terminal.elite.debian.update.UpdateFlowPolicy;
+import com.terminal.elite.debian.update.UpdateInstaller;
 import com.terminal.elite.debian.update.ReleaseRepository;
 import java.io.IOException;
 
@@ -60,7 +62,7 @@ public final class DebianTestActivity extends Activity {
             boolean offer=state.phase==UpdateCoordinator.Phase.AVAILABLE&&state.manifest!=null;
             if(state!=lastUpdateState){
                 lastUpdateState=state;
-                screen.updateAvailable(offer&&!manager.postponed(state.manifest.versionCode)?state.manifest.versionName:null);
+                screen.updateAvailable(state.manifest!=null&&(offer&&!manager.postponed(state.manifest.versionCode)||state.phase==UpdateCoordinator.Phase.VERIFIED)?state.manifest.versionName:null);
                 if(offer)UpdateNotifier.post(DebianTestActivity.this,DebianTestActivity.class,state);
                 if(updateCenterOpen&&dialog==updateDialog&&dialog!=null&&dialog.isShowing()&&state.phase!=UpdateCoordinator.Phase.DOWNLOADING)updatesCenter();
             }
@@ -402,6 +404,11 @@ public final class DebianTestActivity extends Activity {
             public boolean connectionCenters(){return true;}
             public boolean updatesCenter(){return true;}
             public boolean closesExitedShell(SessionRegistry.Entry entry){return owner.closesExitedShell(entry);}
+            public boolean keepOpenAfterLastSession(){
+                UpdateCoordinator.Phase phase=owner.updates().state().phase;
+                return UpdateFlowPolicy.keepOpen(phase==UpdateCoordinator.Phase.DOWNLOADING,
+                    phase==UpdateCoordinator.Phase.VERIFIED,phase==UpdateCoordinator.Phase.INSTALLING);
+            }
             public String finishSuccessfulChecks(){return owner.finishSuccessfulChecks();}
             public void action(BlackNeonScreen.Action a){route(a);}
         });
@@ -502,8 +509,10 @@ public final class DebianTestActivity extends Activity {
         if(state.manifest!=null)text.append("\nVersão disponível: ").append(state.manifest.versionName).append(" (build ").append(state.manifest.versionCode).append(")");
         if(state.phase==UpdateCoordinator.Phase.VERIFIED){
             if(!com.terminal.elite.debian.update.UpdateInstaller.available(this))text.append("\nInstalação indisponível para esta identidade ou dispositivo.");
-            else if(manager.installRequested()&&owner.sessions().activeWorkers()!=0)
-                text.append("\nEncerre as sessões com exit após salvar seus trabalhos. Se a última sessão fechar o aplicativo, abra-o para retomar a atualização.");
+            else if(owner.sessions().activeWorkers()!=0)
+                text.append("\nSessões em execução: ").append(owner.sessions().activeWorkers())
+                    .append(". Salve seus trabalhos e encerre as sessões com exit. O aplicativo permanecerá aberto para instalar a atualização.");
+            else text.append("\nAPK pronto. Toque em Instalar atualização.");
         }
         if(snapshot.synced>0)text.append("\nÚltima sincronização: ").append(java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(snapshot.synced)));
         if(snapshot.releases.isEmpty())text.append(snapshot.synced==0?"\n\nNenhum histórico sincronizado.":"\n\nNenhuma versão estável na última sincronização.");
@@ -535,7 +544,7 @@ public final class DebianTestActivity extends Activity {
         });
         android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(content);
         AlertDialog.Builder builder=EliteDialogs.builder(this).setTitle("Atualizações e novidades").setView(scroll)
-            .setNegativeButton("Fechar",(d,w)->updateCenterOpen=false);
+            .setNegativeButton("Fechar",(d,w)->{updateCenterOpen=false;if(manager.state().phase==UpdateCoordinator.Phase.VERIFIED)manager.cancelInstallRequest();});
         if(state.phase==UpdateCoordinator.Phase.AVAILABLE){
             builder.setPositiveButton("Baixar e atualizar",(d,w)->{manager.download();updatesCenter();});
             if(state.manifest!=null&&!manager.postponed(state.manifest.versionCode))
@@ -546,8 +555,8 @@ public final class DebianTestActivity extends Activity {
         }
         else if(state.phase==UpdateCoordinator.Phase.DOWNLOADING)builder.setPositiveButton("Cancelar download",(d,w)->{manager.cancelDownload();updatesCenter();});
         else if(state.phase==UpdateCoordinator.Phase.VERIFIED){
-            if(com.terminal.elite.debian.update.UpdateInstaller.available(this)&&!manager.installRequested())
-                builder.setPositiveButton("Instalar atualização",(d,w)->{manager.requestInstall();updatesCenter();});
+            if(UpdateFlowPolicy.showInstall(true,UpdateInstaller.available(this)))
+                builder.setPositiveButton("Instalar atualização",(d,w)->beginVerifiedInstall(manager));
             builder.setNeutralButton("Descartar APK",(d,w)->{manager.discard();updatesCenter();});
         }else if(state.phase==UpdateCoordinator.Phase.INSTALLING)builder.setPositiveButton("Cancelar instalação",(d,w)->{
             if(manager.cancelInstall())updatesCenter();
@@ -557,7 +566,7 @@ public final class DebianTestActivity extends Activity {
             manager.check(true);updatesCenter();
         });
         // Replacement of the history dialog is not an explicit close.
-        AlertDialog next=builder.create();next.setOnCancelListener(d->updateCenterOpen=false);
+        AlertDialog next=builder.create();next.setOnCancelListener(d->{updateCenterOpen=false;if(manager.state().phase==UpdateCoordinator.Phase.VERIFIED)manager.cancelInstallRequest();});
         updateDialog=next;show(next);
     }
     private void postponeUpdate(UpdateCoordinator manager,long version){
@@ -572,10 +581,26 @@ public final class DebianTestActivity extends Activity {
         android.view.Window window=dialog==updateDialog?dialog.getWindow():null;
         return window!=null&&window.getDecorView().hasWindowFocus();
     }
+    private void beginVerifiedInstall(UpdateCoordinator manager){
+        if(!manager.requestInstall()){updatesCenter();return;}
+        advanceInstall(manager);
+    }
     @SuppressWarnings("deprecation")
     private void advanceInstall(UpdateCoordinator manager){
-        if(waitingForInstallOrigin||!com.terminal.elite.debian.update.UpdateInstaller.available(this))return;
-        if(!com.terminal.elite.debian.update.UpdateInstaller.allowed(this)){
+        if(waitingForInstallOrigin||!manager.installRequested())return;
+        int workers=owner.sessions().activeWorkers();
+        UpdateFlowPolicy.Step step=UpdateFlowPolicy.next(manager.state().phase==UpdateCoordinator.Phase.VERIFIED,
+            UpdateInstaller.available(this),workers,UpdateInstaller.allowed(this));
+        if(step==UpdateFlowPolicy.Step.UNAVAILABLE){
+            manager.cancelInstallRequest("Instalação indisponível. Verifique a identidade e a versão.");updatesCenter();return;
+        }
+        if(step==UpdateFlowPolicy.Step.WAIT_FOR_SESSIONS){
+            manager.cancelInstallRequest("APK verificado. Encerre as sessões antes de instalar.");
+            show(EliteDialogs.builder(this).setTitle("Preparar atualização")
+                .setMessage("Há "+workers+" sessão(ões) em execução. Salve seus trabalhos e encerre cada sessão com exit. O Terminal Elite permanecerá aberto e retornará à central para você instalar. Nenhum comando será interrompido automaticamente.")
+                .setPositiveButton("Voltar ao terminal",null).create());return;
+        }
+        if(step==UpdateFlowPolicy.Step.REQUEST_PERMISSION){
             waitingForInstallOrigin=true;
             try{startActivityForResult(com.terminal.elite.debian.update.UpdateInstaller.permissionIntent(this),INSTALL_ORIGIN_REQUEST);}
             catch(android.content.ActivityNotFoundException|SecurityException e){
@@ -585,7 +610,10 @@ public final class DebianTestActivity extends Activity {
             }
             return;
         }
-        if(owner.sessions().activeWorkers()==0&&manager.install(owner))updatesCenter();
+        if(step==UpdateFlowPolicy.Step.SUBMIT){
+            if(!manager.install(owner))manager.cancelInstallRequest("Instalação não iniciada. Tente novamente pela central.");
+            updatesCenter();
+        }
     }
     @Override protected void onSaveInstanceState(Bundle outState){
         outState.putBoolean("waiting-install-origin",waitingForInstallOrigin);
