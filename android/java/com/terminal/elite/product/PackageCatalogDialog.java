@@ -50,7 +50,7 @@ public final class PackageCatalogDialog {
             this.running=running;this.success=success;this.stage=stage;this.logs=logs;
         }
     }
-    public enum Change { INSTALL, REMOVE }
+    public enum Change { INSTALL, REMOVE, UPGRADE, REFRESH }
     public interface BackgroundChange {
         void start(Change change,String name,char[] password)throws IOException;
         default void start(Change change,String name,char[] password,Detail approved)throws IOException{start(change,name,password);}
@@ -87,7 +87,7 @@ public final class PackageCatalogDialog {
         final ExecutorService worker=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"elite-package-query");t.setDaemon(true);return t;});
         final AlertDialog dialog;final EditText search;final TextView summary,status;
         final Button find,updates,refresh,verify,recover;final ListView list;
-        AlertDialog child;List<Item> rows=Collections.emptyList();boolean busy,closed;
+        AlertDialog child;List<Item> rows=Collections.emptyList();boolean busy,closed,updatesView;String lastTerm="";
         final BaseAdapter adapter=new BaseAdapter(){
             public int getCount(){return rows.size();}
             public Item getItem(int n){return rows.get(n);}
@@ -106,7 +106,7 @@ public final class PackageCatalogDialog {
             activity=a;source=src;operation=op;admin=allowed;backgroundChange=background;passwordRequired=needsPassword;
             initialStatus=(operationStatus==null?"":operationStatus+"\n")+(admin?"As alterações usam o APT real.":"Conta sem privilégios administrativos: somente consulta.");
             LinearLayout content=new LinearLayout(a);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(a,16),dp(a,4),dp(a,16),dp(a,6));
-            content.addView(label(a,"APT e DPKG do ambiente Debian. Instalação e remoção nesta central. As demais transações APT usam o terminal.",13,0xffc0cfde));
+            content.addView(label(a,"APT e DPKG do ambiente Debian. Atualizar lista sincroniza os índices; Atualizações mostra novas versões dos pacotes instalados. Instalação, atualização e remoção nesta central.",13,0xffc0cfde));
             search=new EditText(a);search.setSingleLine(true);search.setHint("Pesquisar pacotes");search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);EliteDialogs.field(search);
             content.addView(search,new LinearLayout.LayoutParams(-1,-2));
             LinearLayout queryBar=new LinearLayout(a);find=actionButton(a,"Pesquisar");updates=actionButton(a,"Atualizações");
@@ -140,7 +140,7 @@ public final class PackageCatalogDialog {
             find.setOnClickListener(v->load(search.getText().toString().trim(),false));
             updates.setOnClickListener(v->load("",true));
             search.setOnEditorActionListener((v,action,event)->{if(action==EditorInfo.IME_ACTION_SEARCH){load(search.getText().toString().trim(),false);return true;}return false;});
-            refresh.setOnClickListener(v->confirm("refresh","","Atualizar os índices APT?","Os índices serão obtidos dos repositórios configurados. Nenhum pacote será atualizado automaticamente."));
+            refresh.setOnClickListener(v->{if(backgroundChange!=null)confirmRefresh();});
             verify.setOnClickListener(v->launch("check",""));
             recover.setOnClickListener(v->confirm("recover","","Recuperar transação?","O DPKG tentará concluir configurações pendentes e o APT verificará dependências. Leia as mensagens e confirme somente se concordar."));
             list.setOnItemClickListener((parent,view,position,id)->details(rows.get(position)));
@@ -149,14 +149,14 @@ public final class PackageCatalogDialog {
         void pair(LinearLayout row,Button left,Button right){
             row.addView(left,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.leftMargin=dp(activity,8);row.addView(right,p);
         }
-        void enabled(){find.setEnabled(!busy);updates.setEnabled(!busy);search.setEnabled(!busy);list.setEnabled(!busy);refresh.setEnabled(!busy&&admin);verify.setEnabled(!busy&&admin);recover.setEnabled(!busy&&admin);}
+        void enabled(){find.setEnabled(!busy);updates.setEnabled(!busy);search.setEnabled(!busy);list.setEnabled(!busy);refresh.setEnabled(!busy&&admin&&backgroundChange!=null);verify.setEnabled(!busy&&admin);recover.setEnabled(!busy&&admin);}
         String operationContext(){
             ChangeState latest=backgroundChange==null?null:backgroundChange.state();
             if(latest==null)return initialStatus;
             return "Última operação: "+latest.stage+"\n"+(admin?"As alterações usam o APT real.":"Conta sem privilégios administrativos: somente consulta.");
         }
         void load(String term,boolean onlyUpdates){
-            if(closed||busy)return;busy=true;enabled();status.setText(operationContext());summary.setText("Consultando APT e DPKG…");
+            if(closed||busy)return;busy=true;lastTerm=term;updatesView=onlyUpdates;enabled();status.setText(operationContext());summary.setText(onlyUpdates?"Verificando atualizações dos pacotes…":"Consultando APT e DPKG…");
             worker.execute(()->{try{
                 List<Item> result=source.query(term,onlyUpdates);
                 String observation=null;
@@ -168,7 +168,7 @@ public final class PackageCatalogDialog {
                 activity.runOnUiThread(()->{
                     if(closed)return;rows=result.size()>200?result.subList(0,200):result;adapter.notifyDataSetChanged();
                     status.setText(operationContext()+(indexNote==null?"":"\n"+indexNote));
-                    summary.setText((onlyUpdates?"Candidatos mais recentes nos índices locais: ":term.isEmpty()?"Pacotes instalados: ":"Resultados: ")+result.size()+(result.size()>200?" (refine a busca; exibindo 200)":""));busy=false;enabled();
+                    summary.setText((onlyUpdates?"Atualizações nos índices locais: ":term.isEmpty()?"Pacotes instalados: ":"Resultados: ")+result.size()+(result.size()>200?" (refine a busca; exibindo 200)":""));busy=false;enabled();
                 });
             }catch(IOException|RuntimeException e){failed(e);}});
         }
@@ -186,7 +186,7 @@ public final class PackageCatalogDialog {
                         return;
                     }
                     if(installable)builder.setPositiveButton("Instalar",(x,w)->startBackgroundChange(Change.INSTALL,item.name,new char[0],d));
-                    if(admin&&d.upgradable)builder.setPositiveButton("Atualizar",(x,w)->confirm("upgrade",item.name,"Atualizar "+item.name+"?","Versão aprovada: "+d.candidate+". O APT não autorizará remoções automáticas.",d));
+                    if(admin&&backgroundChange!=null&&d.upgradable)builder.setPositiveButton("Atualizar",(x,w)->confirmUpgrade(item.name,d));
                     if(admin&&d.installed!=null&&!d.protectedPackage){
                         builder.setNeutralButton("Remover",(x,w)->{if(backgroundChange!=null)confirmRemoval(item.name,d);else confirm("remove",item.name,"Remover "+item.name+"?","Revise os pacotes afetados no terminal. O APT solicitará confirmação.",d);});
                     }
@@ -210,6 +210,26 @@ public final class PackageCatalogDialog {
             body.addView(password,new LinearLayout.LayoutParams(-1,-2));
             AlertDialog details=builder.setView(body).setPositiveButton("Instalar",null).create();
             showPasswordAction(details,password,Change.INSTALL,name,approved);
+        }
+        private void confirmUpgrade(String name,Detail approved){
+            confirmIntegrated(Change.UPGRADE,name,approved,"Atualizar "+name+"?",
+                "Versão instalada: "+approved.installed+"\nNova versão: "+approved.candidate+
+                "\n\nO APT resolverá as dependências necessárias, sem remoções automáticas, downgrade ou alterações de pacotes retidos.","Confirmar atualização");
+        }
+        private void confirmRefresh(){
+            confirmIntegrated(Change.REFRESH,"",null,"Atualizar os índices APT?",
+                "Sincronizar os índices dos repositórios configurados. Nenhum pacote instalado será atualizado.","Atualizar lista");
+        }
+        private void confirmIntegrated(Change change,String name,Detail approved,String title,String message,String button){
+            if(closed||busy||!admin||backgroundChange==null)return;
+            LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);
+            body.setPadding(dp(activity,16),dp(activity,4),dp(activity,16),dp(activity,8));
+            body.addView(label(activity,message,14,EliteDialogs.TEXT));
+            EditText password=administrativePassword();
+            if(passwordRequired)body.addView(password);
+            AlertDialog confirmation=EliteDialogs.builder(activity).setTitle(title).setView(body)
+                .setNegativeButton("Cancelar",null).setPositiveButton(button,null).create();
+            showPasswordAction(confirmation,password,change,name,approved);
         }
         private void confirmRemoval(String name,Detail approved){
             if(closed||busy||!admin)return;
@@ -240,7 +260,10 @@ public final class PackageCatalogDialog {
                 backgroundChange.start(change,name,secret,approved);
                 busy=true;enabled();showProgress();
             }catch(IOException|RuntimeException e){
-                java.util.Arrays.fill(secret,'\0');failed(e);
+                java.util.Arrays.fill(secret,'\0');busy=false;enabled();
+                String reason=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();
+                status.setText("Falha: "+reason+"\n"+operationContext());
+                child=EliteDialogs.builder(activity).setTitle("Falha na operação APT").setMessage(reason).setPositiveButton("Fechar",null).create();child.show();
             }
         }
         void showProgress(){
@@ -258,7 +281,7 @@ public final class PackageCatalogDialog {
             body.addView(scroll,new LinearLayout.LayoutParams(-1,Math.min(dp(activity,240),activity.getResources().getDisplayMetrics().heightPixels/3)));
             AlertDialog progressDialog=EliteDialogs.builder(activity).setTitle("Gerenciador de pacotes").setView(body).setPositiveButton("Fechar",null).create();
             child=progressDialog;progressDialog.setCancelable(false);progressDialog.setCanceledOnTouchOutside(false);
-            progressDialog.setOnDismissListener(d->{changeHandler.removeCallbacksAndMessages(null);if(!closed){busy=false;enabled();load(search.getText().toString().trim(),false);}});
+            progressDialog.setOnDismissListener(d->{changeHandler.removeCallbacksAndMessages(null);if(!closed){busy=false;enabled();load(lastTerm,updatesView);}});
             progressDialog.show();
             Runnable observe=new Runnable(){public void run(){
                 if(closed||!progressDialog.isShowing())return;

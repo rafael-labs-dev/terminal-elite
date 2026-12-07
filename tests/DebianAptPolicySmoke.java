@@ -11,8 +11,10 @@ public final class DebianAptPolicySmoke {
             case "install":return DebianAptPolicy.install("elite-fixture","1.0",false,true);
             case "interactive":return DebianAptPolicy.install("elite-fixture","1.0",false,false);
             case "upgrade":return DebianAptPolicy.install("elite-fixture","1:2.0~rc1-1",true,false);
+            case "upgrade-background":return DebianAptPolicy.install("elite-fixture","2.0",true,true);
             case "remove":return DebianAptPolicy.remove("elite-fixture",true);
             case "refresh":return DebianAptPolicy.refresh();
+            case "refresh-background":return DebianAptPolicy.refresh(true);
             case "check":return DebianAptPolicy.check();
             case "recover":return DebianAptPolicy.recover();
             default:throw new AssertionError(mode);
@@ -91,18 +93,20 @@ public final class DebianAptPolicySmoke {
             for(String token:get(args[0]))System.out.print(token+"\0");
             return;
         }
-        for(String mode:new String[]{"install","interactive","upgrade","remove","refresh","check","recover"}){
+        for(String mode:new String[]{"install","interactive","upgrade","upgrade-background","remove","refresh","refresh-background","check","recover"}){
             List<String> a=get(mode);
             check(a.contains("/usr/bin/apt-get")&&a.contains("Debug::NoLocking=false")&&
                 a.contains("DPkg::Lock::Timeout=0")&&a.contains("APT::Get::AutomaticRemove=false")&&
                 a.contains("APT::Get::Allow-Change-Held-Packages=false")&&a.contains("APT::Get::Allow-Downgrades=false")&&
                 a.contains("APT::Get::AllowUnauthenticated=false")&&a.contains("Acquire::AllowInsecureRepositories=false")&&
                 a.contains("Acquire::AllowDowngradeToInsecureRepositories=false")&&a.contains("APT::Get::Assume-Yes=false"),mode+"_guards");
-            check(a.contains("--assume-yes")==mode.equals("install"),mode+"_confirmation");
-            check(a.contains("LC_ALL=C")&&(a.contains("DEBIAN_FRONTEND=noninteractive")==("install".equals(mode)||"remove".equals(mode))),mode+"_locale");
+            check(a.contains("--assume-yes")==("install".equals(mode)||"upgrade-background".equals(mode)),mode+"_confirmation");
+            check(a.contains("LC_ALL=C")&&(a.contains("DEBIAN_FRONTEND=noninteractive")==("install".equals(mode)||"remove".equals(mode)||"upgrade-background".equals(mode)||"refresh-background".equals(mode))),mode+"_locale");
         }
         check(get("install").contains("--no-remove")&&get("interactive").contains("--no-remove")&&get("upgrade").contains("--no-remove"),"no_remove");
         check(get("upgrade").contains("--only-upgrade")&&get("upgrade").contains("elite-fixture=1:2.0~rc1-1"),"upgrade_pin");
+        check(get("upgrade-background").containsAll(Arrays.asList("--only-upgrade","--no-remove","--assume-yes","elite-fixture=2.0")),"background_upgrade_pin");
+        check(get("refresh-background").contains("APT::Update::Error-Mode=any")&&get("refresh-background").get(get("refresh-background").size()-1).equals("update")&&!get("refresh-background").contains("install"),"background_refresh_only_indexes");
         check(get("remove").contains("elite-fixture-")&&!get("remove").contains("--no-remove"),"explicit_remove");
         check(get("refresh").contains("APT::Update::Error-Mode=any"),"refresh_fail_closed");
         check(get("check").get(2).contains("dpkg --audit"),"audit_gate");

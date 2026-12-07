@@ -163,8 +163,16 @@ public final class DebianTestApplication extends Application implements androidx
     }
     public synchronized void startBackgroundChange(com.terminal.elite.product.PackageCatalogDialog.Change change,String name,char[] secret,
             com.terminal.elite.product.PackageCatalogDialog.Detail approved)throws IOException{
-        boolean installing=change==com.terminal.elite.product.PackageCatalogDialog.Change.INSTALL;
         try{
+            if(change==null)throw new IOException("Operação APT inválida");
+            final String preparing,success;
+            switch(change){
+                case INSTALL:preparing="Preparando instalação de "+name;success="Instalação validada";break;
+                case REMOVE:preparing="Preparando remoção de "+name;success="Remoção validada";break;
+                case UPGRADE:preparing="Preparando atualização de "+name;success="Atualização validada";break;
+                case REFRESH:preparing="Preparando sincronização dos índices APT";success="Índices APT atualizados e validados";break;
+                default:throw new IOException("Operação APT inválida");
+            }
             requireUnfrozen();
             requireAccountStable();
             if(packageOperationActive())
@@ -172,7 +180,7 @@ public final class DebianTestApplication extends Application implements androidx
             requireNoPendingPackage();
             terminalPackageStatus=null;
             packagePreparing=true;
-            changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(true,false,(installing?"Preparando instalação de ":"Preparando remoção de ")+name,"");
+            changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(true,false,preparing,"");
             Thread worker=new Thread(()->{
                 try{
                     packages().changeInBackground(change,name,secret,(stage,output)->{
@@ -181,7 +189,7 @@ public final class DebianTestApplication extends Application implements androidx
                         if(logs.length()>32768)logs=logs.substring(logs.length()-32768);
                         changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(true,false,stage==null?previous.stage:stage,logs);
                     },journal(),approved);
-                    synchronized(this){packagePreparing=false;changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(false,true,installing?"Instalação validada":"Remoção validada",changeState.logs);}
+                    synchronized(this){packagePreparing=false;changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(false,true,success,changeState.logs);}
                 }catch(IOException|RuntimeException e){
                     synchronized(this){packagePreparing=false;changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(false,false,
                         "Falha: "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage()),changeState.logs);}

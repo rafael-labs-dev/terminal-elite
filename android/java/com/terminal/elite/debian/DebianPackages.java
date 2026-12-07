@@ -205,25 +205,39 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         DebianPackageJournal.Entry entry=null;
         boolean completed=false;
         boolean installing=change==PackageCatalogDialog.Change.INSTALL;
-        String action=installing?"instalação":"remoção";
+        boolean upgrading=change==PackageCatalogDialog.Change.UPGRADE;
+        boolean refreshing=change==PackageCatalogDialog.Change.REFRESH;
+        boolean removing=change==PackageCatalogDialog.Change.REMOVE;
+        String action=installing?"instalação":upgrading?"atualização":refreshing?"sincronização dos índices":"remoção";
         Process process=null;byte[] password=null;java.io.Reader output=null;
         java.util.concurrent.ScheduledExecutorService deadline=java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
         java.util.concurrent.atomic.AtomicBoolean decision=new java.util.concurrent.atomic.AtomicBoolean(false);
         java.util.concurrent.atomic.AtomicBoolean expired=new java.util.concurrent.atomic.AtomicBoolean(false);
         try{
-            require(validPackage(name),"Nome de pacote inválido");
-            name=canonicalSelector(name);
+            require(change!=null,"Operação APT inválida");
             DebianAccount.Profile profile=account.current();
             require(profile==null||!profile.defaultUser||profile.admin,"A conta atual não possui privilégios administrativos");
-            PackageCatalogDialog.Detail d=detail(name);
-            compareApproved(approvedDetail,d);
-            if(installing){
-                require(d.installed==null,"Pacote já instalado");
-                require(d.candidate!=null,"Nenhuma versão candidata disponível; atualize os índices");
+            PackageCatalogDialog.Detail d=null;
+            if(refreshing){
+                require("".equals(name)&&approvedDetail==null,"Plano de índices inválido");
                 account.network();
             }else{
-                require(d.installed!=null&&!d.protectedPackage,"Pacote não instalado ou protegido");
-                require(!("sudo".equals(name)&&profile!=null&&profile.admin),"O sudo é necessário para a conta administrativa");
+                require(validPackage(name),"Nome de pacote inválido");
+                name=canonicalSelector(name);
+                d=detail(name);
+                compareApproved(approvedDetail,d);
+                if(installing||upgrading){
+                    require(d.candidate!=null,"Nenhuma versão candidata disponível; atualize os índices");
+                    if(upgrading){
+                        require(approvedDetail!=null,"Confirme a versão candidata antes de atualizar");
+                        require(d.installed!=null&&d.upgradable,"Nenhuma atualização individual disponível");
+                        requireNotHeld(name);
+                    }else require(d.installed==null,"Pacote já instalado");
+                    account.network();
+                }else{
+                    require(d.installed!=null&&!d.protectedPackage,"Pacote não instalado ou protegido");
+                    require(!("sudo".equals(name)&&profile!=null&&profile.admin),"O sudo é necessário para a conta administrativa");
+                }
             }
             require(nativeQuery("/usr/bin/dpkg","--audit").trim().isEmpty(),"DPKG requer recuperação antes da "+action);
             account.packageQuery(30,DebianAptPolicy.check().toArray(new String[0]));
@@ -242,24 +256,28 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                     Arrays.fill(chars.array(),'\0');if(bytes.hasArray())Arrays.fill(bytes.array(),(byte)0);
                 }
             }
-            command.addAll(installing?DebianAptPolicy.install(name,d.candidate,false,true):
-                DebianAptPolicy.remove(name,true));
-            log.update(installing?"Instalando pacote":password!=null?"Autenticando conta administrativa":"Aguardando plano real do APT","");
+            command.addAll(refreshing?DebianAptPolicy.refresh(true):removing?DebianAptPolicy.remove(name,true):
+                DebianAptPolicy.install(name,d.candidate,upgrading,true));
+            log.update(password!=null?"Autenticando conta administrativa":removing?"Aguardando plano real do APT":
+                refreshing?"Sincronizando índices APT":upgrading?"Atualizando pacote":"Instalando pacote","");
             ProcessBuilder launch=account.command(personal?profile.uid+":"+profile.gid:"0:0",personal?profile.guestHome():"/root",
                 command.toArray(new String[0]));
             revalidateProfile(profile);
-            revalidateDetail(name,d);
+            if(!refreshing){
+                revalidateDetail(name,d);
+                if(upgrading)requireNotHeld(name);
+            }
+            String nativeArch=removing?nativeArchitecture():null;
             if(journal!=null){
-                entry=journal.begin(installing?DebianPackageJournal.Action.INSTALL:DebianPackageJournal.Action.REMOVE,
-                    name,installing?"":value(d.installed),installing?value(d.candidate):"");
+                entry=journal.begin(DebianPackageJournal.Action.valueOf(change.name()),
+                    name,d==null?"":value(d.installed),d==null||removing?"":value(d.candidate));
                 journal.authorize(entry.id);journal.running(entry.id);
             }
-            String nativeArch=installing?null:nativeArchitecture();
             process=launch.start();
             output=new java.io.InputStreamReader(process.getInputStream(),java.nio.charset.StandardCharsets.UTF_8);
             final Process pending=process;
             // Only expire the pre-confirmation phase; never kill a running DPKG transaction on a timer.
-            if(!installing)deadline.schedule(()->{if(decision.compareAndSet(false,true)){
+            if(removing)deadline.schedule(()->{if(decision.compareAndSet(false,true)){
                 expired.set(true);
                 // Refuse by closing input; never signal a package process.
                 try{pending.getOutputStream().close();}catch(IOException ignored){}
@@ -269,7 +287,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             StringBuilder prefix=new StringBuilder(),chunk=new StringBuilder(),diagnostic=new StringBuilder();
             try(java.io.OutputStream input=process.getOutputStream()){
                 if(password!=null){input.write(password);input.flush();Arrays.fill(password,(byte)0);}
-                if(installing)closeAptInput(input);
+                if(!removing)closeAptInput(input);
                 for(int ch;(ch=output.read())!=-1;){
                     char c=(char)ch;if(c=='\r')c='\n';
                     if(c!='\n'&&c!='\t'&&Character.isISOControl(c))continue;
@@ -293,7 +311,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                                 throw new IOException("Senha administrativa incorreta. Tente novamente.");
                             }
                         }
-                        if(!installing&&(prefix.length()>=65536||(prefix.length()>=5&&prefix.substring(prefix.length()-5).equals("[Y/n]")))){
+                        if(removing&&(prefix.length()>=65536||(prefix.length()>=5&&prefix.substring(prefix.length()-5).equals("[Y/n]")))){
                             approved=decision.compareAndSet(false,true)&&prefix.length()<65536&&DebianAptPolicy.singleRemoval(prefix.toString(),name,nativeArch);
                             deadline.shutdownNow();
                             answered=true;
@@ -311,14 +329,18 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             if(entry!=null)journal.exited(entry.id,code);
             require(!expired.get(),"Tempo limite antes da confirmação do APT. Nenhuma remoção foi autorizada.");
             require(code==0,DebianAptPolicy.failureMessage(code,diagnostic.toString()));
-            if(!installing)require(approved,"Plano de remoção não confirmado. Verifique o inventário DPKG.");
+            if(removing)require(approved,"Plano de remoção não confirmado. Verifique o inventário DPKG.");
             log.update("Validando DPKG e dependências","");
             require(nativeQuery("/usr/bin/dpkg","--audit").trim().isEmpty(),"DPKG requer recuperação após a "+action);
             log.update(null,account.packageQuery(30,DebianAptPolicy.check().toArray(new String[0]))+"\n");
-            if(installing){
+            if(installing||upgrading){
                 String status=nativeQuery("/usr/bin/dpkg-query","-W","-f=${db:Status-Status} ${Version}","--",name);
                 require(status.trim().equals("installed "+d.candidate),"O DPKG não confirmou a versão instalada");
-            }else require(!installed().containsKey(name),"O pacote ainda consta como instalado");
+            }else if(removing)require(!installed().containsKey(name),"O pacote ainda consta como instalado");
+            else if(refreshing){
+                int[] counts=DebianAptPolicy.indexCounts(nativeQuery(DebianAptPolicy.indexInventory()));
+                require(counts[0]>0,"Nenhum índice de pacotes localizado após a sincronização");
+            }
             if(entry!=null)validateJournal(journal,entry,false);
             completed=true;
         }catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException("Operação interrompida; verifique o DPKG",e);}

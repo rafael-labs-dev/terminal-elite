@@ -306,8 +306,9 @@ final class DebianAptPolicy {
         Collections.addAll(a,"remove","--",name+"-");
         return a;
     }
-    static List<String> refresh(){
-        List<String> a=apt(false);
+    static List<String> refresh(){return refresh(false);}
+    static List<String> refresh(boolean background){
+        List<String> a=apt(background);
         Collections.addAll(a,"-o","APT::Update::Error-Mode=any","update");
         return a;
     }

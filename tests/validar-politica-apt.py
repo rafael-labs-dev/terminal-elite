@@ -201,7 +201,8 @@ for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sour
 done
 printf 'deb [signed-by=/tmp/elite-test-keyring.gpg] file:/tmp/elite-signed stable main extra\n' >/etc/apt/sources.list
 dpkg -i /tmp/elite-fixture.deb''')
-        run(cid,*policy("refresh"));marker("native_signed_refresh")
+        run(cid,*policy("refresh-background"));marker("native_signed_refresh")
+        assert observed("UPGRADE","elite-fixture","1.0")=="MATCHED";marker("background_refresh_preserves_installed_version")
         present=run(cid,*index_argv).stdout.strip().split(" ")
         assert int(present[0])>=2 and int(present[0])<=int(present[1]),present
         marker("native_index_presence")
@@ -209,9 +210,14 @@ dpkg -i /tmp/elite-fixture.deb''')
         compare=subprocess.check_output(["java","-cp",java,"com.terminal.elite.debian.DebianAptPolicySmoke","batch-policy","arm64","elite-fixture","1.0"],input=data,text=True).rstrip("\0").split("\0")
         assert run(cid,*compare).stdout.strip()=="elite-fixture"
         marker("native_signed_catalog_candidate")
-        run(cid,*policy("install")[:-1],"elite-fixture=2.0")
+        run(cid,"apt-mark","hold","elite-fixture")
+        refused=run(cid,*policy("upgrade-background"),ok=False)
+        assert refused.returncode==100 and observed("UPGRADE","elite-fixture","1.0")=="MATCHED";marker("background_upgrade_held_refused")
+        run(cid,"apt-mark","unhold","elite-fixture")
+        run(cid,*policy("upgrade-background"))
         assert observed("UPGRADE","elite-fixture","2.0")=="MATCHED"
         marker("native_signed_candidate_install")
+        marker("background_upgrade_exact_version")
         targets=run(cid,"apt-get","indextargets","--format","$(FILENAME)","Identifier: Packages").stdout.splitlines()
         assert len(targets)>=2
         run(cid,"rm","--",targets[0])
