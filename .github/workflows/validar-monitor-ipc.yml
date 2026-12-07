@@ -11,6 +11,8 @@ on:
       - 'android/testapp/native/elite-monitor-client.c'
       - 'tests/EliteMonitorQuerySmoke.java'
       - 'tests/validar-monitor-ipc.py'
+      - 'tests/validar-elite-info-native.py'
+      - 'android/product/assets/linux-elite/elite-info'
       - 'scripts/build-debian-pty-probe.sh'
   workflow_dispatch:
 permissions:
@@ -56,3 +58,15 @@ jobs:
           readelf -d "$out"
           python3 tests/validar-monitor-ipc.py "$out"
           echo ELITE_MONITOR_CLIENT_ARM64_OK
+      - name: Validar consulta combinada e fallback no runner descartavel
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" != 0
+          command -v jq
+          test ! -e /usr/lib/terminal-elite
+          sudo install -d -m 0755 /usr/lib/terminal-elite
+          trap 'sudo rm -f /usr/lib/terminal-elite/elite-monitor-client; sudo rmdir /usr/lib/terminal-elite' EXIT
+          sudo install -m 0755 "$RUNNER_TEMP/elite-monitor-client" /usr/lib/terminal-elite/elite-monitor-client
+          python3 tests/validar-elite-info-native.py
+
