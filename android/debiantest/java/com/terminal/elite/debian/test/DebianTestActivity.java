@@ -59,11 +59,11 @@ public final class DebianTestActivity extends Activity {
                 &&lastUpdateState.phase==UpdateCoordinator.Phase.INSTALLING){
                 try{owner.initialize();owner.foreground();}catch(IOException e){message("Recuperação",e.getMessage());}
             }
-            boolean offer=state.phase==UpdateCoordinator.Phase.AVAILABLE&&state.manifest!=null;
+            boolean offer=(state.phase==UpdateCoordinator.Phase.AVAILABLE||state.phase==UpdateCoordinator.Phase.VERIFIED)&&state.manifest!=null&&!manager.installRequested();
             if(state!=lastUpdateState){
                 UpdateCoordinator.Phase previous=lastUpdateState==null?null:lastUpdateState.phase;
                 lastUpdateState=state;
-                screen.updateAvailable(state.manifest!=null&&(offer&&!manager.postponed(state.manifest.versionCode)||state.phase==UpdateCoordinator.Phase.VERIFIED)?state.manifest.versionName:null);
+                screen.updateAvailable(offer&&!manager.postponed(state.manifest.versionCode)?state.manifest.versionName:null);
                 if(offer)UpdateNotifier.post(DebianTestActivity.this,DebianTestActivity.class,state);
                 if(updateCenterOpen&&dialog==updateDialog&&dialog!=null&&dialog.isShowing()&&state.phase!=previous)updatesCenter();
             }
@@ -501,11 +501,11 @@ public final class DebianTestActivity extends Activity {
             .setNegativeButton("Fechar",null).create();
         show(news);
         new Thread(()->{
-            ReleaseRepository.Snapshot snapshot=owner.releases().cached();
+            ReleaseRepository.Snapshot snapshot=owner.releases().history();
             String installed="";
             try{installed=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
             catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
-            StringBuilder text=new StringBuilder("Histórico de versões e melhorias");
+            StringBuilder text=new StringBuilder("Histórico de versões conhecidas e melhorias");
             if(snapshot.synced>0)text.append("\nÚltima sincronização: ").append(java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(snapshot.synced)));
             if(snapshot.releases.isEmpty())text.append("\n\nNenhuma novidade sincronizada.");
             for(ReleaseRepository.Release release:snapshot.releases){
@@ -550,6 +550,7 @@ public final class DebianTestActivity extends Activity {
                 .append("\nTamanho: ").append(String.format(java.util.Locale.getDefault(),"%.1f MB",state.manifest.size/1000000.0));
         }
         if(state.phase==UpdateCoordinator.Phase.AVAILABLE){
+            if(!"Nova versão compatível".equals(state.message))text.append("\n\n").append(state.message);
             if(state.release!=null)text.append("\n\n").append(ReleaseRepository.formattedNotes(state.release.notes));
             text.append("\n\nAo atualizar, as sessões serão encerradas. Salve seus trabalhos antes de continuar.");
         }else text.append("\n\n").append(state.message);
@@ -588,10 +589,11 @@ public final class DebianTestActivity extends Activity {
             if(state.phase==UpdateCoordinator.Phase.AVAILABLE||state.phase==UpdateCoordinator.Phase.VERIFIED){
                 manager.cancelInstallRequest();
                 if(state.manifest!=null)postponeUpdate(manager,state.manifest.versionCode);
-            }
+            }else if(state.phase==UpdateCoordinator.Phase.DOWNLOADING)manager.cancelDownload();
         });
         if(state.phase==UpdateCoordinator.Phase.DOWNLOADING||state.phase==UpdateCoordinator.Phase.INSTALLING||manager.installRequested())
             next.setCanceledOnTouchOutside(false);
+        if(state.phase==UpdateCoordinator.Phase.INSTALLING)next.setCancelable(false);
         updateDialog=next;show(next);
     }
     private void postponeUpdate(UpdateCoordinator manager,long version){
@@ -680,7 +682,10 @@ public final class DebianTestActivity extends Activity {
         UpdateCoordinator manager=owner.updates();UpdateCoordinator.Phase phase=manager.state().phase;
         if(manager.installRequested()||phase==UpdateCoordinator.Phase.DOWNLOADING||phase==UpdateCoordinator.Phase.INSTALLING)updatesCenter();
     }}
-    @Override protected void onResume(){super.onResume();if(!isFinishing()&&screen!=null){owner.recheckSharedAccess();owner.foreground();}}
+    @Override protected void onResume(){super.onResume();if(!isFinishing()&&screen!=null){
+        owner.recheckSharedAccess();owner.foreground();
+        if(waitingForInstallOrigin&&UpdateInstaller.allowed(this))waitingForInstallOrigin=false;
+    }}
     @Override protected void onStop(){visible=false;updateCenterOpen=false;setupHandler.removeCallbacks(observeUpdates);if(picker!=null){picker.close();picker=null;}if(dialog!=null)dialog.dismiss();if(screen!=null)screen.stop();super.onStop();}
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed(){if(accountPanel!=null&&accountPanel.working())return;if(screen!=null&&screen.drawerOpen())screen.closeDrawer();else super.onBackPressed();}

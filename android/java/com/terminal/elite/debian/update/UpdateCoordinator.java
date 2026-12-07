@@ -44,7 +44,7 @@ public final class UpdateCoordinator {
         return preferences.edit().putBoolean("automatic",automatic).putBoolean("notifications",notifications).commit();
     }
     public boolean offerOnOpen(State s){
-        return s.phase==Phase.AVAILABLE&&s.manifest!=null&&
+        return (s.phase==Phase.AVAILABLE||s.phase==Phase.VERIFIED)&&s.manifest!=null&&
             UpdateReminder.canShow(preferences,"lastOffer",s.manifest.versionCode,System.currentTimeMillis());
     }
     public boolean offered(long version){return UpdateReminder.shown(preferences,"lastOffer",version,System.currentTimeMillis());}
@@ -56,7 +56,7 @@ public final class UpdateCoordinator {
     }
     private synchronized boolean beginCheck(boolean manual,boolean opening){
         long now=android.os.SystemClock.elapsedRealtime();
-        if(busy||installRequested||(state.phase==Phase.VERIFIED||state.phase==Phase.INSTALLING)||(!manual&&(!automatic()||!ReleaseManifest.PACKAGE.equals(app.getPackageName())))||(lastCheck!=0&&now-lastCheck<(checkFailed?3600000L:manual||opening?30000L:86400000L)))return false;
+        if(busy||installRequested||(state.phase==Phase.VERIFIED||state.phase==Phase.INSTALLING)||(!manual&&(!automatic()||!ReleaseManifest.PACKAGE.equals(app.getPackageName())))||(lastCheck!=0&&now-lastCheck<(manual?30000L:checkFailed?3600000L:opening?30000L:86400000L)))return false;
         lastCheck=now;busy=true;
         state=new State(Phase.CHECKING,null,null,0,0,"Consultando o canal oficial");
         return true;

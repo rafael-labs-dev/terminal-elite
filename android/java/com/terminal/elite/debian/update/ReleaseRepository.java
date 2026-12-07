@@ -110,7 +110,7 @@ public final class ReleaseRepository {
     }
     private JSONObject read(){
         try(FileInputStream in=cache.openRead()){
-            JSONObject j=new JSONObject(new String(bounded(in,MAX_BYTES*MAX_PAGES+65536),StandardCharsets.UTF_8));
+            JSONObject j=new JSONObject(new String(bounded(in,MAX_BYTES*(MAX_PAGES+1)+65536),StandardCharsets.UTF_8));
             if(j.getInt("schema")!=1)return empty();
             parse(j.getJSONArray("pages"));return j;
         }catch(IOException|JSONException|RuntimeException e){return empty();}
@@ -129,6 +129,35 @@ public final class ReleaseRepository {
         catch(JSONException e){return new Snapshot(Collections.emptyList(),0,0,"Cache indisponível",false);}
     }
     public synchronized Snapshot cached(){return snapshot(read(),"Histórico local; verifique para atualizar");}
+    /** Archived notes are presentation-only. The update resolver never reads this field. */
+    public synchronized Snapshot history(){
+        JSONObject j=read();
+        try{
+            JSONArray history=j.optJSONArray("history");
+            if(history!=null)return new Snapshot(parse(history),j.optLong("synced",0),0,
+                "Histórico local de versões conhecidas",j.optBoolean("historyTruncated",false));
+        }catch(JSONException ignored){}
+        return snapshot(j,"Histórico local de versões conhecidas");
+    }
+    private static void archiveHistory(JSONObject previous,JSONObject next)throws JSONException{
+        Map<Long,Release> unique=new HashMap<>();
+        JSONArray historical=previous.optJSONArray("history");
+        if(historical!=null)try{for(Release r:parse(historical))unique.put(r.id,r);}catch(JSONException ignored){}
+        for(Release r:parse(previous.getJSONArray("pages")))unique.put(r.id,r);
+        for(Release r:parse(next.getJSONArray("pages")))unique.put(r.id,r);
+        List<Release> ordered=new ArrayList<>(unique.values());
+        ordered.sort((a,b)->{int cmp=b.date.compareTo(a.date);return cmp==0?Long.compare(b.id,a.id):cmp;});
+        JSONArray pages=new JSONArray(),page=null;
+        for(int i=0;i<Math.min(ordered.size(),PAGE_SIZE*MAX_PAGES);i++){
+            if(i%PAGE_SIZE==0){page=new JSONArray();pages.put(new JSONObject().put("body",page));}
+            Release r=ordered.get(i);
+            page.put(new JSONObject().put("id",r.id).put("tag_name",r.tag).put("name",r.title)
+                .put("published_at",r.date).put("body",r.notes).put("draft",false).put("prerelease",false)
+                .put("assets",new JSONArray()));
+        }
+        next.put("history",pages).put("historyTruncated",ordered.size()>PAGE_SIZE*MAX_PAGES
+            ||previous.optBoolean("historyTruncated",false)||previous.optBoolean("truncated",false)||next.optBoolean("truncated",false));
+    }
     static long retryDelay(long now,String retry,String reset){
         long delay=60000L;
         if(retry!=null){
@@ -181,6 +210,7 @@ public final class ReleaseRepository {
             }
             parse(pages);
             JSONObject next=new JSONObject().put("schema",1).put("pages",pages).put("synced",clock.getAsLong()).put("retryAfter",0).put("truncated",truncated);
+            archiveHistory(previous,next);
             save(next);return snapshot(next,"Consulta oficial concluída");
         }catch(IOException|JSONException|RuntimeException e){return snapshot(previous,"Não foi possível consultar o GitHub; histórico local preservado");}
     }
