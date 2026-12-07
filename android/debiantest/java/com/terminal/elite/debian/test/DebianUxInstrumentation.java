@@ -157,7 +157,7 @@ public final class DebianUxInstrumentation extends Instrumentation {
                     Thread.sleep(250);
                     check(logicalContains(s.frame(),prompt),"Prompt lost during pinch enlargement");
                 }
-                check(v.textSizeSp()>=40f&&s.frame().columns()<normal,"Extreme pinch enlargement not reached");
+                check(v.textSizeSp()==TerminalView.MAX_FONT_SP&&s.frame().columns()<normal,"Extreme pinch enlargement not reached");
                 for(int i=0;i<3;i++){
                     runOnMainSync(()->zoomGesture(v,false));
                     await(()->matchesGeometry(v,s.frame()),10000,"Reduced zoom geometry mismatch");
@@ -225,7 +225,7 @@ public final class DebianUxInstrumentation extends Instrumentation {
                     runOnMainSync(()->zoomGesture(v,true));
                     await(()->matchesGeometry(v,s.frame()),10000,"Enlarged Unicode zoom geometry mismatch");
                 }
-                check(v.textSizeSp()>=40f&&s.frame().historyRows()>0,"Unicode stress zoom did not reach scrollback");
+                check(v.textSizeSp()==TerminalView.MAX_FONT_SP&&s.frame().columns()<normal,"Unicode stress zoom did not reach capped geometry");
                 checkUnicodeHistory(s,expected);
                 for(int i=0;i<3;i++){
                     runOnMainSync(()->zoomGesture(v,false));
@@ -534,7 +534,7 @@ public final class DebianUxInstrumentation extends Instrumentation {
                 pinch(v,t,t+220,MotionEvent.ACTION_POINTER_UP|(1<<MotionEvent.ACTION_POINTER_INDEX_SHIFT),2,start*.615f);
                 pinch(v,t,t+240,MotionEvent.ACTION_UP,1,start*.615f);
             });
-            await(()->v.textSizeSp()<enlarged&&v.textSizeSp()>14f&&s.frame()!=null&&s.frame().columns()>enlargedColumns,10000,"Pinch reduction failed");
+            await(()->v.textSizeSp()<enlarged&&v.textSizeSp()>=TerminalView.MIN_FONT_SP&&s.frame()!=null&&s.frame().columns()>enlargedColumns,10000,"Pinch reduction failed");
             out.putString("zoom","ELITE_PINCH_RESIZE_FONT_PERSIST_OK");
             phase="after resize";
             send(s,"printf OK > /root/zoom-proof.txt\r");

@@ -21,7 +21,7 @@ public final class DebianSettingsPersistenceInstrumentation extends Instrumentat
     private static void check(boolean ok,String message)throws IOException{if(!ok)throw new IOException(message);}
     private static final String PREF="elite-stage10-persistence-fixture";
     private static final String FILE="elite-stage10-persistence-fixture.txt";
-    private static BlackNeonScreen.Appearance target(){return new BlackNeonScreen.Appearance(22,7,2,false,true,false,false,true,true,32);}
+    private static BlackNeonScreen.Appearance target(){return new BlackNeonScreen.Appearance(20,7,2,false,true,false,false,true,true,32);}
     private static String encode(BlackNeonScreen.Appearance a){return a.font+","+a.margin+","+a.keyboard+","+a.block+","+a.keys+","+a.panel+","+a.wallpaper+","+a.systemFont+","+a.reducedMotion+","+a.handleSize;}
     private static BlackNeonScreen.Appearance decode(String s){String[] v=s.split(",");return new BlackNeonScreen.Appearance(Float.parseFloat(v[0]),Integer.parseInt(v[1]),Integer.parseInt(v[2]),Boolean.parseBoolean(v[3]),Boolean.parseBoolean(v[4]),Boolean.parseBoolean(v[5]),Boolean.parseBoolean(v[6]),Boolean.parseBoolean(v[7]),Boolean.parseBoolean(v[8]),v.length>9?Integer.parseInt(v[9]):TerminalView.HANDLE_DEFAULT_DP);}
     private static boolean exact(SessionController c,String marker){
@@ -65,12 +65,12 @@ public final class DebianSettingsPersistenceInstrumentation extends Instrumentat
                 while(c.state()!=SessionController.State.RUNNING&&System.nanoTime()<deadline)Thread.sleep(80);
                 check(c.state()==SessionController.State.RUNNING,"Session not running");
                 runOnMainSync(()->{
-                    if(v.selectionHandleSizeDp()!=32||v.textSizeSp()!=22||v.keyboardMode()!=2||v.touchRequestsKeyboard()||v.blockCursor())throw new AssertionError("Live preference mismatch");
+                    if(v.selectionHandleSizeDp()!=32||v.textSizeSp()!=20||v.keyboardMode()!=2||v.touchRequestsKeyboard()||v.blockCursor())throw new AssertionError("Live preference mismatch");
                     AccessibilityNodeInfo node=v.createAccessibilityNodeInfo();
                     if(!"Terminal".contentEquals(node.getContentDescription())||!v.isImportantForAccessibility())throw new AssertionError("Accessibility node missing");
                     android.content.res.Configuration cfg=new android.content.res.Configuration(app.getResources().getConfiguration());cfg.fontScale=1.5f;
                     Context scaled=app.createConfigurationContext(cfg);TerminalView scaledView=new TerminalView(scaled);
-                    if(scaledView.textSizeSp()!=22)throw new AssertionError("Scaled context lost preference");
+                    if(scaledView.textSizeSp()!=20)throw new AssertionError("Scaled context lost preference");
                     v.requestFocus();InputConnection ic=v.onCreateInputConnection(new EditorInfo());
                     if(!ic.commitText("printf '\\n%s\\n' ELITE_IME_PERSIST_OK",1)||!ic.commitText("\n",1))throw new AssertionError("IME rejected input");
                 });

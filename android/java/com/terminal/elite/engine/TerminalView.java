@@ -55,6 +55,10 @@ public final class TerminalView extends View {
     private PopupWindow selectionMenu;
     private android.app.AlertDialog pendingPaste;
     private final ScaleGestureDetector scaleDetector;
+    public static final int MIN_FONT_SP=8, MAX_FONT_SP=20;
+    public static float normalizeStoredFontSp(float value){
+        return !Float.isFinite(value)||value<MIN_FONT_SP?14f:Math.min(MAX_FONT_SP,value);
+    }
     private float textSp=14f, gestureSp;
     private boolean multiTouch;
     private int movingHandle;
@@ -176,7 +180,9 @@ public final class TerminalView extends View {
             handleSizeDp=(Integer)handle;
         Object stored=appearance.getAll().get("font_sp");
         float saved=stored instanceof Number?((Number)stored).floatValue():14f;
-        if(!Float.isFinite(saved)||saved<8||saved>48)saved=14f;
+        saved=normalizeStoredFontSp(saved);
+        if(stored instanceof Number && ((Number)stored).floatValue()!=saved)
+            appearance.edit().putFloat("font_sp",saved).apply();
         restoringSize=true;setTextSizeSp(saved);restoringSize=false;
         scaleDetector=new ScaleGestureDetector(context,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
             @Override public boolean onScaleBegin(ScaleGestureDetector d){
@@ -185,8 +191,8 @@ public final class TerminalView extends View {
             @Override public boolean onScale(ScaleGestureDetector d){
                 float factor=d.getScaleFactor();
                 if(Float.isFinite(factor)&&factor>0){
-                    gestureSp=Math.max(8f,Math.min(48f,gestureSp*factor));
-                    if(Math.abs(gestureSp-textSp)>=.12f)setTextSizeSp(gestureSp);
+                    gestureSp=Math.max(MIN_FONT_SP,Math.min(MAX_FONT_SP,gestureSp*factor));
+                    if(gestureSp!=textSp&&(gestureSp==MIN_FONT_SP||gestureSp==MAX_FONT_SP||Math.abs(gestureSp-textSp)>=.12f))setTextSizeSp(gestureSp);
                 }
                 return true;
             }
@@ -223,7 +229,7 @@ public final class TerminalView extends View {
         setTextSizeSp(sp);
     }
     public void setTextSizeSp(float sp) {
-        if(!Float.isFinite(sp) || sp<8 || sp>48) throw new IllegalArgumentException("Invalid text size");
+        if(!Float.isFinite(sp) || sp<MIN_FONT_SP || sp>MAX_FONT_SP) throw new IllegalArgumentException("Invalid text size");
         clearSelection();
         textSp=sp;
         if(!restoringSize&&!multiTouch)saveSize();

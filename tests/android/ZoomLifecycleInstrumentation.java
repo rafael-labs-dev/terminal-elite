@@ -120,7 +120,7 @@ public final class ZoomLifecycleInstrumentation extends Instrumentation {
     }
     private void zoom(BlackNeonScreen screen,boolean enlarge)throws Exception{
         for(int i=0;i<4;i++){pinch(screen,enlarge);Thread.sleep(80);}
-        await(()->uiReady(()->enlarge?screen.terminal().textSizeSp()>=47.5f:screen.terminal().textSizeSp()<=8.2f),
+        await(()->uiReady(()->enlarge?screen.terminal().textSizeSp()==20f:screen.terminal().textSizeSp()==8f),
             "pinch reached "+(enlarge?"maximum":"minimum"));
     }
     private void settled(BlackNeonScreen screen,SessionController c)throws Exception{

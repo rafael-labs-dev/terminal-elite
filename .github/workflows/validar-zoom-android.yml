@@ -6,6 +6,9 @@ on:
       - '.github/workflows/validar-zoom-android.yml'
       - 'CMakeLists.txt'
       - 'android/java/com/terminal/elite/engine/**'
+      - 'android/java/com/terminal/elite/product/**'
+      - 'android/debiantest/java/com/terminal/elite/debian/test/Debian*Instrumentation.java'
+      - 'tests/android/ZoomLifecycleInstrumentation.java'
       - 'java/com/terminal/elite/engine/**'
       - 'native/**'
       - 'tests/BackgroundRunsSmoke.java'
@@ -46,6 +49,22 @@ jobs:
             android/java/com/terminal/elite/engine/TerminalView.java
           test -s "$out/classes/com/terminal/elite/engine/TerminalView.class"
           test -s "$out/classes/com/terminal/elite/engine/SessionController.class"
+          cat > "$out/FontLimitSmoke.java" <<'JAVA'
+          import com.terminal.elite.engine.TerminalView;
+          public class FontLimitSmoke {
+              public static void main(String[] args) {
+                  if(TerminalView.MIN_FONT_SP!=8||TerminalView.MAX_FONT_SP!=20)throw new AssertionError();
+                  float[] in={8,14,19.9f,20,22,40,48,Float.NaN,Float.POSITIVE_INFINITY,7};
+                  float[] want={8,14,19.9f,20,20,20,20,14,14,14};
+                  for(int i=0;i<in.length;i++)if(TerminalView.normalizeStoredFontSp(in[i])!=want[i])throw new AssertionError("migration "+i);
+              }
+          }
+          JAVA
+          javac --release 8 -cp "$out/classes:$ANDROID_HOME/platforms/android-35/android.jar" -d "$out/classes" "$out/FontLimitSmoke.java"
+          java -cp "$out/classes:$ANDROID_HOME/platforms/android-35/android.jar" FontLimitSmoke
+          grep -Fq 'size.setMax(TerminalView.MAX_FONT_SP-TerminalView.MIN_FONT_SP)' android/java/com/terminal/elite/product/SecondaryScreens.java
+          grep -Fq 'font=TerminalView.normalizeStoredFontSp(font)' android/java/com/terminal/elite/product/BlackNeonScreen.java
+          echo ELITE_FONT_LIMIT_20_MIGRATION_OK
           echo ANDROID_REFLOW_COMPONENTS_COMPILE_OK
       - name: Validar agrupamento de fundos e seleção
         run: |

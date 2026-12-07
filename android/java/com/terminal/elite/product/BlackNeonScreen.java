@@ -699,7 +699,7 @@ public final class BlackNeonScreen extends LinearLayout {
             this(font,margin,keyboard,block,keys,panel,wallpaper,systemFont,reducedMotion,TerminalView.HANDLE_DEFAULT_DP);
         }
         public Appearance(float font,int margin,int keyboard,boolean block,boolean keys,boolean panel,boolean wallpaper,boolean systemFont,boolean reducedMotion,int handleSize){
-            if(!Float.isFinite(font)||font<8||font>48||margin<0||margin>16||keyboard<0||keyboard>2||
+            if(!Float.isFinite(font)||font<TerminalView.MIN_FONT_SP||font>TerminalView.MAX_FONT_SP||margin<0||margin>16||keyboard<0||keyboard>2||
                 handleSize<TerminalView.HANDLE_MIN_DP||handleSize>TerminalView.HANDLE_MAX_DP)throw new IllegalArgumentException("Preferências inválidas");
             this.font=font;this.margin=margin;this.keyboard=keyboard;this.handleSize=handleSize;this.block=block;this.keys=keys;this.panel=panel;
             this.wallpaper=wallpaper;this.systemFont=systemFont;this.reducedMotion=reducedMotion;
@@ -712,7 +712,7 @@ public final class BlackNeonScreen extends LinearLayout {
         public static Appearance read(Context c){
             java.util.Map<String,?> m=c.getSharedPreferences("elite-terminal-appearance",Context.MODE_PRIVATE).getAll();
             Object f=m.get("font_sp");float font=f instanceof Number?((Number)f).floatValue():14;
-            if(!Float.isFinite(font)||font<8||font>48)font=14;
+            font=TerminalView.normalizeStoredFontSp(font);
             return new Appearance(font,number(m,"margin_dp",3,0,16),number(m,"keyboard_mode",0,0,2),
                 flag(m,"block_cursor",true),flag(m,"extra_keys",true),flag(m,"environment_panel",true),flag(m,"wallpaper",true),flag(m,"system_font",false),flag(m,"reduced_motion",false),number(m,TerminalView.HANDLE_SIZE_PREF,TerminalView.HANDLE_DEFAULT_DP,TerminalView.HANDLE_MIN_DP,TerminalView.HANDLE_MAX_DP));
         }

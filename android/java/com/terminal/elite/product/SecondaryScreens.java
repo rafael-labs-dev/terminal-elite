@@ -73,12 +73,12 @@ public final class SecondaryScreens {
         LinearLayout root=column(a);
         heading(a,root,"Aparência Black Neon");
         paragraph(a,root,"Personalize a área do terminal sem modificar a identidade visual do aplicativo.");
-        android.widget.SeekBar size=new android.widget.SeekBar(a);size.setMax(40);size.setProgress(Math.round(before.font)-8);
+        android.widget.SeekBar size=new android.widget.SeekBar(a);size.setMax(TerminalView.MAX_FONT_SP-TerminalView.MIN_FONT_SP);size.setProgress(Math.round(before.font)-TerminalView.MIN_FONT_SP);
         TextView sizeText=text(a,"Tamanho da fonte: "+before.font+" sp",14,EliteDialogs.TEXT);root.addView(sizeText);
         final float[] selectedSize={before.font};
         size.setContentDescription("Tamanho da fonte");
         size.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){
-            public void onProgressChanged(android.widget.SeekBar bar,int value,boolean user){selectedSize[0]=8+value;sizeText.setText("Tamanho da fonte: "+selectedSize[0]+" sp");}
+            public void onProgressChanged(android.widget.SeekBar bar,int value,boolean user){selectedSize[0]=TerminalView.MIN_FONT_SP+value;sizeText.setText("Tamanho da fonte: "+selectedSize[0]+" sp");}
             public void onStartTrackingTouch(android.widget.SeekBar bar){}
             public void onStopTrackingTouch(android.widget.SeekBar bar){}
         });root.addView(size);
@@ -128,7 +128,7 @@ public final class SecondaryScreens {
             });
             d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(b->{
                 BlackNeonScreen.Appearance def=BlackNeonScreen.Appearance.defaults();
-                selectedSize[0]=def.font;size.setProgress((int)def.font-8);sizeText.setText("Tamanho da fonte: "+def.font+" sp");
+                selectedSize[0]=def.font;size.setProgress((int)def.font-TerminalView.MIN_FONT_SP);sizeText.setText("Tamanho da fonte: "+def.font+" sp");
                 margin.setProgress(def.margin);handles.setProgress(def.handleSize-TerminalView.HANDLE_MIN_DP);keyboard.check(ids[def.keyboard]);
                 block.setChecked(def.block);keys.setChecked(def.keys);panel.setChecked(def.panel);wallpaper.setChecked(def.wallpaper);systemFont.setChecked(def.systemFont);motion.setChecked(def.reducedMotion);
             });
