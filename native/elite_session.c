@@ -19,6 +19,8 @@ struct elite_session {
     bool resize_pending;
     unsigned pending_rows,pending_columns;
     int64_t footer_deadline_ms;
+    struct elite_geometry geometry;
+    bool tracked_resize;
     bool exited;
     int status;
 };
@@ -133,40 +135,97 @@ static int footer_wait(struct elite_session *session) {
     return left>0?(int)left:0;
 }
 
-/* Returns 1 when the committed screen changed, 0 while waiting. */
-static int apply_pending_resize(struct elite_session *session) {
-    if(!session->resize_pending)return 0;
-    int wait=footer_wait(session);
-    if(wait<0)return -1;
-    if(wait || (elite_screen_resize_barrier(session->screen) &&
-                !elite_screen_resize_barrier_tentative(session->screen)) ||
-       elite_screen_resize_would_hide_cursor(session->screen,session->pending_rows,session->pending_columns))
-        return 0;
-    if(resize_now(session,session->pending_rows,session->pending_columns)<0)return -1;
+static int reject_resize(struct elite_session *session) {
+    if(!session->tracked_resize)return -1;
+    session->geometry.status=ELITE_RESIZE_REJECTED;
+    session->geometry.error=errno;
+    session->geometry.wait=ELITE_RESIZE_READY;
     session->resize_pending=false;
     session->footer_deadline_ms=0;
     return 1;
 }
 
-int elite_session_resize(struct elite_session *session,unsigned rows,unsigned columns) {
+static void confirm_resize(struct elite_session *session) {
+    session->geometry.applied=session->geometry.requested;
+    session->geometry.applied_at=session->geometry.output_bytes;
+    session->geometry.status=ELITE_RESIZE_APPLIED;
+    session->geometry.wait=ELITE_RESIZE_READY;
+}
+
+/* Returns 1 for an observable commit or rejection, 0 while waiting. */
+static int apply_pending_resize(struct elite_session *session) {
+    if(!session->resize_pending)return 0;
+    int wait=footer_wait(session);
+    if(wait<0)return reject_resize(session);
+    if(wait) {
+        session->geometry.wait=ELITE_RESIZE_FOOTER_PREFIX;
+        return 0;
+    }
+    if(elite_screen_resize_barrier(session->screen) &&
+       !elite_screen_resize_barrier_tentative(session->screen)) {
+        session->geometry.wait=ELITE_RESIZE_FOOTER;
+        return 0;
+    }
+    if(elite_screen_resize_would_hide_cursor(session->screen,session->pending_rows,session->pending_columns)) {
+        session->geometry.wait=ELITE_RESIZE_CURSOR;
+        return 0;
+    }
+    if(resize_now(session,session->pending_rows,session->pending_columns)<0)
+        return reject_resize(session);
+    session->resize_pending=false;
+    session->footer_deadline_ms=0;
+    if(session->tracked_resize)confirm_resize(session);
+    return 1;
+}
+
+static int request_resize(struct elite_session *session,uint64_t revision,unsigned rows,unsigned columns) {
     if(!session || !rows || !columns ||
-       rows>ELITE_SCREEN_DIMENSION_LIMIT||columns>ELITE_SCREEN_DIMENSION_LIMIT) {
+       rows>ELITE_SCREEN_DIMENSION_LIMIT||columns>ELITE_SCREEN_DIMENSION_LIMIT ||
+       (revision && revision<=session->geometry.requested)) {
         errno=EINVAL;
         return -1;
     }
     if(session->eof){errno=EPIPE;return -1;}
+    session->tracked_resize=revision!=0;
+    if(revision) {
+        session->geometry.requested=revision;
+        session->geometry.rows=rows;
+        session->geometry.columns=columns;
+        session->geometry.status=ELITE_RESIZE_PENDING;
+        session->geometry.wait=ELITE_RESIZE_READY;
+        session->geometry.error=0;
+    }
     unsigned current_rows,current_columns;
     elite_screen_dimensions(session->screen,&current_rows,&current_columns);
     session->resize_pending=rows!=current_rows || columns!=current_columns;
     session->pending_rows=rows;
     session->pending_columns=columns;
     /* Return to the current dimensions cancels an obsolete request. */
-    if(!session->resize_pending)session->footer_deadline_ms=0;
-    /* If split footer bytes are already readable, the poll will consume
-     * them before deciding whether the unconfirmed prefix has expired. */
-    if(session->resize_pending && elite_screen_resize_barrier_tentative(session->screen))
-        return footer_wait(session)<0?-1:0;
+    if(!session->resize_pending) {
+        session->footer_deadline_ms=0;
+        if(revision)confirm_resize(session);
+        return 0;
+    }
+    /* Consume already-readable split footer bytes before expiry. */
+    if(elite_screen_resize_barrier_tentative(session->screen)) {
+        session->geometry.wait=ELITE_RESIZE_FOOTER_PREFIX;
+        if(footer_wait(session)<0)return reject_resize(session)<0?-1:0;
+        return 0;
+    }
     return apply_pending_resize(session)<0?-1:0;
+}
+
+int elite_session_resize(struct elite_session *session,unsigned rows,unsigned columns) {
+    return request_resize(session,0,rows,columns);
+}
+
+int elite_session_request_resize(struct elite_session *session,uint64_t revision,unsigned rows,unsigned columns) {
+    if(!revision){errno=EINVAL;return -1;}
+    return request_resize(session,revision,rows,columns);
+}
+
+struct elite_geometry elite_session_geometry(const struct elite_session *session) {
+    return session->geometry;
 }
 
 /* Replies share the same PTY input stream as user input. Preserve partial
@@ -207,7 +266,7 @@ enum elite_session_event elite_session_poll(struct elite_session *session, int t
     if(elite_screen_reply(session->screen,NULL)) source.events|=POLLOUT;
     if(session->resize_pending && elite_screen_resize_barrier_tentative(session->screen)) {
         int wait=footer_wait(session);
-        if(wait<0)return ELITE_SESSION_ERROR;
+        if(wait<0)return reject_resize(session)<0?ELITE_SESSION_ERROR:ELITE_SESSION_OUTPUT;
         if(timeout<0 || wait<timeout)timeout=wait;
     }
     int ready = poll(&source, 1, timeout);
@@ -222,6 +281,7 @@ enum elite_session_event elite_session_poll(struct elite_session *session, int t
     uint8_t bytes[8192];
     ssize_t count = read(source.fd, bytes, sizeof(bytes));
     if (count > 0) {
+        session->geometry.output_bytes+=(uint64_t)count;
         elite_screen_feed(session->screen, bytes, (size_t)count);
         if(flush_replies(session)<0) return ELITE_SESSION_ERROR;
         if(apply_pending_resize(session)<0)return ELITE_SESSION_ERROR;
@@ -229,6 +289,10 @@ enum elite_session_event elite_session_poll(struct elite_session *session, int t
     }
     if (count == 0 || errno == EIO) {
         session->eof = true;
+        if(session->resize_pending && session->tracked_resize) {
+            session->geometry.status=ELITE_RESIZE_CANCELLED;
+            session->geometry.wait=ELITE_RESIZE_READY;
+        }
         session->resize_pending=false;
         elite_screen_finish(session->screen);
         elite_screen_reply_consume(session->screen,elite_screen_reply(session->screen,NULL));

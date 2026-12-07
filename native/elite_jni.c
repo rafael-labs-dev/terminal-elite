@@ -319,6 +319,32 @@ JNIEXPORT void JNICALL Java_com_terminal_elite_engine_NativeSession_resize0(
     op_resize0(env,slot->session, rows, cols);
     release_slot(slot);
 }
+JNIEXPORT void JNICALL Java_com_terminal_elite_engine_NativeSession_requestResize1(
+        JNIEnv *env,jclass cls,jlong handle,jlong revision,jint rows,jint cols) {
+    (void)cls;
+    struct handle_slot *slot=borrow_slot(env,handle);
+    if(!slot)return;
+    if(revision<=0 || !valid_size(rows,cols))invalid(env);
+    else if(elite_session_request_resize(slot->session,(uint64_t)revision,(unsigned)rows,(unsigned)cols)<0)
+        io_error(env,"PTY resize request",errno);
+    release_slot(slot);
+}
+
+JNIEXPORT jlongArray JNICALL Java_com_terminal_elite_engine_NativeSession_geometry1(
+        JNIEnv *env,jclass cls,jlong handle) {
+    (void)cls;
+    struct handle_slot *slot=borrow_slot(env,handle);
+    if(!slot)return NULL;
+    struct elite_geometry g=elite_session_geometry(slot->session);
+    release_slot(slot);
+    const jlong fields[]={1,(jlong)g.requested,(jlong)g.applied,g.rows,g.columns,
+        g.status,g.wait,g.error,(jlong)g.output_bytes,(jlong)g.applied_at};
+    const jsize length=sizeof(fields)/sizeof(fields[0]);
+    jlongArray result=(*env)->NewLongArray(env,length);
+    if(result)(*env)->SetLongArrayRegion(env,result,0,length,fields);
+    return result;
+}
+
 JNIEXPORT jint JNICALL Java_com_terminal_elite_engine_NativeSession_exit0(
         JNIEnv *env,jclass cls,jlong handle) {
     (void)cls;

@@ -31,6 +31,7 @@ public final class SessionController implements AutoCloseable {
     private volatile long rejectedPastes;
     private int queuedBytes, headOffset;
     private int requestedRows, requestedColumns;
+    private long requestedGeometryRevision;
     private boolean resizePending, closeRequested;
     private volatile State state = State.STARTING;
     private volatile Frame frame;
@@ -40,12 +41,46 @@ public final class SessionController implements AutoCloseable {
     private volatile String failure;
     private final Thread worker;
 
+    /** Outcome of the latest request consumed by the native worker. The frame
+     * itself carries the actual confirmed dimensions. Revisions are local to
+     * this controller and can skip superseded requests. */
+    public static final class Geometry {
+        public enum Status { INITIAL, PENDING, APPLIED, REJECTED, CANCELLED }
+        public enum Wait { READY, FOOTER_PREFIX, FOOTER, CURSOR }
+        private static final Status[] STATUSES=Status.values();
+        private static final Wait[] WAITS=Wait.values();
+        private final long[] fields;
+        private Geometry(long[] fields,int rows,int columns) {
+            if(fields.length!=10 || fields[0]!=1 || fields[1]<fields[2] || fields[2]<0 ||
+               fields[5]<0 || fields[5]>=STATUSES.length || fields[6]<0 || fields[6]>=WAITS.length ||
+               fields[8]<fields[9] || fields[9]<0 ||
+               (fields[1]==0 ? fields[3]!=0 || fields[4]!=0 || fields[5]!=0 :
+                   fields[3]<1 || fields[3]>512 || fields[4]<1 || fields[4]>512 || fields[5]==0) ||
+               (fields[5]==Status.APPLIED.ordinal() &&
+                   (fields[1]!=fields[2] || fields[3]!=rows || fields[4]!=columns)) ||
+               (fields[5]!=Status.PENDING.ordinal() && fields[6]!=Wait.READY.ordinal()) ||
+               (fields[5]==Status.REJECTED.ordinal() ? fields[7]<=0 : fields[7]!=0))
+                throw new IllegalStateException("Invalid geometry snapshot");
+            this.fields=fields;
+        }
+        public long requestedRevision() { return fields[1]; }
+        public long appliedRevision() { return fields[2]; }
+        public int requestedRows() { return (int)fields[3]; }
+        public int requestedColumns() { return (int)fields[4]; }
+        public Status status() { return STATUSES[(int)fields[5]]; }
+        public Wait waitReason() { return WAITS[(int)fields[6]]; }
+        public int errorNumber() { return (int)fields[7]; }
+        public long outputBytes() { return fields[8]; }
+        public long appliedAtOutputByte() { return fields[9]; }
+    }
+
     /** A frame does not expose the underlying mutable array. */
     public static final class Frame {
         private final int[] cells;
         private final long revision, historyInfo;
         private final int inputModes;
-        private Frame(int[] cells, long revision, long historyInfo,int inputModes) {
+        private final Geometry geometry;
+        private Frame(int[] cells, long revision, long historyInfo,int inputModes,long[] geometry) {
             if(cells==null || cells.length<5 || cells[0]<1 || cells[0]>512 ||
                cells[1]<1 || cells[1]>512 ||
                cells[2]<0 || cells[2]>=cells[0] || cells[3]<0 || cells[3]>=cells[1] ||
@@ -57,6 +92,7 @@ public final class SessionController implements AutoCloseable {
             this.revision = revision;
             this.historyInfo = historyInfo;
             this.inputModes=inputModes;
+            this.geometry=geometry==null?null:new Geometry(geometry,cells[0],cells[1]);
         }
         public int rows() { return cells[0]; }
         public int columns() { return cells[1]; }
@@ -64,6 +100,7 @@ public final class SessionController implements AutoCloseable {
         public int cursorColumn() { return cells[3]; }
         public boolean cursorVisible() { return cells[4] != 0; }
         public long revision() { return revision; }
+        public Geometry geometry() { return geometry; }
         public boolean applicationCursor() { return (inputModes&NativeSession.MODE_CURSOR)!=0; }
         public boolean applicationKeypad() { return (inputModes&NativeSession.MODE_KEYPAD)!=0; }
         public boolean bracketedPaste() { return (inputModes&NativeSession.MODE_PASTE)!=0; }
@@ -148,6 +185,8 @@ public final class SessionController implements AutoCloseable {
         int poll(int timeout) throws IOException;
         int write(byte[] bytes) throws IOException;
         void resize(int rows, int columns) throws IOException;
+        default void resize(long revision,int rows,int columns) throws IOException { resize(rows,columns); }
+        default long[] geometry() { return null; }
         int[] snapshot();
         default boolean applicationCursor() { return false; }
         default int inputModes() { return applicationCursor()?NativeSession.MODE_CURSOR:0; }
@@ -171,6 +210,8 @@ public final class SessionController implements AutoCloseable {
                 public int poll(int timeout) throws IOException { return s.poll(timeout); }
                 public int write(byte[] bytes) throws IOException { return s.write(bytes); }
                 public void resize(int r,int c) throws IOException { s.resize(r,c); }
+                public void resize(long revision,int r,int c) throws IOException { s.requestResize(revision,r,c); }
+                public long[] geometry() { return s.geometry(); }
                 public int[] snapshot() { return s.snapshot(); }
                 public boolean applicationCursor() { return s.applicationCursor(); }
                 public int inputModes() { return s.inputModes(); }
@@ -246,6 +287,7 @@ public final class SessionController implements AutoCloseable {
         dimensions(rows,columns);
         synchronized(lock) {
             if(!accepting()) return false;
+            requestedGeometryRevision++;
             requestedRows = rows;
             requestedColumns = columns;
             resizePending = true;
@@ -253,6 +295,12 @@ public final class SessionController implements AutoCloseable {
             return true;
         }
     }
+    /** Latest request accepted by the Java queue, including a request
+     * not yet present in the native frame. */
+    public long requestedGeometryRevision() {
+        synchronized(lock) { return requestedGeometryRevision; }
+    }
+
     @Override public void close() {
         synchronized(lock) {
             closeRequested = true;
@@ -277,7 +325,7 @@ public final class SessionController implements AutoCloseable {
     private void publish(Driver d) {
         int[] cells = d.snapshot();
         Frame previous = frame;
-        Frame next = new Frame(cells,previous == null ? 1 : previous.revision() + 1,d.historyInfo(),d.inputModes());
+        Frame next = new Frame(cells,previous == null ? 1 : previous.revision() + 1,d.historyInfo(),d.inputModes(),d.geometry());
         synchronized(lock) {
             if(closeRequested) return;
             frame = next;
@@ -300,10 +348,12 @@ public final class SessionController implements AutoCloseable {
                 for (;;) {
                     byte[] chunk = null, wire = null;
                     int r = 0,c = 0;
+                    long geometryRevision=0;
                     synchronized(lock) {
                         if(closeRequested) break;
                         if(!eof && resizePending) {
                             r = requestedRows; c = requestedColumns;
+                            geometryRevision=requestedGeometryRevision;
                             resizePending = false;
                         }
                         if(!eof && !input.isEmpty()) {
@@ -323,7 +373,7 @@ public final class SessionController implements AutoCloseable {
                         }
                     }
                     if(r != 0) {
-                        d.resize(r,c);
+                        d.resize(geometryRevision,r,c);
                         dirty = true;
                     }
                     if(chunk != null) {

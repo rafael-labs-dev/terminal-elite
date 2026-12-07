@@ -98,6 +98,12 @@ public final class NativeSession implements AutoCloseable {
     /** -1 while running; normal exit code or 128+signal otherwise. */
     public synchronized int exitCode() throws IOException { return exit0(requireOpen()); }
 
+    synchronized void requestResize(long revision,int rows,int columns) throws IOException {
+        requestResize1(requireOpen(),revision,rows,columns);
+    }
+
+    synchronized long[] geometry() { return geometry1(requireOpen()); }
+
     /** Independent snapshot: rows, columns, cursor row/column/visible, then
      * codepoint, foreground, background, width, nine optional trailing scalars and attributes per cell,
      * followed by one packed row-info integer per row. */
@@ -124,6 +130,8 @@ public final class NativeSession implements AutoCloseable {
                                       byte[] directory, int rows, int columns) throws IOException;
     private static native int poll0(long handle, int timeoutMillis) throws IOException;
     private static native int write0(long handle, byte[] bytes) throws IOException;
+    private static native void requestResize1(long handle,long revision,int rows,int columns) throws IOException;
+    private static native long[] geometry1(long handle);
     private static native void resize0(long handle, int rows, int columns) throws IOException;
     private static native int exit0(long handle) throws IOException;
     private static native int inputModes0(long handle);

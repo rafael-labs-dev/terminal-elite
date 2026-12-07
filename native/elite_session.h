@@ -23,6 +23,26 @@ void elite_session_destroy(struct elite_session *session);
  * Screen pointers obtained before a successful resize become invalid. */
 int elite_session_resize(struct elite_session *session, unsigned rows, unsigned columns);
 
+enum elite_resize_status {
+    ELITE_RESIZE_INITIAL, ELITE_RESIZE_PENDING, ELITE_RESIZE_APPLIED,
+    ELITE_RESIZE_REJECTED, ELITE_RESIZE_CANCELLED
+};
+enum elite_resize_wait {
+    ELITE_RESIZE_READY, ELITE_RESIZE_FOOTER_PREFIX, ELITE_RESIZE_FOOTER, ELITE_RESIZE_CURSOR
+};
+struct elite_geometry {
+    uint64_t requested, applied, output_bytes, applied_at;
+    unsigned rows, columns;
+    enum elite_resize_status status;
+    enum elite_resize_wait wait;
+    int error;
+};
+/* Requests are numbered by the owner. Operational failures are recorded
+ * as rejections while the last committed screen remains available. */
+int elite_session_request_resize(struct elite_session *session,uint64_t revision,
+                                 unsigned rows,unsigned columns);
+struct elite_geometry elite_session_geometry(const struct elite_session *session);
+
 /* One thread owns the session. Poll timeouts are in milliseconds; -1 waits
  * indefinitely. OUTPUT also reports geometry committed without PTY bytes. */
 enum elite_session_event elite_session_poll(struct elite_session *session, int timeout);
