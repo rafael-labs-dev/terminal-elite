@@ -174,6 +174,7 @@ public final class DebianAptPolicySmoke {
         try(java.io.Reader output=new java.io.InputStreamReader(refused.getInputStream(),"UTF-8")){
             check(DebianAptPolicy.awaitOwnedProcess(refused,output)==17,"owner_closes_unapproved_input");
         }
+        check(DebianAptPolicy.indexDescription(1,2,0,1000).contains("opcionais"),"index_optional_targets_not_failure");
         System.out.println("ELITE_APT_POLICY_OK "+n);
     }
 }

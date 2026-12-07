@@ -203,7 +203,7 @@ printf 'deb [signed-by=/tmp/elite-test-keyring.gpg] file:/tmp/elite-signed stabl
 dpkg -i /tmp/elite-fixture.deb''')
         run(cid,*policy("refresh"));marker("native_signed_refresh")
         present=run(cid,*index_argv).stdout.strip().split(" ")
-        assert int(present[0])>=2 and present[0]==present[1],present
+        assert int(present[0])>=2 and int(present[0])<=int(present[1]),present
         marker("native_index_presence")
         data=run(cid,"/usr/bin/env","LC_ALL=C","apt-cache","policy","elite-fixture").stdout
         compare=subprocess.check_output(["java","-cp",java,"com.terminal.elite.debian.DebianAptPolicySmoke","batch-policy","arm64","elite-fixture","1.0"],input=data,text=True).rstrip("\0").split("\0")
@@ -216,7 +216,7 @@ dpkg -i /tmp/elite-fixture.deb''')
         assert len(targets)>=2
         run(cid,"rm","--",targets[0])
         partial=run(cid,*index_argv).stdout.strip().split(" ")
-        assert 0<int(partial[0])<int(partial[1]),partial
+        assert 0<int(partial[0])<int(present[0]) and partial[1]==present[1],partial
         marker("native_index_partial")
         run(cid,*policy("check"));marker("native_signed_final_integrity")
         print("ELITE_APT_NATIVE_OK 34",flush=True)
