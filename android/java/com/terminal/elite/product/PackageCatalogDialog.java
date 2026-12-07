@@ -41,6 +41,7 @@ public final class PackageCatalogDialog {
     }
     public interface Operation {
         void run(String action,String name)throws IOException;
+        default void run(String action,String name,Detail approved)throws IOException{run(action,name);}
     }
 
     public static final class ChangeState {
@@ -52,6 +53,7 @@ public final class PackageCatalogDialog {
     public enum Change { INSTALL, REMOVE }
     public interface BackgroundChange {
         void start(Change change,String name,char[] password)throws IOException;
+        default void start(Change change,String name,char[] password,Detail approved)throws IOException{start(change,name,password);}
         ChangeState state();
     }
     public static final class Item {
@@ -180,13 +182,13 @@ public final class PackageCatalogDialog {
                     AlertDialog.Builder builder=EliteDialogs.builder(activity).setTitle(item.name).setMessage(msg).setNegativeButton("Fechar",null);
                     boolean installable=admin&&backgroundChange!=null&&d.installed==null&&d.candidate!=null;
                     if(installable&&passwordRequired){
-                        showInstallWithPassword(builder,item.name);
+                        showInstallWithPassword(builder,item.name,d);
                         return;
                     }
-                    if(installable)builder.setPositiveButton("Instalar",(x,w)->startBackgroundChange(Change.INSTALL,item.name,new char[0]));
-                    if(admin&&d.upgradable)builder.setPositiveButton("Atualizar",(x,w)->confirm("upgrade",item.name,"Atualizar "+item.name+"?","A versão candidata será aplicada pelo APT sem remoções automáticas."));
+                    if(installable)builder.setPositiveButton("Instalar",(x,w)->startBackgroundChange(Change.INSTALL,item.name,new char[0],d));
+                    if(admin&&d.upgradable)builder.setPositiveButton("Atualizar",(x,w)->confirm("upgrade",item.name,"Atualizar "+item.name+"?","Versão aprovada: "+d.candidate+". O APT não autorizará remoções automáticas.",d));
                     if(admin&&d.installed!=null&&!d.protectedPackage){
-                        builder.setNeutralButton("Remover",(x,w)->{if(backgroundChange!=null)confirmRemoval(item.name);else confirm("remove",item.name,"Remover "+item.name+"?","Revise os pacotes afetados no terminal. O APT solicitará confirmação.");});
+                        builder.setNeutralButton("Remover",(x,w)->{if(backgroundChange!=null)confirmRemoval(item.name,d);else confirm("remove",item.name,"Remover "+item.name+"?","Revise os pacotes afetados no terminal. O APT solicitará confirmação.",d);});
                     }
                     child=builder.create();child.show();
                 });
@@ -197,18 +199,19 @@ public final class PackageCatalogDialog {
             EditText password=new EditText(activity);
             password.setSingleLine(true);
             password.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-            password.setHint("Senha administrativa");EliteDialogs.field(password);
+            password.setHint("Senha administrativa");password.setSaveEnabled(false);
+            password.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);EliteDialogs.field(password);
             return password;
         }
-        private void showInstallWithPassword(AlertDialog.Builder builder,String name){
+        private void showInstallWithPassword(AlertDialog.Builder builder,String name,Detail approved){
             LinearLayout body=new LinearLayout(activity);
             body.setPadding(dp(activity,16),dp(activity,4),dp(activity,16),dp(activity,8));
             EditText password=administrativePassword();
             body.addView(password,new LinearLayout.LayoutParams(-1,-2));
             AlertDialog details=builder.setView(body).setPositiveButton("Instalar",null).create();
-            showPasswordAction(details,password,Change.INSTALL,name);
+            showPasswordAction(details,password,Change.INSTALL,name,approved);
         }
-        private void confirmRemoval(String name){
+        private void confirmRemoval(String name,Detail approved){
             if(closed||busy||!admin)return;
             LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);
             body.setPadding(dp(activity,16),dp(activity,4),dp(activity,16),dp(activity,8));
@@ -217,9 +220,9 @@ public final class PackageCatalogDialog {
             if(passwordRequired)body.addView(password);
             AlertDialog confirmation=EliteDialogs.builder(activity).setTitle("Remover "+name+"?").setView(body)
                 .setNegativeButton("Cancelar",null).setPositiveButton("Confirmar remoção",null).create();
-            showPasswordAction(confirmation,password,Change.REMOVE,name);
+            showPasswordAction(confirmation,password,Change.REMOVE,name,approved);
         }
-        private void showPasswordAction(AlertDialog dialog,EditText password,Change change,String name){
+        private void showPasswordAction(AlertDialog dialog,EditText password,Change change,String name,Detail approved){
             child=dialog;
             dialog.setOnDismissListener(d->password.setText(""));
             dialog.setOnShowListener(d->{
@@ -228,13 +231,13 @@ public final class PackageCatalogDialog {
                     if(passwordRequired&&password.length()==0){password.setError("Informe a senha");return;}
                     char[] secret=new char[password.length()];password.getText().getChars(0,secret.length,secret,0);
                     dialog.dismiss();
-                    startBackgroundChange(change,name,secret);
+                    startBackgroundChange(change,name,secret,approved);
                 });
             });dialog.show();
         }
-        void startBackgroundChange(Change change,String name,char[] secret){
+        void startBackgroundChange(Change change,String name,char[] secret,Detail approved){
             try{
-                backgroundChange.start(change,name,secret);
+                backgroundChange.start(change,name,secret,approved);
                 busy=true;enabled();showProgress();
             }catch(IOException|RuntimeException e){
                 java.util.Arrays.fill(secret,'\0');failed(e);
@@ -269,15 +272,17 @@ public final class PackageCatalogDialog {
             }};observe.run();
         }
 
-        void confirm(String action,String name,String title,String message){
+        void confirm(String action,String name,String title,String message){confirm(action,name,title,message,null);}
+        void confirm(String action,String name,String title,String message,Detail approved){
             if(closed||busy||!admin)return;
-            child=EliteDialogs.builder(activity).setTitle(title).setMessage(message).setNegativeButton("Cancelar",null).setPositiveButton("Abrir no terminal",(d,w)->launch(action,name)).create();child.show();
+            child=EliteDialogs.builder(activity).setTitle(title).setMessage(message).setNegativeButton("Cancelar",null).setPositiveButton("Abrir no terminal",(d,w)->launch(action,name,approved)).create();child.show();
         }
-        void launch(String action,String name){
+        void launch(String action,String name){launch(action,name,null);}
+        void launch(String action,String name,Detail approved){
             if(closed||busy||!admin)return;
             busy=true;enabled();
             // Revalidation may query APT, so never perform it on the UI thread.
-            worker.execute(()->{try{operation.run(action,name);activity.runOnUiThread(()->{if(!closed)dialog.dismiss();});}catch(IOException|RuntimeException e){failed(e);}});
+            worker.execute(()->{try{operation.run(action,name,approved);activity.runOnUiThread(()->{if(!closed)dialog.dismiss();});}catch(IOException|RuntimeException e){failed(e);}});
         }
     }
     public static AlertDialog unavailable(Activity a){

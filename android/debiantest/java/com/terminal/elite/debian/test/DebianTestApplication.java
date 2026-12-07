@@ -138,12 +138,16 @@ public final class DebianTestApplication extends Application implements androidx
     private volatile com.terminal.elite.product.PackageCatalogDialog.ChangeState changeState;
     public com.terminal.elite.product.PackageCatalogDialog.ChangeState changeState(){
         com.terminal.elite.product.PackageCatalogDialog.ChangeState current=changeState;
-        if(current==null||!current.running){
+        if(current!=null&&current.running)return current;
+        // A live owner is not an interrupted transaction. Keep the PTY
+        // status in packageStatus rather than opening a background modal.
+        if(packageOperationActive())return current;
+        {
             try{
                 DebianPackageJournal.Entry entry=journal().current();
                 if(legacyPending()||(entry!=null&&entry.unresolved()))
                     return new com.terminal.elite.product.PackageCatalogDialog.ChangeState(false,false,
-                        "Operação APT pendente. Verifique o DPKG e use Recuperar.",current==null?"":current.logs);
+                        (current==null||current.success?"":current.stage+"\n")+"Operação APT pendente. Verifique o DPKG e use Recuperar.",current==null?"":current.logs);
             }catch(IOException|RuntimeException e){
                 return new com.terminal.elite.product.PackageCatalogDialog.ChangeState(false,false,
                     "Registro APT indisponível. Alterações bloqueadas até diagnóstico.","");
@@ -155,6 +159,10 @@ public final class DebianTestApplication extends Application implements androidx
         DebianAccount.Profile p=account().current();return p!=null&&p.defaultUser&&!p.passwordless;
     }
     public synchronized void startBackgroundChange(com.terminal.elite.product.PackageCatalogDialog.Change change,String name,char[] secret)throws IOException{
+        startBackgroundChange(change,name,secret,null);
+    }
+    public synchronized void startBackgroundChange(com.terminal.elite.product.PackageCatalogDialog.Change change,String name,char[] secret,
+            com.terminal.elite.product.PackageCatalogDialog.Detail approved)throws IOException{
         boolean installing=change==com.terminal.elite.product.PackageCatalogDialog.Change.INSTALL;
         try{
             requireUnfrozen();
@@ -172,7 +180,7 @@ public final class DebianTestApplication extends Application implements androidx
                         String logs=previous.logs+output;
                         if(logs.length()>32768)logs=logs.substring(logs.length()-32768);
                         changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(true,false,stage==null?previous.stage:stage,logs);
-                    },journal());
+                    },journal(),approved);
                     synchronized(this){packagePreparing=false;changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(false,true,installing?"Instalação validada":"Remoção validada",changeState.logs);}
                 }catch(IOException|RuntimeException e){
                     synchronized(this){packagePreparing=false;changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(false,false,
@@ -196,6 +204,9 @@ public final class DebianTestApplication extends Application implements androidx
         return packagePreparing||(packageOperation!=null&&!packageOperation.controller().isTerminated());
     }
     public void startPackageOperation(String action,String name)throws IOException{
+        startPackageOperation(action,name,null);
+    }
+    public void startPackageOperation(String action,String name,com.terminal.elite.product.PackageCatalogDialog.Detail approved)throws IOException{
         if("remove".equals(action))throw new IOException("Use a remoção em segundo plano da central");
         synchronized(this){
             requireUnfrozen();
@@ -215,7 +226,7 @@ public final class DebianTestApplication extends Application implements androidx
             }
             DebianEnvironment r=prepare();DebianAccount.Profile profile=account().current();
             DebianPackages service=packages();
-            DebianPackages.OperationPlan plan=service.prepareOperation(action,name,profile);
+            DebianPackages.OperationPlan plan=service.prepareOperation(action,name,profile,approved);
             String[] args=plan.argv;
             String cwd=r.interactive(this,null,profile).cwd;
             service.revalidateOperation(plan);

@@ -242,6 +242,18 @@ dpkg-deb --root-owner-group --build /tmp/owner-fixture /tmp/elite-owner-fixture.
         assert observed("INSTALL","elite-owner-fixture","1.0")=="MATCHED"
         marker("native_owner_survives_java_interruption")
         run(cid,*policy("check"));marker("native_owner_final_integrity")
-        print("ELITE_APT_NATIVE_OK 37",flush=True)
+        locale_sources=pathlib.Path("/usr/share/i18n")
+        # Build an actual guest locale using the guest libc's localedef. The
+        # source definitions are from the disposable runner, not the product.
+        if (locale_sources/"locales"/"pt_BR").is_file() and (locale_sources/"charmaps"/"UTF-8.gz").is_file():
+            docker("cp",str(locale_sources),cid+":/usr/share/i18n")
+            run(cid,"/usr/bin/localedef","--no-archive","-i","pt_BR","-f","UTF-8","pt_BR.UTF-8")
+            run(cid,"/bin/sh","-ec","LC_ALL=pt_BR.UTF-8 locale charmap | grep -Fx UTF-8; LC_ALL=pt_BR.UTF-8 locale decimal_point | grep -Fx ,")
+            run(cid,"/usr/bin/env","LC_ALL=pt_BR.UTF-8",*policy("check"))
+            marker("native_managed_check_under_portuguese")
+            print("ELITE_APT_NATIVE_OK 38",flush=True)
+        else:
+            print("ELITE_APT_PORTUGUESE_LOCALE_NOT_AVAILABLE",flush=True)
+            print("ELITE_APT_NATIVE_OK 37",flush=True)
     finally:
         docker("rm","-f",cid,ok=False)

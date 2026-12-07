@@ -149,12 +149,15 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         require(status.equals("install installed")||status.equals("hold installed"),"Estado DPKG não confirmado para atualização");
         require(!status.equals("hold installed"),"Pacote retido pelo usuário; remova o hold explicitamente antes de atualizar");
     }
-    private void revalidateDetail(String name,PackageCatalogDialog.Detail expected)throws IOException{
-        require(name.equals(canonicalSelector(name)),"Identidade do pacote alterada; revise o plano");
-        PackageCatalogDialog.Detail actual=detail(name);
+    private void compareApproved(PackageCatalogDialog.Detail expected,PackageCatalogDialog.Detail actual)throws IOException{
+        if(expected==null)return;
         DebianAptPolicy.requireUnchanged(expected.installed,expected.candidate,expected.protectedPackage,
             actual.installed,actual.candidate,actual.protectedPackage);
         require(expected.upgradable==actual.upgradable,"Atualização disponível alterada; confirme novamente.");
+    }
+    private void revalidateDetail(String name,PackageCatalogDialog.Detail expected)throws IOException{
+        require(name.equals(canonicalSelector(name)),"Identidade do pacote alterada; revise o plano");
+        compareApproved(expected,detail(name));
     }
     public void revalidateOperation(OperationPlan plan)throws IOException{
         revalidateProfile(plan.profile);
@@ -193,6 +196,9 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         changeInBackground(change,name,secret,log,null);
     }
     public void changeInBackground(PackageCatalogDialog.Change change,String name,char[] secret,OperationLog log,DebianPackageJournal journal)throws IOException{
+        changeInBackground(change,name,secret,log,journal,null);
+    }
+    public void changeInBackground(PackageCatalogDialog.Change change,String name,char[] secret,OperationLog log,DebianPackageJournal journal,PackageCatalogDialog.Detail approved)throws IOException{
         if(journal==null&&!"com.terminal.elite.debian.audit".equals(context.getPackageName())){
             Arrays.fill(secret,'\0');throw new IOException("Journal APT obrigatório");
         }
@@ -210,6 +216,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             DebianAccount.Profile profile=account.current();
             require(profile==null||!profile.defaultUser||profile.admin,"A conta atual não possui privilégios administrativos");
             PackageCatalogDialog.Detail d=detail(name);
+            compareApproved(approved,d);
             if(installing){
                 require(d.installed==null,"Pacote já instalado");
                 require(d.candidate!=null,"Nenhuma versão candidata disponível; atualize os índices");
@@ -249,6 +256,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             }
             String nativeArch=installing?null:nativeArchitecture();
             process=launch.start();
+            output=new java.io.InputStreamReader(process.getInputStream(),java.nio.charset.StandardCharsets.UTF_8);
             final Process pending=process;
             // Only expire the pre-confirmation phase; never kill a running DPKG transaction on a timer.
             if(!installing)deadline.schedule(()->{if(decision.compareAndSet(false,true)){
@@ -259,7 +267,6 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             boolean approved=false,answered=false;
             int authPrompts=0;
             StringBuilder prefix=new StringBuilder(),chunk=new StringBuilder(),diagnostic=new StringBuilder();
-            output=new java.io.InputStreamReader(process.getInputStream(),java.nio.charset.StandardCharsets.UTF_8);
             try(java.io.OutputStream input=process.getOutputStream()){
                 if(password!=null){input.write(password);input.flush();Arrays.fill(password,(byte)0);}
                 if(installing)closeAptInput(input);
@@ -348,6 +355,9 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         return prepareOperation(action,name,profile).argv;
     }
     public OperationPlan prepareOperation(String action,String name,DebianAccount.Profile profile)throws IOException{
+        return prepareOperation(action,name,profile,null);
+    }
+    public OperationPlan prepareOperation(String action,String name,DebianAccount.Profile profile,PackageCatalogDialog.Detail approved)throws IOException{
         String previous="",candidate="";
         PackageCatalogDialog.Detail snapshot=null;
         require(profile==null||!profile.defaultUser||profile.admin,"A conta atual não possui privilégios administrativos");
@@ -360,6 +370,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                 require(validPackage(name),"Nome de pacote inválido");
                 name=canonicalSelector(name);
                 PackageCatalogDialog.Detail d=detail(name);
+                compareApproved(approved,d);
                 snapshot=d;
                 previous=value(d.installed);candidate="remove".equals(action)?"":value(d.candidate);
                 if("remove".equals(action)){
