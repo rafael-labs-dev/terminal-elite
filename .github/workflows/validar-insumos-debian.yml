@@ -1,8 +1,18 @@
 name: Validar insumos Debian a partir das fontes
 on:
   push:
-    branches: [main]
+    # Compile every relevant candidate change, not just the main branch.
+    # This workflow uses disposable audit credentials; it never publishes.
+    branches: [main, candidato-v1.0.0]
     paths:
+      - 'android/java/com/terminal/elite/debian/DebianAptPolicy.java'
+      - 'android/java/com/terminal/elite/debian/DebianPackageJournal.java'
+      - 'android/java/com/terminal/elite/debian/DebianPackages.java'
+      - 'android/java/com/terminal/elite/debian/DebianAccount.java'
+      - 'android/debiantest/java/com/terminal/elite/debian/test/DebianTestApplication.java'
+      - 'android/java/com/terminal/elite/product/PackageCatalogDialog.java'
+      - 'android/java/com/terminal/elite/product/BlackNeonScreen.java'
+      - 'android/debiantest/java/com/terminal/elite/debian/test/DebianTestActivity.java'
       - 'scripts/reconstruir-rootfs-debian.py'
       - 'scripts/build-debian-pty-probe.sh'
       - 'scripts/obter-insumos-debian.py'
