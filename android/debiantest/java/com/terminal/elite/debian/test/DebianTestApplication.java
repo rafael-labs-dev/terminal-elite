@@ -217,6 +217,8 @@ public final class DebianTestApplication extends Application implements androidx
             DebianPackages service=packages();
             DebianPackages.OperationPlan plan=service.prepareOperation(action,name,profile);
             String[] args=plan.argv;
+            String cwd=r.interactive(this,null,profile).cwd;
+            service.revalidateOperation(plan);
             if(!check){
                 if("recover".equals(action)){
                     try(DebianEnvironment.PackageUpdateGuard guard=r.guardPackageTransactions()){guard.requireHeld();}
@@ -229,8 +231,6 @@ public final class DebianTestApplication extends Application implements androidx
                     journal().authorize(record.id);journal().running(record.id);
                 }
             }
-            String cwd=r.interactive(this,null,profile).cwd;
-            service.revalidateOperation(plan);
             synchronized(this){
                 if(Thread.currentThread().isInterrupted())throw new IOException("Preparação interrompida");
                 long previous=registry.selectedId();

@@ -64,7 +64,7 @@ public final class DebianAptPolicySmoke {
         check("1:2.0~rc1-1".equals(DebianAptPolicy.candidate("elite-fixture:\n  Installed: 1.0\n  Candidate: 1:2.0~rc1-1\n")),"candidate_epoch");
         check(DebianAptPolicy.candidate("elite-fixture:\n  Candidate: (none)\n")==null,"candidate_none");
         check(DebianAptPolicy.candidate("")==null,"unknown_package");
-        for(String badPolicy:new String[]{"Candidate: 1.0\nCandidate: 2.0\n","Candidate: 1;id\n","Candidato: 1.0\n"}){
+        for(String badPolicy:new String[]{"Candidate: 1.0\nCandidate: 2.0\n","Candidate: 1;id\n","Candidate: 1\\bad\n","Candidato: 1.0\n"}){
             boolean refused=false;try{DebianAptPolicy.candidate(badPolicy);}catch(java.io.IOException e){refused=true;}
             check(refused,"ambiguous_or_invalid_policy_"+n);
         }

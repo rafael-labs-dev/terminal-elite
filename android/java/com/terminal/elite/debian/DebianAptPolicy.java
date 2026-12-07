@@ -54,7 +54,7 @@ final class DebianAptPolicy {
             if(seen)throw new java.io.IOException("Política APT ambígua");
             seen=true;value=value.substring("Candidate:".length()).trim();
             if("(none)".equals(value))continue;
-            if(!value.matches("[0-9][0-9A-Za-z.+:~\\\\-]{0,255}"))throw new java.io.IOException("Versão candidata APT inválida");
+            if(!validVersion(value))throw new java.io.IOException("Versão candidata APT inválida");
             candidate=value;
         }
         // APT may have no entry at all for an unknown package.
@@ -66,13 +66,14 @@ final class DebianAptPolicy {
         if(!java.util.Objects.equals(previous,actualPrevious)||!java.util.Objects.equals(candidate,actualCandidate)||
             protectedPackage!=actualProtected)throw new java.io.IOException("Estado do pacote alterado; revise o plano e confirme novamente.");
     }
+    private static boolean validVersion(String value){return value!=null&&value.matches("[0-9][0-9A-Za-z.+:~-]{0,255}");}
     private static void packageName(String name){
         if(name==null||!name.matches("[a-z0-9][a-z0-9+.-]{1,127}(:[a-z0-9][a-z0-9-]{0,31})?"))
             throw new IllegalArgumentException("Invalid Debian package");
     }
     static List<String> install(String name,String candidate,boolean upgrade,boolean background){
         packageName(name);
-        if(candidate==null||!candidate.matches("[0-9][0-9A-Za-z.+:~\\-]{0,255}"))
+        if(!validVersion(candidate))
             throw new IllegalArgumentException("Invalid Debian candidate version");
         List<String> a=apt(background);
         if(background)a.add("--assume-yes");
