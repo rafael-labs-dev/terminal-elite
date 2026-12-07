@@ -19,6 +19,33 @@ public final class DebianAptPolicySmoke {
         }
     }
     public static void main(String[] args)throws Exception{
+        if(args.length==1&&args[0].equals("inventory-format")){
+            System.out.print(DebianAptPolicy.INVENTORY_FORMAT);return;
+        }
+        if(args.length==1&&args[0].equals("inventory")){
+            try(java.util.Scanner in=new java.util.Scanner(System.in,"UTF-8")){
+                in.useDelimiter("\\A");
+                for(DebianAptPolicy.InventoryItem item:DebianAptPolicy.inventory(in.hasNext()?in.next():"").values())
+                    System.out.println(item.name+"\t"+item.version);
+            }
+            return;
+        }
+        if(args.length>1&&args[0].equals("native-owner")){
+            Process process=new ProcessBuilder(Arrays.copyOfRange(args,1,args.length)).redirectErrorStream(true).start();
+            try(java.io.BufferedReader output=new java.io.BufferedReader(new java.io.InputStreamReader(process.getInputStream(),"UTF-8"))){
+                String line;boolean started=false;
+                while((line=output.readLine())!=null){
+                    System.out.println(line);
+                    if(line.equals("ELITE_FIXTURE_POSTINST_START")){started=true;break;}
+                }
+                if(!started)throw new AssertionError("native postinst marker missing");
+                Thread.currentThread().interrupt();
+                int code=DebianAptPolicy.awaitOwnedProcess(process,output);
+                if(code!=0||process.isAlive()||!Thread.interrupted())throw new AssertionError("owner did not retain native process");
+                System.out.println("ELITE_NATIVE_OWNER_NATURAL_EXIT");
+            }
+            return;
+        }
         if(args.length==1&&args[0].equals("diagnostic")){
             try(java.util.Scanner in=new java.util.Scanner(System.in,"UTF-8")){
                 in.useDelimiter("\\A");System.out.print(DebianAptPolicy.classifyFailure(in.hasNext()?in.next():"").name());
@@ -175,6 +202,13 @@ public final class DebianAptPolicySmoke {
             check(DebianAptPolicy.awaitOwnedProcess(refused,output)==17,"owner_closes_unapproved_input");
         }
         check(DebianAptPolicy.indexDescription(1,2,0,1000).contains("opcionais"),"index_optional_targets_not_failure");
+        String row="ii \tapt\t3.0\tyes\t\timportant\tAPT\n";
+        check(DebianAptPolicy.inventory(row).get("apt").protectedPackage,"inventory_essential");
+        check(DebianAptPolicy.inventory(row.replace("ii ","hi ")).get("apt").protectedPackage,"inventory_hold");
+        for(String invalidInventory:new String[]{"",row+row,row.replace("ii ","iU "),row.replace("ii ","iiR"),row.replace("3.0","bad"),row+"bad line"}){
+            boolean refusedInventory=false;try{DebianAptPolicy.inventory(invalidInventory);}catch(java.io.IOException e){refusedInventory=true;}
+            check(refusedInventory,"inventory_fail_closed_"+n);
+        }
         System.out.println("ELITE_APT_POLICY_OK "+n);
     }
 }

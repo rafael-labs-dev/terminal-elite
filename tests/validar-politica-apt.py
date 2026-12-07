@@ -219,6 +219,29 @@ dpkg -i /tmp/elite-fixture.deb''')
         assert 0<int(partial[0])<int(present[0]) and partial[1]==present[1],partial
         marker("native_index_partial")
         run(cid,*policy("check"));marker("native_signed_final_integrity")
-        print("ELITE_APT_NATIVE_OK 34",flush=True)
+        # Exact catalog parser against real installed package inventory.
+        fmt=subprocess.check_output(["java","-cp",java,"com.terminal.elite.debian.DebianAptPolicySmoke","inventory-format"],text=True)
+        actual=run(cid,"dpkg-query","-W",fmt).stdout
+        parsed=subprocess.check_output(["java","-cp",java,"com.terminal.elite.debian.DebianAptPolicySmoke","inventory"],input=actual,text=True).splitlines()
+        expected=run(cid,"dpkg-query","-W","-f="+chr(36)+"{db:Status-Status}\\t"+chr(36)+"{binary:Package}\\t"+chr(36)+"{Version}\\n").stdout
+        assert set(parsed)=={line.split("\t",1)[1] for line in expected.splitlines() if line.startswith("installed\t")}
+        marker("native_exact_catalog_inventory")
+        # Interrupt the Java owner during a real APT postinst. The package
+        # transaction must reach its natural exit and preserve fixture data.
+        run(cid,"/bin/sh","-ec",'''mkdir -p /tmp/owner-fixture/DEBIAN /tmp/owner-fixture/usr/share/elite-owner-fixture
+printf 'Package: elite-owner-fixture\nVersion: 1.0\nArchitecture: all\nMaintainer: Elite Test <test@example.invalid>\nDescription: Disposable owner fixture\n' >/tmp/owner-fixture/DEBIAN/control
+printf '#!/bin/sh\nset -e\nprintf "ELITE_FIXTURE_POSTINST_START\\\\n"\nsleep 1\nprintf "done\\\\n" >/tmp/elite-owner-completed\n' >/tmp/owner-fixture/DEBIAN/postinst
+chmod 755 /tmp/owner-fixture/DEBIAN/postinst
+printf 'preserve\n' >/tmp/owner-fixture/usr/share/elite-owner-fixture/data
+dpkg-deb --root-owner-group --build /tmp/owner-fixture /tmp/elite-owner-fixture.deb''')
+        output=subprocess.check_output(["java","-cp",java,"com.terminal.elite.debian.DebianAptPolicySmoke","native-owner",
+            "docker","exec","-i",cid,*policy("install")[:-1],"/tmp/elite-owner-fixture.deb"],text=True,timeout=40)
+        print(output,flush=True)
+        assert "ELITE_NATIVE_OWNER_NATURAL_EXIT" in output
+        run(cid,"/bin/sh","-ec","test \"$(cat /tmp/elite-owner-completed)\" = done && test \"$(cat /usr/share/elite-owner-fixture/data)\" = preserve")
+        assert observed("INSTALL","elite-owner-fixture","1.0")=="MATCHED"
+        marker("native_owner_survives_java_interruption")
+        run(cid,*policy("check"));marker("native_owner_final_integrity")
+        print("ELITE_APT_NATIVE_OK 37",flush=True)
     finally:
         docker("rm","-f",cid,ok=False)

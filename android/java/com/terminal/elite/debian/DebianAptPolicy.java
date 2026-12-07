@@ -125,6 +125,36 @@ final class DebianAptPolicy {
             return code;
         }finally{if(interrupted)Thread.currentThread().interrupt();}
     }
+    static final String INVENTORY_FORMAT="-f=${db:Status-Abbrev}\\t${binary:Package}\\t${Version}\\t${Essential}\\t${Protected}\\t${Priority}\\t${binary:Summary}\\n";
+    static final class InventoryItem {
+        final String name,version,description;
+        final boolean protectedPackage;
+        InventoryItem(String name,String version,String description,boolean protectedPackage){
+            this.name=name;this.version=version;this.description=description;this.protectedPackage=protectedPackage;
+        }
+    }
+    static java.util.Map<String,InventoryItem> inventory(String data)throws java.io.IOException{
+        if(data==null||data.isEmpty()||data.length()>1024*1024)
+            throw new java.io.IOException("Inventário DPKG indisponível");
+        java.util.Map<String,InventoryItem> entries=new java.util.TreeMap<>();
+        java.util.Set<String> seen=new java.util.HashSet<>();
+        for(String line:data.split("\n")){
+            String[] f=line.split("\t",7);
+            if(f.length!=7||!f[0].matches("[uihrp][ncHUFWti][ R]"))
+                throw new java.io.IOException("Inventário DPKG inválido");
+            try{packageName(f[1]);}catch(IllegalArgumentException e){throw new java.io.IOException("Identidade DPKG inválida",e);}
+            if(!seen.add(f[1]))throw new java.io.IOException("Pacote duplicado no inventário DPKG");
+            char state=f[0].charAt(1);
+            if(f[0].charAt(2)!=' '||state!='i'&&state!='n'&&state!='c')
+                throw new java.io.IOException("DPKG contém estado não final. Verifique antes de solicitar recuperação.");
+            if(state!='i')continue;
+            if(!validVersion(f[2]))throw new java.io.IOException("Versão instalada inválida");
+            boolean essential="yes".equals(f[3])||"yes".equals(f[4])||"required".equals(f[5])||"important".equals(f[5])||f[0].charAt(0)=='h';
+            entries.put(f[1],new InventoryItem(f[1],f[2],f[6],essential));
+        }
+        if(entries.isEmpty())throw new java.io.IOException("Nenhum pacote instalado confirmado no inventário");
+        return entries;
+    }
     static String[] nativeQuery(String... args){
         List<String> command=new ArrayList<>(Arrays.asList("/usr/bin/env","LC_ALL=C"));
         Collections.addAll(command,args);return command.toArray(new String[0]);

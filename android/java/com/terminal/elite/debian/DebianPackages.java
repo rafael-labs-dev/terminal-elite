@@ -34,14 +34,10 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         return account.packageQuery(30,DebianAptPolicy.nativeQuery(args));
     }
     private Map<String,PackageCatalogDialog.Item> installed()throws IOException{
-        String data=nativeQuery("/usr/bin/dpkg-query","-W","-f=${db:Status-Abbrev}\t${binary:Package}\t${Version}\t${Essential}\t${Protected}\t${Priority}\t${binary:Summary}\n");
+        String data=nativeQuery("/usr/bin/dpkg-query","-W",DebianAptPolicy.INVENTORY_FORMAT);
         Map<String,PackageCatalogDialog.Item> entries=new TreeMap<>();
-        for(String line:data.split("\n")){
-            String[] f=line.split("\t",7);
-            if(f.length!=7||!validPackage(f[1])||f[0].length()<2||f[0].charAt(1)!='i')continue;
-            boolean essential="yes".equals(f[3])||"yes".equals(f[4])||"required".equals(f[5])||"important".equals(f[5])||f[0].charAt(0)=='h';
-            entries.put(f[1],new PackageCatalogDialog.Item(f[1],f[2],f[6],essential));
-        }
+        for(DebianAptPolicy.InventoryItem item:DebianAptPolicy.inventory(data).values())
+            entries.put(item.name,new PackageCatalogDialog.Item(item.name,item.version,item.description,item.protectedPackage));
         return entries;
     }
     private String nativeArchitecture()throws IOException{
