@@ -34,6 +34,7 @@ import com.terminal.elite.engine.SessionRegistry;
 import com.terminal.elite.engine.SessionController;
 import com.terminal.elite.engine.TerminalView;
 import com.terminal.elite.engine.TerminalInput;
+import com.terminal.elite.engine.NativeSession;
 
 /**
  * Independent framework-widget implementation of the 1033 visual contract.
@@ -691,17 +692,21 @@ public final class BlackNeonScreen extends LinearLayout {
     public void closeDrawer(){overlay.animate().cancel();overlay.setAlpha(1f);overlay.setVisibility(GONE);}
     public boolean drawerOpen(){return overlay.getVisibility()==VISIBLE;}
     /** Single preference record; existing font_sp remains compatible with pinch zoom. */
+    private int historyLines=NativeSession.HISTORY_DEFAULT_LINES;
     public static final class Appearance {
         public final float font;
-        public final int margin,keyboard,handleSize;
+        public final int margin,keyboard,handleSize,scrollbackLines;
         public final boolean block,keys,panel,wallpaper,systemFont,reducedMotion;
         public Appearance(float font,int margin,int keyboard,boolean block,boolean keys,boolean panel,boolean wallpaper,boolean systemFont,boolean reducedMotion){
             this(font,margin,keyboard,block,keys,panel,wallpaper,systemFont,reducedMotion,TerminalView.HANDLE_DEFAULT_DP);
         }
         public Appearance(float font,int margin,int keyboard,boolean block,boolean keys,boolean panel,boolean wallpaper,boolean systemFont,boolean reducedMotion,int handleSize){
+            this(font,margin,keyboard,block,keys,panel,wallpaper,systemFont,reducedMotion,handleSize,NativeSession.HISTORY_DEFAULT_LINES);
+        }
+        public Appearance(float font,int margin,int keyboard,boolean block,boolean keys,boolean panel,boolean wallpaper,boolean systemFont,boolean reducedMotion,int handleSize,int scrollbackLines){
             if(!Float.isFinite(font)||font<TerminalView.MIN_FONT_SP||font>TerminalView.MAX_FONT_SP||margin<0||margin>16||keyboard<0||keyboard>2||
-                handleSize<TerminalView.HANDLE_MIN_DP||handleSize>TerminalView.HANDLE_MAX_DP)throw new IllegalArgumentException("Preferências inválidas");
-            this.font=font;this.margin=margin;this.keyboard=keyboard;this.handleSize=handleSize;this.block=block;this.keys=keys;this.panel=panel;
+                handleSize<TerminalView.HANDLE_MIN_DP||handleSize>TerminalView.HANDLE_MAX_DP||scrollbackLines<NativeSession.HISTORY_MIN_LINES||scrollbackLines>NativeSession.HISTORY_LINE_LIMIT)throw new IllegalArgumentException("Preferências inválidas");
+            this.scrollbackLines=scrollbackLines;this.font=font;this.margin=margin;this.keyboard=keyboard;this.handleSize=handleSize;this.block=block;this.keys=keys;this.panel=panel;
             this.wallpaper=wallpaper;this.systemFont=systemFont;this.reducedMotion=reducedMotion;
         }
         public static Appearance defaults(){return new Appearance(14,3,0,true,true,true,true,false,false);}
@@ -714,17 +719,19 @@ public final class BlackNeonScreen extends LinearLayout {
             Object f=m.get("font_sp");float font=f instanceof Number?((Number)f).floatValue():14;
             font=TerminalView.normalizeStoredFontSp(font);
             return new Appearance(font,number(m,"margin_dp",3,0,16),number(m,"keyboard_mode",0,0,2),
-                flag(m,"block_cursor",true),flag(m,"extra_keys",true),flag(m,"environment_panel",true),flag(m,"wallpaper",true),flag(m,"system_font",false),flag(m,"reduced_motion",false),number(m,TerminalView.HANDLE_SIZE_PREF,TerminalView.HANDLE_DEFAULT_DP,TerminalView.HANDLE_MIN_DP,TerminalView.HANDLE_MAX_DP));
+                flag(m,"block_cursor",true),flag(m,"extra_keys",true),flag(m,"environment_panel",true),flag(m,"wallpaper",true),flag(m,"system_font",false),flag(m,"reduced_motion",false),number(m,TerminalView.HANDLE_SIZE_PREF,TerminalView.HANDLE_DEFAULT_DP,TerminalView.HANDLE_MIN_DP,TerminalView.HANDLE_MAX_DP),number(m,"scrollback_lines",NativeSession.HISTORY_DEFAULT_LINES,NativeSession.HISTORY_MIN_LINES,NativeSession.HISTORY_LINE_LIMIT));
         }
         public void save(Context c)throws java.io.IOException{
             if(!c.getSharedPreferences("elite-terminal-appearance",Context.MODE_PRIVATE).edit()
-                .putFloat("font_sp",font).putInt("margin_dp",margin).putInt("keyboard_mode",keyboard).putInt(TerminalView.HANDLE_SIZE_PREF,handleSize)
+                .putInt("scrollback_lines",scrollbackLines).putFloat("font_sp",font).putInt("margin_dp",margin).putInt("keyboard_mode",keyboard).putInt(TerminalView.HANDLE_SIZE_PREF,handleSize)
                 .putBoolean("block_cursor",block).putBoolean("extra_keys",keys).putBoolean("environment_panel",panel)
                 .putBoolean("wallpaper",wallpaper).putBoolean("system_font",systemFont).putBoolean("reduced_motion",reducedMotion).commit())
                 throw new java.io.IOException("Não foi possível salvar as preferências");
         }
     }
     public void applyAppearance(Appearance p){
+        historyLines=p.scrollbackLines;
+        for(SessionRegistry.Entry entry:host.sessions().entries())entry.controller().setHistoryLines(historyLines);
         terminal.setTerminalTypeface(p.systemFont?Typeface.MONOSPACE:Typeface.createFromAsset(getContext().getAssets(),"fonts/DejaVuSansMono.ttf"),p.font);
         if(p.wallpaper)terminal.setBackgroundResource(res("drawable","elite_terminal_wallpaper"));else terminal.setBackgroundColor(Color.BLACK);
         terminal.setTerminalMargin(p.margin);terminal.setBlockCursor(p.block);terminal.setKeyboardMode(p.keyboard);
@@ -743,6 +750,7 @@ public final class BlackNeonScreen extends LinearLayout {
         terminal.setSession(null);bound=0;closeDrawer();
     }
     private void refresh(){
+        for(SessionRegistry.Entry entry:host.sessions().entries())entry.controller().setHistoryLines(historyLines);
         SessionRegistry.Entry e=host.sessions().selected();
         long id=e==null?0:e.id();
         if(bound!=id){cancelHeldKey();bound=id;dismissed=0;terminal.setSession(e==null?null:e.controller());}

@@ -25,6 +25,10 @@ struct elite_session {
     int status;
 };
 
+bool elite_session_set_history_lines(struct elite_session *session,unsigned lines) {
+    return session&&elite_screen_set_history_lines(session->screen,lines);
+}
+
 struct elite_session *elite_session_start(const char *executable, char *const argv[],
     char *const envp[], const char *directory, unsigned rows, unsigned columns) {
     struct elite_session *session = calloc(1, sizeof(*session));

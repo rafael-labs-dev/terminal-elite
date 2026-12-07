@@ -144,8 +144,29 @@ public final class HistoryBridgeSmoke {
         }
         System.out.println("HISTORY_8M_JNI_8_SESSIONS_OK");
     }
+    private static void configurableHistory() throws Exception {
+        SessionController c=new SessionController("/bin/sh",new String[]{"sh","-c",
+            "stty -echo; read x; i=0; while [ $i -lt 250 ]; do printf 'R%03d\\n' $i; i=$((i+1)); done; read x; i=250; while [ $i -lt 500 ]; do printf 'R%03d\\n' $i; i=$((i+1)); done; read x"},ENV,"/",4,20);
+        try{
+            waitFor(()->c.state()==SessionController.State.RUNNING&&c.frame()!=null,"configurable ready");
+            check(c.setHistoryLines(100),"limit request");
+            check(c.send(bytes("x\n")),"start first burst");
+            waitFor(()->c.frame().historyRows()==100&&c.frame().codepoint(2,3)=='9',"first burst");
+            long request=c.requestHistory();
+            waitFor(()->c.historyFrame()!=null&&c.historyFrame().request()>=request,"limited capture");
+            check(c.historyFrame().historyRows()==100,"limited count");
+            check(c.setHistoryLines(400),"increase limit");
+            check(c.send(bytes("x\n")),"start second burst");
+            waitFor(()->c.frame().historyRows()==350,"expanded count");
+            check(c.setHistoryLines(150),"lower limit");
+            waitFor(()->c.frame().historyRows()==150,"trim live");
+            check(c.send(bytes("x\n")),"exit");
+            check(c.awaitTermination(5000)&&c.state()==SessionController.State.EXITED,"configurable exit");
+        }finally{c.close();}
+        System.out.println("ELITE_HISTORY_CONFIGURABLE_OK");
+    }
     public static void main(String[] args) throws Exception {
-        nativeBridge();unicodeBridge();sgrBridge();controller();expandedHistory();
+        nativeBridge();unicodeBridge();sgrBridge();controller();expandedHistory();configurableHistory();
         System.out.println("History bridge: metadata, immutable snapshots, viewports, alternate/clear/resize invalidation, natural exit and explicit close passed.");
     }
 }

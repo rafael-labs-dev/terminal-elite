@@ -78,7 +78,7 @@ struct elite_screen {
     uint8_t replies[REPLY_LIMIT];
     size_t reply_count;
     struct elite_cell *history;
-    unsigned history_capacity, history_count, history_start;
+    unsigned history_capacity, history_count, history_start, history_lines;
     uint32_t history_epoch;
     bool linear, primary_linear;
     enum footer_phase footer;
@@ -134,6 +134,7 @@ struct elite_screen *elite_screen_create(unsigned rows, unsigned columns) {
     if (!s) return NULL;
     s->rows = rows;
     s->columns = columns;
+    s->history_lines = ELITE_HISTORY_DEFAULT_LINES;
     s->foreground = s->background = ELITE_DEFAULT_COLOR;
     s->cursor_visible = true;
     s->autowrap = true;
@@ -239,7 +240,7 @@ void elite_screen_cursor(const struct elite_screen *s, unsigned *row, unsigned *
 static unsigned min(unsigned a, unsigned b) { return a < b ? a : b; }
 
 /* Lazily allocate a bounded primary-buffer history. At most 8 MiB
- * of cells and at most 4000 physical lines per screen. No UI dependency. */
+ * of cells and at most 8000 physical lines, with a configurable retention ceiling per screen. No UI dependency. */
 static unsigned history_limit(unsigned columns) {
     return min(ELITE_HISTORY_LINE_LIMIT, (unsigned)ELITE_HISTORY_BYTE_LIMIT / (columns * sizeof(struct elite_cell)));
 }
@@ -253,6 +254,17 @@ static bool history_allocate(struct elite_screen *s) {
     return true;
 }
 
+bool elite_screen_set_history_lines(struct elite_screen *s,unsigned lines) {
+    if(!s || lines<ELITE_HISTORY_MIN_LINES || lines>ELITE_HISTORY_LINE_LIMIT)return false;
+    if(s->history_lines==lines)return true;
+    s->history_lines=lines;
+    if(s->history_count>lines){
+        s->history_start=(s->history_start+s->history_count-lines)%s->history_capacity;
+        s->history_count=lines;
+    }
+    s->history_epoch++;
+    return true;
+}
 size_t elite_screen_history_count(const struct elite_screen *s) {
     return s && !s->alternate_active ? s->history_count : 0;
 }
@@ -315,7 +327,7 @@ static bool history_append(struct elite_screen *s, const struct elite_cell *line
     memcpy(s->history + (size_t)slot * s->columns, line,
            (size_t)s->columns * sizeof(s->cells[0]));
     s->history_meta[slot] = meta;
-    if (s->history_count == s->history_capacity)
+    if (s->history_count >= min(s->history_capacity,s->history_lines))
         s->history_start = (s->history_start + 1) % s->history_capacity;
     else s->history_count++;
     return true;

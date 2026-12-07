@@ -381,6 +381,15 @@ JNIEXPORT jintArray JNICALL Java_com_terminal_elite_engine_NativeSession_snapsho
     release_slot(slot);
     return result;
 }
+JNIEXPORT void JNICALL Java_com_terminal_elite_engine_NativeSession_setHistoryLines0(
+        JNIEnv *env,jclass cls,jlong handle,jint lines) {
+    (void)cls;
+    struct handle_slot *slot=borrow_slot(env,handle);
+    if(!slot)return;
+    if(lines<ELITE_HISTORY_MIN_LINES || lines>ELITE_HISTORY_LINE_LIMIT ||
+       !elite_session_set_history_lines(slot->session,(unsigned)lines))invalid(env);
+    release_slot(slot);
+}
 JNIEXPORT jlong JNICALL Java_com_terminal_elite_engine_NativeSession_historyInfo0(
         JNIEnv *env,jclass cls,jlong handle) {
     (void)cls;

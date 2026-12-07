@@ -32,7 +32,8 @@ public final class SessionController implements AutoCloseable {
     private int queuedBytes, headOffset;
     private int requestedRows, requestedColumns;
     private long requestedGeometryRevision;
-    private boolean resizePending, closeRequested;
+    private boolean resizePending, closeRequested, historyLimitPending;
+    private int requestedHistoryLines=NativeSession.HISTORY_DEFAULT_LINES;
     private volatile State state = State.STARTING;
     private volatile Frame frame;
     private volatile HistoryFrame history;
@@ -191,6 +192,7 @@ public final class SessionController implements AutoCloseable {
         int[] snapshot();
         default boolean applicationCursor() { return false; }
         default int inputModes() { return applicationCursor()?NativeSession.MODE_CURSOR:0; }
+        default void setHistoryLines(int lines) {}
         default long historyInfo() { return 0; }
         default int[] historySnapshot() { return null; }
         int exitCode() throws IOException;
@@ -216,6 +218,7 @@ public final class SessionController implements AutoCloseable {
                 public int[] snapshot() { return s.snapshot(); }
                 public boolean applicationCursor() { return s.applicationCursor(); }
                 public int inputModes() { return s.inputModes(); }
+                public void setHistoryLines(int lines){s.setHistoryLines(lines);}
                 public long historyInfo() { return s.historyInfo(); }
                 public int[] historySnapshot() { return s.historySnapshot(); }
                 public int exitCode() throws IOException { return s.exitCode(); }
@@ -284,6 +287,17 @@ public final class SessionController implements AutoCloseable {
             return true;
         }
     }
+    public boolean setHistoryLines(int lines){
+        if(lines<NativeSession.HISTORY_MIN_LINES||lines>NativeSession.HISTORY_LINE_LIMIT)
+            throw new IllegalArgumentException("History lines");
+        synchronized(lock){
+            if(!accepting())return false;
+            if(requestedHistoryLines!=lines){
+                requestedHistoryLines=lines;historyLimitPending=true;lock.notifyAll();
+            }
+            return true;
+        }
+    }
     public boolean resize(int rows,int columns) {
         dimensions(rows,columns);
         synchronized(lock) {
@@ -348,10 +362,11 @@ public final class SessionController implements AutoCloseable {
                 long captured = 0;
                 for (;;) {
                     byte[] chunk = null, wire = null;
-                    int r = 0,c = 0;
+                    int r = 0,c = 0,historyLines=0;
                     long geometryRevision=0;
                     synchronized(lock) {
                         if(closeRequested) break;
+                        if(!eof && historyLimitPending){historyLines=requestedHistoryLines;historyLimitPending=false;}
                         if(!eof && resizePending) {
                             r = requestedRows; c = requestedColumns;
                             geometryRevision=requestedGeometryRevision;
@@ -373,6 +388,7 @@ public final class SessionController implements AutoCloseable {
                             }
                         }
                     }
+                    if(historyLines!=0){d.setHistoryLines(historyLines);dirty=true;}
                     if(r != 0) {
                         d.resize(geometryRevision,r,c);
                         dirty = true;

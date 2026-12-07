@@ -13,7 +13,7 @@ public final class NativeSession implements AutoCloseable {
     public static final int IDLE = 0, OUTPUT = 1, EOF = 2;
     public static final int MODE_CURSOR=1, MODE_KEYPAD=2, MODE_PASTE=4;
     public static final int MARK_LIMIT = 9, CELL_FIELDS = 5 + MARK_LIMIT;
-    public static final int HISTORY_LINE_LIMIT = 4000;
+    public static final int HISTORY_LINE_LIMIT = 8000, HISTORY_DEFAULT_LINES = 4000, HISTORY_MIN_LINES = 100;
     public static final int ROW_USED_MASK = 1023, ROW_SOFT_WRAP = 1024;
     public static final int ROW_COPY_SHIFT = 11, ROW_COPY_VALID = 1 << 21;
     static { System.loadLibrary("elite_jni"); }
@@ -114,6 +114,10 @@ public final class NativeSession implements AutoCloseable {
     public synchronized int inputModes() { return inputModes0(requireOpen()); }
     public synchronized boolean applicationCursor() { return applicationCursor0(requireOpen()); }
 
+    public synchronized void setHistoryLines(int lines){
+        if(lines<HISTORY_MIN_LINES||lines>HISTORY_LINE_LIMIT)throw new IllegalArgumentException("History lines");
+        setHistoryLines0(requireOpen(),lines);
+    }
     public synchronized long historyInfo() { return historyInfo0(requireOpen()); }
 
     /** Independent history-only copy: row count, columns, then fourteen integers per cell, and one row-info integer per row.
@@ -138,6 +142,7 @@ public final class NativeSession implements AutoCloseable {
     private static native int inputModes0(long handle);
     private static native boolean applicationCursor0(long handle);
     private static native int[] snapshot5(long handle);
+    private static native void setHistoryLines0(long handle,int lines);
     private static native long historyInfo0(long handle);
     private static native int[] historySnapshot5(long handle);
     private static native void close0(long handle);

@@ -37,7 +37,8 @@ bool elite_screen_resize_barrier(const struct elite_screen *screen);
 bool elite_screen_resize_barrier_tentative(const struct elite_screen *screen);
 bool elite_screen_resize_would_hide_cursor(const struct elite_screen *screen,
                                            unsigned rows,unsigned columns);
-enum { ELITE_SCREEN_DIMENSION_LIMIT = 512, ELITE_HISTORY_LINE_LIMIT = 4000,
+enum { ELITE_SCREEN_DIMENSION_LIMIT = 512, ELITE_HISTORY_LINE_LIMIT = 8000,
+       ELITE_HISTORY_DEFAULT_LINES = 4000, ELITE_HISTORY_MIN_LINES = 100,
        ELITE_HISTORY_BYTE_LIMIT = 8 * 1024 * 1024 };
 void elite_screen_dimensions(const struct elite_screen *screen,
                              unsigned *rows, unsigned *columns);
@@ -51,6 +52,8 @@ const struct elite_cell *elite_screen_cells(const struct elite_screen *screen);
 /* Primary history: oldest to newest, current column width.
  * Hidden in the alternate buffer. Borrowed row pointers are invalidated
  * by subsequent mutations or destruction. History is best effort on OOM. */
+/* Set a retention ceiling without changing PTY geometry or parser state. */
+bool elite_screen_set_history_lines(struct elite_screen *screen,unsigned lines);
 size_t elite_screen_history_count(const struct elite_screen *screen);
 /* Changes on history clear, alternate transition and resize. */
 uint32_t elite_screen_history_epoch(const struct elite_screen *screen);

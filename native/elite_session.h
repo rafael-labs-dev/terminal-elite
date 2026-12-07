@@ -52,6 +52,7 @@ ssize_t elite_session_write(struct elite_session *session, const void *bytes, si
  * On leader exit, terminates the original process group before reaping.
  * The caller must exclusively own the child and must not auto-reap SIGCHLD. */
 int elite_session_reap(struct elite_session *session, int *status);
+bool elite_session_set_history_lines(struct elite_session *session,unsigned lines);
 const struct elite_screen *elite_session_screen(const struct elite_session *session);
 
 #endif
