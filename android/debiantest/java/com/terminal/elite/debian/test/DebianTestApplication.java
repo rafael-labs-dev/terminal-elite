@@ -43,7 +43,9 @@ public final class DebianTestApplication extends Application implements androidx
             java.io.FileDescriptor fd=null;
             try{
                 fd=android.system.Os.open(dir.toString(),android.system.OsConstants.O_RDONLY|
-                    android.system.OsConstants.O_DIRECTORY|android.system.OsConstants.O_CLOEXEC,0);
+                    android.system.OsConstants.O_NOFOLLOW|android.system.OsConstants.O_CLOEXEC,0);
+                if(!android.system.OsConstants.S_ISDIR(android.system.Os.fstat(fd).st_mode))
+                    throw new IOException("Descritor do journal não é um diretório");
                 android.system.Os.fsync(fd);
             }catch(android.system.ErrnoException e){throw new IOException("Não foi possível sincronizar o journal APT",e);}
             finally{if(fd!=null)try{android.system.Os.close(fd);}catch(android.system.ErrnoException e){throw new IOException("Não foi possível fechar o journal APT",e);}}
