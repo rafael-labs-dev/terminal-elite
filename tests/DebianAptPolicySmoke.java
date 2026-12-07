@@ -84,6 +84,15 @@ public final class DebianAptPolicySmoke {
             }
             return;
         }
+        if(args.length>=3&&args[0].equals("validate-removal-set")){
+            try(java.util.Scanner in=new java.util.Scanner(System.in,"UTF-8")){
+                in.useDelimiter("\\A");
+                Set<String> installed=new HashSet<>(Arrays.asList(Arrays.copyOfRange(args,2,args.length)));
+                for(String name:DebianAptPolicy.removalTargets(in.hasNext()?in.next():"",args[1],installed))
+                    System.out.println(name);
+            }
+            return;
+        }
         if(args.length==2&&args[0].equals("validate-removal")){
             try(java.util.Scanner in=new java.util.Scanner(System.in,"UTF-8")){
                 in.useDelimiter("\\A");
@@ -174,8 +183,8 @@ public final class DebianAptPolicySmoke {
         String multi="The following packages will be REMOVED:\n  nodejs node-acorn\n  node-corepack libnode115\n0 upgraded, 0 newly installed, 4 to remove and 0 not upgraded.\n";
         Set<String> affected=new HashSet<>(Arrays.asList("nodejs","node-acorn","node-corepack","libnode115:arm64"));
         check(DebianAptPolicy.removalTargets(multi,"arm64",affected).equals(affected),"approved_cascade_exact_set");
-        for(String bad:new String[]{multi.replace("4 to remove","3 to remove"),multi.replace("0 upgraded","1 upgraded"),multi.replace("node-acorn","nodejs"),multi+"WARNING: essential packages\n",multi.replace("libnode115","libnode115*")}){
-            boolean rejected=false;try{DebianAptPolicy.removalTargets(bad,"arm64",affected);}catch(java.io.IOException|IllegalArgumentException e){rejected=true;}
+        for(String invalidPlan:new String[]{multi.replace("4 to remove","3 to remove"),multi.replace("0 upgraded","1 upgraded"),multi.replace("node-acorn","nodejs"),multi+"WARNING: essential packages\n",multi.replace("libnode115","libnode115*")}){
+            boolean rejected=false;try{DebianAptPolicy.removalTargets(invalidPlan,"arm64",affected);}catch(java.io.IOException|IllegalArgumentException e){rejected=true;}
             check(rejected,"unsafe_cascade_"+n);
         }
         check(get("remove-simulate").contains("--simulate")&&!get("remove-simulate").contains("--assume-yes"),"simulation_no_mutation");
