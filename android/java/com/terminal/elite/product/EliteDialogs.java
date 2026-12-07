@@ -64,7 +64,8 @@ public final class EliteDialogs {
             case "Ajuda e informações": case "Sobre o Terminal Elite": return "ic_elite_info";
             case "Ajuda e documentação": return "ic_elite_help";
             case "Gerenciador de pacotes": return "ic_elite_packages";
-            case "Atualizações e novidades": case "Nova versão disponível": return "ic_elite_update";
+            case "Atualizações e novidades": case "Nova versão disponível": case "Atualização disponível": case "Atualização": case "Preferências de atualização": return "ic_elite_update";
+            case "Novidades": return "ic_elite_info";
             case "Notificações e energia": case "Notificações": return "ic_elite_notification";
             case "Renomear sessão": return "ic_elite_rename";
             case "Fechar sessão?": case "Encerrar Terminal Elite?": case "Remover favorito?":

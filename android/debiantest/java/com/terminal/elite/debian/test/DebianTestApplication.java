@@ -73,20 +73,23 @@ public final class DebianTestApplication extends Application implements androidx
             if(packagePreparing||(packageOperation!=null&&!packageOperation.controller().isTerminated())
                 ||(accountWork!=null&&!accountWork.success&&!accountWork.failed)||(setupState!=null&&setupState.running()))
                 throw new IOException("Conclua as operações críticas antes de atualizar.");
-            // An arbitrary shell command may be running dpkg. Never kill a
-            // live terminal to prepare an upgrade; require explicit exit.
-            if(registry.activeWorkers()!=0)throw new IOException("Encerre as sessões pelo comando exit após concluir seus trabalhos.");
+            // Explicit update consent permits closing normal sessions. The package
+            // transaction guard below refuses closure while APT/DPKG owns a lock.
             updateFrozen=true;
         }
         try{
-            for(SessionRegistry.Entry entry:registry.entries())registry.remove(entry.id());
-            synchronized(this){paths.clear();sessionKinds.clear();shellSessions.clear();initialized=false;}
-            long until=android.os.SystemClock.elapsedRealtime()+15000;
-            while(registry.activeWorkers()!=0&&android.os.SystemClock.elapsedRealtime()<until)Thread.sleep(100);
-            if(registry.activeWorkers()!=0)throw new IOException("Sessões ainda em encerramento");
-            remoteWorker.submit(()->{DebianRemote r=remote;if(r!=null)r.stop();}).get(20,java.util.concurrent.TimeUnit.SECONDS);
-            DebianRemote r=remote;if(r!=null&&r.running())throw new IOException("Servidor SSH ainda ativo");
-            prepare().verifyUpdateHealth(this);
+            DebianEnvironment environment=prepare();
+            try(DebianEnvironment.PackageUpdateGuard guard=environment.guardPackageTransactions()){
+                guard.requireHeld();
+                for(SessionRegistry.Entry entry:registry.entries())registry.remove(entry.id());
+                synchronized(this){paths.clear();sessionKinds.clear();shellSessions.clear();initialized=false;}
+                long until=android.os.SystemClock.elapsedRealtime()+15000;
+                while(registry.activeWorkers()!=0&&android.os.SystemClock.elapsedRealtime()<until)Thread.sleep(100);
+                if(registry.activeWorkers()!=0)throw new IOException("Sessões ainda em encerramento");
+                remoteWorker.submit(()->{DebianRemote r=remote;if(r!=null)r.stop();}).get(20,java.util.concurrent.TimeUnit.SECONDS);
+                DebianRemote r=remote;if(r!=null&&r.running())throw new IOException("Servidor SSH ainda ativo");
+            }
+            environment.verifyUpdateHealth(this);
         }catch(InterruptedException e){Thread.currentThread().interrupt();updateFrozen=false;throw new IOException("Preparação interrompida",e);}
         catch(java.util.concurrent.ExecutionException|java.util.concurrent.TimeoutException|IOException|RuntimeException e){
             updateFrozen=false;throw new IOException("Não foi possível preparar o ambiente para atualização",e);

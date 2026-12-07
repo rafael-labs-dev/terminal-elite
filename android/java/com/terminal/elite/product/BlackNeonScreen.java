@@ -42,7 +42,7 @@ import com.terminal.elite.engine.NativeSession;
  * actions are supplied by the owning product, never by legacy shell scripts.
  */
 public final class BlackNeonScreen extends LinearLayout {
-    public enum Action { FILES, PACKAGES, SETTINGS, STORAGE, HELP, ABOUT, EXIT, CONNECTIONS, UPDATES }
+    public enum Action { FILES, PACKAGES, SETTINGS, STORAGE, HELP, ABOUT, EXIT, CONNECTIONS, UPDATES, NEWS }
     public interface Host {
         SessionRegistry sessions();
         void create(String name);
@@ -173,7 +173,7 @@ public final class BlackNeonScreen extends LinearLayout {
         menu(actions,"Gerenciador de pacotes","ic_elite_packages",Action.PACKAGES);
         if(host.connectionCenters())menu(actions,"Conexões SSH/SFTP","ic_elite_shield",Action.CONNECTIONS);
         menu(actions,"Configurações","ic_settings",Action.SETTINGS);
-        if(host.updatesCenter())menu(actions,"Atualizações e novidades","ic_elite_info",Action.UPDATES);
+        if(host.updatesCenter())menu(actions,"Novidades","ic_elite_info",Action.NEWS);
         if(!host.connectionCenters()){
             menu(actions,"Acesso ao armazenamento","ic_elite_shield",Action.STORAGE);
             menu(actions,"Ajuda e documentação","ic_elite_help",Action.HELP);
@@ -680,8 +680,8 @@ public final class BlackNeonScreen extends LinearLayout {
     }
     public void updateAvailable(String version){
         if(version==null){updateBanner.setVisibility(GONE);return;}
-        updateBanner.setText("Atualização disponível: "+version+" • Toque para verificar");
-        updateBanner.setContentDescription("Atualização disponível "+version+". Abrir atualizações e novidades.");
+        updateBanner.setText("Atualização disponível: "+version+" • Toque para atualizar");
+        updateBanner.setContentDescription("Atualização disponível "+version+". Abrir atualização.");
         updateBanner.setVisibility(VISIBLE);
     }
     private void toggleDrawer(){if(drawerOpen())closeDrawer();else openDrawer();}

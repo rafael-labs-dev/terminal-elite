@@ -1,14 +1,13 @@
 package com.terminal.elite.debian.update;
 
-/** UI decisions; executor independently enforces package and session safety. */
+/** Permission and verified-download routing. The executor independently guards the APK and package transactions. */
 public final class UpdateFlowPolicy {
     private UpdateFlowPolicy(){}
-    public enum Step { UNAVAILABLE, WAIT_FOR_SESSIONS, REQUEST_PERMISSION, SUBMIT }
-    public static boolean showInstall(boolean verified,boolean eligible){return verified&&eligible;}
+    public enum Step { UNAVAILABLE, REQUEST_PERMISSION, DOWNLOAD, SUBMIT }
     public static boolean keepOpen(boolean downloading,boolean verified,boolean installing){return downloading||verified||installing;}
-    public static Step next(boolean verified,boolean eligible,int workers,boolean allowed){
-        if(!showInstall(verified,eligible))return Step.UNAVAILABLE;
-        if(workers!=0)return Step.WAIT_FOR_SESSIONS;
-        return allowed?Step.SUBMIT:Step.REQUEST_PERMISSION;
+    public static Step next(boolean available,boolean verified,boolean eligible,boolean allowed){
+        if(!eligible||available==verified)return Step.UNAVAILABLE;
+        if(!allowed)return Step.REQUEST_PERMISSION;
+        return verified?Step.SUBMIT:Step.DOWNLOAD;
     }
 }

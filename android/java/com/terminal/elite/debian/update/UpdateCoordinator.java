@@ -6,8 +6,8 @@ import java.io.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Process-owned, serialized update discovery/download. No automatic
- * installation. A real, compatible manifest is required before an offer.
+/** Process-owned, serialized update discovery/download. Installation
+ * advances automatically only after explicit update consent. A real, compatible manifest is required before an offer.
  * Installation requires the production identity, verified APK, Android
  * consent, quiescent sessions and a verified migration journal. */
 public final class UpdateCoordinator {
@@ -54,19 +54,23 @@ public final class UpdateCoordinator {
     public boolean postponed(long version){
         return UpdateReminder.postponed(preferences,version,System.currentTimeMillis());
     }
-    private synchronized boolean beginCheck(boolean manual){
+    private synchronized boolean beginCheck(boolean manual,boolean opening){
         long now=android.os.SystemClock.elapsedRealtime();
-        if(busy||(state.phase==Phase.VERIFIED||state.phase==Phase.INSTALLING)||(!manual&&(!automatic()||!ReleaseManifest.PACKAGE.equals(app.getPackageName())))||(lastCheck!=0&&now-lastCheck<(manual?30000L:checkFailed?3600000L:86400000L)))return false;
+        if(busy||installRequested||(state.phase==Phase.VERIFIED||state.phase==Phase.INSTALLING)||(!manual&&(!automatic()||!ReleaseManifest.PACKAGE.equals(app.getPackageName())))||(lastCheck!=0&&now-lastCheck<(checkFailed?3600000L:manual||opening?30000L:86400000L)))return false;
         lastCheck=now;busy=true;
         state=new State(Phase.CHECKING,null,null,0,0,"Consultando o canal oficial");
         return true;
     }
     public boolean check(boolean manual){
-        if(!beginCheck(manual))return false;
+        if(!beginCheck(manual,false))return false;
         executor.execute(()->performCheck(manual));return true;
     }
+    public boolean checkOnOpen(){
+        if(!beginCheck(false,true))return false;
+        executor.execute(()->performCheck(true));return true;
+    }
     public State scheduledCheck(){
-        if(beginCheck(false))performCheck(false);
+        if(beginCheck(false,false))performCheck(false);
         return state;
     }
     private void performCheck(boolean manual){
@@ -96,10 +100,15 @@ public final class UpdateCoordinator {
             }catch(IOException|RuntimeException e){state=new State(Phase.ERROR,null,null,0,0,"Não foi possível verificar atualizações");}
             finally{synchronized(this){checkFailed=state.phase==Phase.ERROR;busy=false;}}
     }
-    public synchronized boolean download(){
+    public synchronized boolean download(){return download(false);}
+    public synchronized boolean downloadForInstall(){
+        if(!installRequested||!UpdateInstaller.allowed(app))return false;
+        return download(true);
+    }
+    private boolean download(boolean authorized){
         State current=state;
         if(busy||current.phase!=Phase.AVAILABLE||current.manifest==null||!ReleaseManifest.PACKAGE.equals(app.getPackageName()))return false;
-        busy=true;cancel=false;installRequested=false;
+        busy=true;cancel=false;installRequested=authorized;
         state=new State(Phase.DOWNLOADING,current.release,current.manifest,0,current.manifest.size,"Baixando e verificando APK");
         executor.execute(()->{
             downloadThread=Thread.currentThread();
@@ -111,7 +120,7 @@ public final class UpdateCoordinator {
                 if(cancel){if(!f.delete())throw new IOException("Não foi possível remover o arquivo temporário");throw new IOException("Download cancelado");}
                 verified=f;
                 state=new State(Phase.VERIFIED,current.release,current.manifest,current.manifest.size,current.manifest.size,
-                    "APK verificado. Salve seus trabalhos antes de instalar.");
+                    "APK verificado. Preparando instalação segura.");
             }catch(IOException|RuntimeException e){
                 synchronized(this){
                     installRequested=false;
@@ -122,16 +131,17 @@ public final class UpdateCoordinator {
         return true;
     }
     public synchronized boolean installRequested(){return installRequested;}
+    public synchronized boolean readyToAdvance(){return !busy&&installRequested&&(state.phase==Phase.AVAILABLE||state.phase==Phase.VERIFIED);}
     public synchronized boolean requestInstall(){
-        if(busy||state.phase!=Phase.VERIFIED||verified==null||!UpdateInstaller.available(app))return false;
+        if(busy||!UpdateInstaller.available(app)||!((state.phase==Phase.AVAILABLE&&state.manifest!=null)||(state.phase==Phase.VERIFIED&&verified!=null)))return false;
         installRequested=true;return true;
     }
     public synchronized void cancelInstallRequest(){installRequested=false;}
     public synchronized void cancelInstallRequest(String reason){
         installRequested=false;
         State current=state;
-        if(current.phase==Phase.VERIFIED)
-            state=new State(Phase.VERIFIED,current.release,current.manifest,current.received,current.total,reason);
+        if(current.phase==Phase.VERIFIED||current.phase==Phase.AVAILABLE)
+            state=new State(current.phase,current.release,current.manifest,current.received,current.total,reason);
     }
     public synchronized boolean readyForConfirmation(){return !busy&&state.phase==Phase.INSTALLING;}
     public synchronized boolean install(com.terminal.elite.debian.test.DebianTestApplication owner){
@@ -172,7 +182,7 @@ public final class UpdateCoordinator {
             }
         }catch(IOException ignored){/* Keep session closed on ambiguous transaction state. */}
     }
-    public synchronized void cancelDownload(){if(state.phase==Phase.DOWNLOADING){cancel=true;Thread t=downloadThread;if(t!=null)t.interrupt();}}
+    public synchronized void cancelDownload(){if(state.phase==Phase.DOWNLOADING){installRequested=false;cancel=true;Thread t=downloadThread;if(t!=null)t.interrupt();}}
     public synchronized boolean discard(){
         if(busy||state.phase!=Phase.VERIFIED||verified==null)return false;
         if(!verified.delete())return false;

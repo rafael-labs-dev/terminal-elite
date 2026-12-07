@@ -58,6 +58,40 @@ public final class DebianEnvironment {
         require(account.root(30,"/usr/bin/dpkg","--audit").trim().isEmpty(),"DPKG requer recuperação");
         account.root(30,"/usr/bin/apt-get","check");
     }
+    /** Hold the same advisory lock files used by APT/DPKG before closing any PTY. */
+    public static final class PackageUpdateGuard implements AutoCloseable {
+        private final List<java.nio.channels.FileChannel> channels=new ArrayList<>();
+        private final List<FileLock> locks=new ArrayList<>();
+        private PackageUpdateGuard(){}
+        public void requireHeld()throws IOException{
+            require(locks.size()==4,"Proteção APT/DPKG incompleta");
+            for(FileLock lock:locks)require(lock.isValid(),"Proteção APT/DPKG perdida");
+        }
+        @Override public void close()throws IOException{
+            IOException failure=null;
+            for(int i=channels.size()-1;i>=0;i--)try{channels.get(i).close();}catch(IOException e){if(failure==null)failure=e;else failure.addSuppressed(e);}
+            if(failure!=null)throw failure;
+        }
+    }
+    public PackageUpdateGuard guardPackageTransactions()throws IOException{
+        PackageUpdateGuard guard=new PackageUpdateGuard();
+        try{
+            for(String name:new String[]{"var/lib/dpkg/lock-frontend","var/lib/dpkg/lock","var/lib/apt/lists/lock","var/cache/apt/archives/lock"}){
+                File file=new File(root,name);
+                require(file.getCanonicalFile().equals(file.getAbsoluteFile())&&file.getParentFile().isDirectory(),"Caminho de lock APT inválido");
+                java.nio.channels.FileChannel channel=java.nio.channels.FileChannel.open(file.toPath(),StandardOpenOption.WRITE,StandardOpenOption.CREATE,LinkOption.NOFOLLOW_LINKS);
+                guard.channels.add(channel);
+                require(Files.isRegularFile(file.toPath(),LinkOption.NOFOLLOW_LINKS),"Lock APT inválido");
+                FileLock lock=channel.tryLock();
+                require(lock!=null,"Operação APT/DPKG em execução; aguarde sua conclusão");
+                guard.locks.add(lock);
+            }
+            guard.requireHeld();return guard;
+        }catch(IOException|RuntimeException e){
+            try{guard.close();}catch(IOException close){e.addSuppressed(close);}
+            throw new IOException("Não foi possível reservar os locks APT/DPKG sem interromper operações críticas",e);
+        }
+    }
     public interface Progress {void update(int completed,String detail);}
     private static final Progress SILENT=(completed,detail)->{};
     public static boolean needsPreparation(Context c){
