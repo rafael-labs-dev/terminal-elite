@@ -351,7 +351,94 @@ PY_NET
     ''',
 }
 
-def exercise(combined, before):
+def run_smoke(profile, independent=False):
+    pid = profile["id"]
+    smoke = smokes[pid]
+    if independent and pid == "network-diagnostics":
+        # The full DNS/socket fixture needs Python as test infrastructure;
+        # do not silently add Python to the standalone network profile.
+        smoke = '''
+            ip -Version; ss -V; ping -V; dig -v
+            ip link show lo
+            ss -ltn; ss -lun
+            ping -c 1 -W 2 127.0.0.1
+            command -v nslookup
+        '''
+    prelude = 'set -eu; test "$(id -u)" -ge 1000; d=$(mktemp -d); cd "$d"; export HOME="$d" TERM=xterm LC_ALL=C; '
+    prelude += " ".join("command -v "+c+" >/dev/null;" for c in profile["commands"])
+    started = time.monotonic()
+    r = subprocess.run(["docker","exec","--user","elite-profile",cid,"/bin/sh","-ec",prelude+smoke],
+                       stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=180)
+    result = {"profile":pid,"exit_code":r.returncode,"seconds":round(time.monotonic()-started,3),
+              "output":r.stdout[-8000:],"status":"passed" if r.returncode==0 else "failed"}
+    print("ELITE_PROFILE_STANDALONE_EXECUTION" if independent else "ELITE_PROFILE_EXECUTION",
+          pid,result["status"],result["seconds"],flush=True)
+    if r.returncode: print(result["output"],flush=True)
+    return result
+
+def verify_standalone(snapshot, plans, before, cached):
+    global cid
+    parent = cid
+    results = []
+    for profile, plan in zip(profiles, plans):
+        assert profile["id"] == plan["profile"]
+        child = None
+        try:
+            child = docker("run","-d","--rm","--network","none",
+                           "--security-opt","no-new-privileges",snapshot,"/bin/sleep","900").strip()
+            cid = child
+            assert installed() == before
+            expected = {x["package"]:x for x in plan["packages"]}
+            # No fallback to online downloads or silently substituted versions.
+            assert all(cached.get(n)==(x["version"],x["architecture"],x["index_sha256"],x["download_bytes"])
+                       for n,x in expected.items()), "Standalone plan differs from verified combined archives"
+            pins = dict(plan["requested_versions"])
+            pins.update({n:x["version"] for n,x in expected.items()})
+            targets = [n+"="+v for n,v in sorted(pins.items())]
+            elapsed = transaction(targets)
+            after = installed()
+            versions = {n:x["version"] for n,x in before.items()}
+            versions.update({n:x["version"] for n,x in expected.items()})
+            assert {n:x["version"] for n,x in after.items()} == versions
+            assert not guest("dpkg","--audit").strip()
+            guest("apt-get","check")
+            guest("apt-get","clean")
+            guest("useradd","-m","-s","/bin/sh","elite-profile")
+            result = run_smoke(profile, independent=True)
+            result["installed_packages"] = len(after)
+            result["install_seconds"] = elapsed
+            result["archive_count"] = len(expected)
+            # A fixture with exactly one newly introduced optional package is
+            # the only case in which we demonstrate actual profile removal.
+            # This is not an ownership mechanism or bulk removal feature.
+            if profile["id"] == "btop" and result["exit_code"] == 0:
+                assert set(expected)=={"btop"} and "btop" not in before
+                remove = ["apt-get","-o","APT::Get::AutomaticRemove=false",
+                          "-o","APT::Get::Allow-Remove-Essential=false",
+                          "-o","APT::Get::Allow-Change-Held-Packages=false","remove","btop"]
+                simulation = guest(remove[0],"-s",*remove[1:])
+                removed = [l.split()[1] for l in simulation.splitlines() if l.startswith("Remv ")]
+                assert removed == ["btop"] and not any(l.startswith(("Inst ","Purg ")) for l in simulation.splitlines())
+                guest("/usr/bin/env","DEBIAN_FRONTEND=noninteractive",remove[0],"--yes",*remove[1:])
+                assert installed()==before, "Fixture removal changed baseline"
+                assert not guest("dpkg","--audit").strip()
+                guest("apt-get","check")
+                result["fixture_removal_preserves_baseline"] = True
+                print("ELITE_PROFILE_FIXTURE_REMOVAL_OK btop",flush=True)
+            results.append(result)
+        except (AssertionError, RuntimeError, subprocess.TimeoutExpired) as exc:
+            results.append({"profile":profile["id"],"status":"failed","exit_code":1,"error":str(exc)[-3000:]})
+            print("ELITE_PROFILE_STANDALONE_FAILURE",profile["id"],str(exc)[-3000:],flush=True)
+        finally:
+            cid = parent
+            if child is not None:
+                docker("rm","-f",child)
+    return results
+
+profile_snapshot = None
+
+def exercise(combined, before, plans):
+    global profile_snapshot
     expected = {p["package"]: p for p in combined["packages"]}
     assert expected
     # Pin all changed versions as well as requested versions. Verify complete
@@ -365,6 +452,9 @@ def exercise(combined, before):
     assert actual == {n:(p["version"],p["architecture"],p["index_sha256"],p["download_bytes"])
                       for n,p in expected.items()}, "resolved archive identities/hashes differ"
     print("ELITE_PROFILE_ARCHIVES_VERIFIED",len(actual),sum(x[3] for x in actual.values()),flush=True)
+    # Snapshot only the disposable runner guest with verified archive cache,
+    # before any optional package is installed. No host volumes or credentials.
+    profile_snapshot = docker("commit",cid,timeout=180).strip()
     # Disconnection enforces offline package configuration and all smoke tests.
     docker("network", "disconnect", "bridge", cid)
     elapsed = transaction(targets)
@@ -376,20 +466,7 @@ def exercise(combined, before):
     guest("apt-get", "check")
     guest("apt-get", "clean")
     guest("useradd", "-m", "-s", "/bin/sh", "elite-profile")
-    results = []
-    for profile in profiles:
-        pid = profile["id"]
-        smoke = smokes[pid]
-        prelude = 'set -eu; test "$(id -u)" -ge 1000; d=$(mktemp -d); cd "$d"; export HOME="$d" TERM=xterm LC_ALL=C; '
-        prelude += " ".join("command -v "+c+" >/dev/null;" for c in profile["commands"])
-        started = time.monotonic()
-        r = subprocess.run(["docker","exec","--user","elite-profile",cid,"/bin/sh","-ec",prelude+smoke],
-                           stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=180)
-        result = {"profile":pid,"exit_code":r.returncode,"seconds":round(time.monotonic()-started,3),
-                  "output":r.stdout[-8000:],"status":"passed" if r.returncode==0 else "failed"}
-        results.append(result)
-        print("ELITE_PROFILE_EXECUTION",pid,result["status"],result["seconds"],flush=True)
-        if r.returncode: print(result["output"],flush=True)
+    results = [run_smoke(profile) for profile in profiles]
     # Only sampled ELF binaries; alignment is an observation, not a runtime
     # proof on a kernel using 16 KiB pages. Scripts are explicitly not ELF.
     elf = []
@@ -412,12 +489,13 @@ def exercise(combined, before):
         copyright[name] = result.stdout.split()[0] if result.returncode==0 else None
     assert installed() == after
     print("ELITE_PROFILE_INSTALL_INVENTORY_OK",len(after),"PAGESIZE",guest("getconf","PAGESIZE").strip(),flush=True)
+    standalone = verify_standalone(profile_snapshot, plans, before, actual)
     return {"scope":"native ARM64 Docker, disconnected network, non-root tool execution",
             "archives_verified":len(actual),"download_bytes":sum(x[3] for x in actual.values()),
             "download_seconds":download_seconds,"install_seconds":elapsed,
             "installed_packages":len(after),"installed_delta_kib":sum(x["installed_kib"] for x in after.values())-sum(x["installed_kib"] for x in before.values()),
             "kernel_page_bytes":int(guest("getconf","PAGESIZE").strip()),"elf_samples":elf,
-            "copyright_sha256":copyright,"smokes":results}
+            "copyright_sha256":copyright,"smokes":results,"standalone":standalone}
 
 try:
     assert guest("dpkg", "--print-architecture").strip() == "arm64"
@@ -459,10 +537,16 @@ try:
                                  "Generic ss Netlink query failed in E308; TCP/UDP loopback and local DNS tested separately",
                                  "Installed-Size is metadata, not peak disk consumption",
                                  "No user profile or production image changed"]
-        report["exercise"] = exercise(combined_result,before)
+        report["exercise"] = exercise(combined_result,before,results)
     pathlib.Path(report_path).write_text(json.dumps(report, indent=2, sort_keys=True)+"\n")
     if baseline is not None:
         assert all(x["exit_code"]==0 for x in report["exercise"]["smokes"]), "one or more tool smokes failed"
+        assert all(x["exit_code"]==0 for x in report["exercise"]["standalone"]), "one or more standalone profiles failed"
         print("ELITE_OPTIONAL_PROFILE_EXECUTION_OK",len(results),flush=True)
+        print("ELITE_OPTIONAL_PROFILE_STANDALONE_OK",len(results),flush=True)
 finally:
-    docker("rm", "-f", cid)
+    try:
+        docker("rm", "-f", cid)
+    finally:
+        if profile_snapshot is not None:
+            docker("image","rm",profile_snapshot,timeout=180)
