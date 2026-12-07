@@ -51,7 +51,7 @@ public final class PackageCatalogDialog {
             this.running=running;this.success=success;this.stage=stage;this.logs=logs;
         }
     }
-    public enum Change { INSTALL, REMOVE, UPGRADE, REFRESH, RECOVER }
+    public enum Change { INSTALL, REMOVE, UPGRADE, REFRESH, RECOVER, CHECK }
     public interface BackgroundChange {
         void start(Change change,String name,char[] password)throws IOException;
         default void start(Change change,String name,char[] password,Detail approved)throws IOException{start(change,name,password);}
@@ -86,7 +86,7 @@ public final class PackageCatalogDialog {
         return new Connected(a,source,operation,admin,operationStatus,backgroundChange,passwordRequired).dialog;
     }
     private static final class Connected {
-        final Activity activity;final Source source;final Operation operation;final boolean admin,passwordRequired;
+        final Activity activity;final Source source;final boolean admin,passwordRequired;
         final BackgroundChange backgroundChange;final String initialStatus;
         final android.os.Handler changeHandler=new android.os.Handler(android.os.Looper.getMainLooper());
         final ExecutorService worker=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"elite-package-query");t.setDaemon(true);return t;});
@@ -108,7 +108,7 @@ public final class PackageCatalogDialog {
             }
         };
         Connected(Activity a,Source src,Operation op,boolean allowed,String operationStatus,BackgroundChange background,boolean needsPassword){
-            activity=a;source=src;operation=op;admin=allowed;backgroundChange=background;passwordRequired=needsPassword;
+            activity=a;source=src;admin=allowed;backgroundChange=background;passwordRequired=needsPassword;
             initialStatus=(operationStatus==null?"":operationStatus+"\n")+(admin?"As alterações usam o APT real.":"Conta sem privilégios administrativos: somente consulta.");
             LinearLayout content=new LinearLayout(a);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(a,16),dp(a,4),dp(a,16),dp(a,6));
             content.addView(label(a,"APT e DPKG do ambiente Debian. Atualizar lista sincroniza os índices; Atualizações mostra novas versões dos pacotes instalados. Instalação, atualização e remoção nesta central.",13,0xffc0cfde));
@@ -146,7 +146,7 @@ public final class PackageCatalogDialog {
             updates.setOnClickListener(v->load("",true));
             search.setOnEditorActionListener((v,action,event)->{if(action==EditorInfo.IME_ACTION_SEARCH){load(search.getText().toString().trim(),false);return true;}return false;});
             refresh.setOnClickListener(v->{if(backgroundChange!=null)confirmRefresh();});
-            verify.setOnClickListener(v->launch("check",""));
+            verify.setOnClickListener(v->confirmIntegrated(Change.CHECK,"",null,"Verificar integridade?","O DPKG verificará configurações pendentes e o APT verificará dependências. Nenhum pacote será instalado, removido ou reparado. Uma pendência existente será mantida até recuperação validada.","Verificar"));
             recover.setOnClickListener(v->confirmIntegrated(Change.RECOVER,"",null,"Recuperar operação?","O DPKG tentará concluir configurações pendentes. O APT poderá instalar dependências necessárias, sem remoções automáticas. A operação será verificada antes de liberar novas alterações.","Recuperar"));
             list.setOnItemClickListener((parent,view,position,id)->details(rows.get(position)));
             enabled();
@@ -154,7 +154,7 @@ public final class PackageCatalogDialog {
         void pair(LinearLayout row,Button left,Button right){
             row.addView(left,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.leftMargin=dp(activity,8);row.addView(right,p);
         }
-        void enabled(){find.setEnabled(!busy);updates.setEnabled(!busy);search.setEnabled(!busy);list.setEnabled(!busy);refresh.setEnabled(!busy&&admin&&backgroundChange!=null);verify.setEnabled(!busy&&admin);recover.setEnabled(!busy&&admin&&backgroundChange!=null);}
+        void enabled(){find.setEnabled(!busy);updates.setEnabled(!busy);search.setEnabled(!busy);list.setEnabled(!busy);refresh.setEnabled(!busy&&admin&&backgroundChange!=null);verify.setEnabled(!busy&&admin&&backgroundChange!=null);recover.setEnabled(!busy&&admin&&backgroundChange!=null);}
         String operationContext(){
             ChangeState latest=backgroundChange==null?null:backgroundChange.state();
             if(latest==null)return initialStatus;
@@ -192,8 +192,8 @@ public final class PackageCatalogDialog {
                     }
                     if(installable)builder.setPositiveButton("Instalar",(x,w)->startBackgroundChange(Change.INSTALL,item.name,new char[0],d));
                     if(admin&&backgroundChange!=null&&d.upgradable)builder.setPositiveButton("Atualizar",(x,w)->confirmUpgrade(item.name,d));
-                    if(admin&&d.installed!=null&&!d.protectedPackage){
-                        builder.setNeutralButton("Remover",(x,w)->{if(backgroundChange!=null)confirmRemoval(item.name,d);else confirm("remove",item.name,"Remover "+item.name+"?","Revise os pacotes afetados no terminal. O APT solicitará confirmação.",d);});
+                    if(admin&&backgroundChange!=null&&d.installed!=null&&!d.protectedPackage){
+                        builder.setNeutralButton("Remover",(x,w)->confirmRemoval(item.name,d));
                     }
                     child=builder.create();child.show();
                 });
@@ -307,23 +307,11 @@ public final class PackageCatalogDialog {
             }};observe.run();
         }
 
-        void confirm(String action,String name,String title,String message){confirm(action,name,title,message,null);}
-        void confirm(String action,String name,String title,String message,Detail approved){
-            if(closed||busy||!admin)return;
-            child=EliteDialogs.builder(activity).setTitle(title).setMessage(message).setNegativeButton("Cancelar",null).setPositiveButton("Abrir no terminal",(d,w)->launch(action,name,approved)).create();child.show();
-        }
-        void launch(String action,String name){launch(action,name,null);}
-        void launch(String action,String name,Detail approved){
-            if(closed||busy||!admin)return;
-            busy=true;enabled();
-            // Revalidation may query APT, so never perform it on the UI thread.
-            worker.execute(()->{try{operation.run(action,name,approved);activity.runOnUiThread(()->{if(!closed)dialog.dismiss();});}catch(IOException|RuntimeException e){failed(e);}});
-        }
     }
     public static AlertDialog unavailable(Activity a){
         LinearLayout content=new LinearLayout(a);content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(a,16),dp(a,4),dp(a,16),dp(a,6));
-        content.addView(label(a,"Pacotes instalados e catálogo independente verificado. As operações serão executadas em uma sessão separada.",13,0xffc0cfde));
+        content.addView(label(a,"Pacotes instalados e catálogo independente verificado. As operações serão realizadas nesta central quando estiver disponível.",13,0xffc0cfde));
         EditText search=new EditText(a);search.setSingleLine(true);search.setHint("Pesquisar pacotes");search.setEnabled(false);
         content.addView(search,new LinearLayout.LayoutParams(-1,-2));
         TextView summary=label(a,"Catálogo ainda indisponível",13,0xff58b8ff);

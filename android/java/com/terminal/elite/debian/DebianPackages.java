@@ -239,10 +239,10 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         boolean upgrading=change==PackageCatalogDialog.Change.UPGRADE;
         boolean refreshing=change==PackageCatalogDialog.Change.REFRESH;
         boolean removing=change==PackageCatalogDialog.Change.REMOVE;
-        boolean recovering=change==PackageCatalogDialog.Change.RECOVER;boolean linkedRecovery=false;
+        boolean recovering=change==PackageCatalogDialog.Change.RECOVER;boolean checking=change==PackageCatalogDialog.Change.CHECK;boolean linkedRecovery=false;
         Map<String,String> removalApproval=Collections.emptyMap();
         Map<String,PackageCatalogDialog.Item> removalInventory=Collections.emptyMap();
-        String action=installing?"instalação":upgrading?"atualização":refreshing?"sincronização dos índices":recovering?"recuperação":"remoção";
+        String action=installing?"instalação":upgrading?"atualização":refreshing?"sincronização dos índices":recovering?"recuperação":checking?"verificação":"remoção";
         Process process=null;byte[] password=null;java.io.Reader output=null;
         java.util.concurrent.ScheduledExecutorService deadline=java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
         java.util.concurrent.atomic.AtomicBoolean decision=new java.util.concurrent.atomic.AtomicBoolean(false);
@@ -252,7 +252,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             DebianAccount.Profile profile=account.current();
             require(profile==null||!profile.defaultUser||profile.admin,"A conta atual não possui privilégios administrativos");
             PackageCatalogDialog.Detail d=null;
-            if(refreshing||recovering){
+            if(refreshing||recovering||checking){
                 require("".equals(name)&&approvedDetail==null,"Plano APT inválido");
                 if(refreshing)account.network();
             }else{
@@ -273,10 +273,10 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                     require(!("sudo".equals(name)&&profile!=null&&profile.admin),"O sudo é necessário para a conta administrativa");
                 }
             }
-            if(!recovering){
+            if(!recovering&&!checking){
                 require(nativeQuery("/usr/bin/dpkg","--audit").trim().isEmpty(),"DPKG requer recuperação antes da "+action);
                 account.packageQuery(30,DebianAptPolicy.check().toArray(new String[0]));
-            }else{
+            }else if(recovering){
                 try(DebianEnvironment.PackageUpdateGuard guard=environment.guardPackageTransactions()){guard.requireHeld();}
             }
             List<String> command=new ArrayList<>();
@@ -294,14 +294,14 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                     Arrays.fill(chars.array(),'\0');if(bytes.hasArray())Arrays.fill(bytes.array(),(byte)0);
                 }
             }
-            command.addAll(recovering?DebianAptPolicy.recover(true):refreshing?DebianAptPolicy.refresh(true):removing?DebianAptPolicy.remove(name,true):
+            command.addAll(checking?DebianAptPolicy.check(true):recovering?DebianAptPolicy.recover(true):refreshing?DebianAptPolicy.refresh(true):removing?DebianAptPolicy.remove(name,true):
                 DebianAptPolicy.install(name,d.candidate,upgrading,true));
             log.update(password!=null?"Autenticando conta administrativa":removing?"Aguardando plano real do APT":
-                refreshing?"Sincronizando índices APT":recovering?"Recuperando DPKG e dependências":upgrading?"Atualizando pacote":"Instalando pacote","");
+                refreshing?"Sincronizando índices APT":recovering?"Recuperando DPKG e dependências":checking?"Verificando DPKG e dependências":upgrading?"Atualizando pacote":"Instalando pacote","");
             ProcessBuilder launch=account.command(personal?profile.uid+":"+profile.gid:"0:0",personal?profile.guestHome():"/root",
                 command.toArray(new String[0]));
             revalidateProfile(profile);
-            if(!refreshing&&!recovering){
+            if(!refreshing&&!recovering&&!checking){
                 revalidateDetail(name,d);
                 if(upgrading)requireNotHeld(name);
             }
@@ -322,7 +322,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                     removalApproval=Collections.singletonMap(name,d.installed);
                 }
             }
-            if(journal!=null){
+            if(journal!=null&&!checking){
                 DebianPackageJournal.Entry pendingEntry=recovering?journal.current():null;
                 if(pendingEntry!=null&&pendingEntry.unresolved()){
                     entry=pendingEntry;linkedRecovery=true;
@@ -395,6 +395,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             if(removing&&answered&&!approved)throw new IOException("Plano real diferente do aprovado. Remoção recusada; verifique o estado e recupere se houver pendência.");
             require(!expired.get(),"Tempo limite antes da confirmação do APT. Nenhuma remoção foi autorizada.");
             require(code==0,DebianAptPolicy.failureMessage(code,diagnostic.toString()));
+            if(checking){log.update("Verificação concluída","\nDPKG e dependências verificados (código 0). Nenhuma recuperação executada.\n");completed=true;return;}
             if(removing)require(approved,"Plano de remoção não confirmado. Verifique o inventário DPKG.");
             log.update("Validando DPKG e dependências","");
             require(nativeQuery("/usr/bin/dpkg","--audit").trim().isEmpty(),"DPKG requer recuperação após a "+action);

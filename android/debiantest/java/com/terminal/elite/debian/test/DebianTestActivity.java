@@ -477,13 +477,7 @@ public final class DebianTestActivity extends Activity {
             case PACKAGES:
                 try{
                     DebianPackages packages=owner.packages();
-                    show(PackageCatalogDialog.connected(this,packages,new PackageCatalogDialog.Operation(){
-                        public void run(String action,String name)throws IOException{run(action,name,null);}
-                        public void run(String action,String name,PackageCatalogDialog.Detail approved)throws IOException{
-                            owner.startPackageOperation(action,name,approved);
-                            runOnUiThread(()->{if(!isDestroyed()){screen.closeDrawer();owner.foreground();}});
-                        }
-                    },packages.canManage(),owner.packageStatus(),new PackageCatalogDialog.BackgroundChange(){
+                    show(PackageCatalogDialog.connected(this,packages,null,packages.canManage(),owner.packageStatus(),new PackageCatalogDialog.BackgroundChange(){
                         public void start(PackageCatalogDialog.Change change,String name,char[] password)throws IOException{owner.startBackgroundChange(change,name,password);}
                         public void start(PackageCatalogDialog.Change change,String name,char[] password,PackageCatalogDialog.Detail approved)throws IOException{
                             owner.startBackgroundChange(change,name,password,approved);

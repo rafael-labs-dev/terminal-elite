@@ -9,6 +9,17 @@ import subprocess
 import sys
 import tempfile
 
+# Static routing regression: the graphical catalog must never dispatch a terminal session.
+source_root=pathlib.Path(__file__).resolve().parents[1]
+catalog=(source_root/"android/java/com/terminal/elite/product/PackageCatalogDialog.java").read_text()
+activity=(source_root/"android/debiantest/java/com/terminal/elite/debian/test/DebianTestActivity.java").read_text()
+assert "operation.run(" not in catalog and "Abrir no terminal" not in catalog
+assert "startPackageOperation(" not in activity[activity.index("case PACKAGES:"):activity.index("case STORAGE:",activity.index("case PACKAGES:"))]
+for route in ("find.setOnClickListener(v->load(", 'updates.setOnClickListener(v->load("",true))',
+              "confirmRefresh()", "confirmIntegrated(Change.CHECK", "confirmIntegrated(Change.RECOVER",
+              "Change.INSTALL", "Change.UPGRADE", "Change.REMOVE"):
+    assert route in catalog, route
+print("ELITE_APT_UI_ROUTING_OK",flush=True)
 image, java = sys.argv[1:]
 def policy(mode):
     return subprocess.check_output(["java","-cp",java,"com.terminal.elite.debian.DebianAptPolicySmoke",mode]).decode().rstrip("\0").split("\0")
@@ -38,17 +49,21 @@ with tempfile.TemporaryDirectory() as temp:
         image,"/bin/sleep","300"],text=True).strip()
     try:
         run(cid,"/bin/sh","-c","test \"$(dpkg --print-architecture)\" = arm64 && test \"$(cat /etc/debian_version)\" = 13.8")
-        run(cid,*policy("check"));marker("clean_check")
+        run(cid,*policy("check-background"));marker("clean_check")
         run(cid,"/bin/sh","-ec",'''mkdir -p /tmp/fixture/DEBIAN /tmp/fixture/usr/share/elite-fixture
 printf 'Package: elite-fixture\\nVersion: 1.0\\nArchitecture: all\\nMaintainer: Elite Test <test@example.invalid>\\nDescription: Disposable test\\n' > /tmp/fixture/DEBIAN/control
 printf 'preserve\\n' > /tmp/fixture/usr/share/elite-fixture/data
 dpkg-deb --root-owner-group --build /tmp/fixture /tmp/elite-fixture.deb
 dpkg --unpack /tmp/elite-fixture.deb''')
-        p=run(cid,*policy("check"),ok=False)
+        before=run(cid,"dpkg-query","-W","-f=${db:Status-Status} ${Version}","elite-fixture").stdout
+        p=run(cid,*policy("check-background"),ok=False)
         assert p.returncode!=0 and "elite-fixture" in p.stdout;marker("audit_detects_unconfigured")
+        assert run(cid,"dpkg-query","-W","-f=${db:Status-Status} ${Version}","elite-fixture").stdout==before;marker("background_check_does_not_repair")
         run(cid,*policy("recover-background"));marker("explicit_recovery")
         run(cid,"/bin/sh","-ec","test \"$(dpkg-query -W -f=\${db:Status-Status} elite-fixture)\" = installed && test \"$(cat /usr/share/elite-fixture/data)\" = preserve")
-        run(cid,*policy("check"));marker("recovery_postcondition")
+        before=run(cid,"dpkg-query","-W","-f=${binary:Package} ${Version} ${db:Status-Status}\\n").stdout
+        run(cid,*policy("check-background"));marker("recovery_postcondition")
+        assert run(cid,"dpkg-query","-W","-f=${binary:Package} ${Version} ${db:Status-Status}\\n").stdout==before;marker("background_check_preserves_inventory")
         run(cid,"/bin/sh","-ec",'''sed -i 's/elite-fixture/elite-conflict/g' /tmp/fixture/DEBIAN/control
 printf 'Conflicts: elite-fixture\\n' >> /tmp/fixture/DEBIAN/control
 mv /tmp/fixture/usr/share/elite-fixture /tmp/fixture/usr/share/elite-conflict

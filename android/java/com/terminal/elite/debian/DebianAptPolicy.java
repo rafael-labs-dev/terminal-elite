@@ -339,9 +339,10 @@ final class DebianAptPolicy {
         Collections.addAll(a,"-o","APT::Update::Error-Mode=any","update");
         return a;
     }
-    static List<String> check(){
+    static List<String> check(){return check(false);}
+    static List<String> check(boolean background){
         List<String> a=new ArrayList<>(Arrays.asList("/bin/sh","-c",AUDIT+"exec \"$@\" check","elite-apt-check"));
-        a.addAll(apt(false));
+        a.addAll(apt(background));
         return a;
     }
     static List<String> recover(){return recover(false);}

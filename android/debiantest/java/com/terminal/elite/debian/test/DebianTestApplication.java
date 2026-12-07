@@ -90,7 +90,7 @@ public final class DebianTestApplication extends Application implements androidx
     public synchronized DebianPackages packages()throws IOException{return new DebianPackages(this,prepare(),account(),()->journal().lastValidatedRefresh());}
     public synchronized String packageStatus(){
         com.terminal.elite.product.PackageCatalogDialog.ChangeState background=changeState;
-        if(background!=null)return background.stage;
+        if(background!=null){background=changeState();return background==null?null:background.stage;}
         if(terminalPackageStatus!=null)return terminalPackageStatus;
         if(packageOperation==null){background=changeState();return background==null?null:background.stage;}
         com.terminal.elite.engine.SessionController c=packageOperation.controller();
@@ -147,7 +147,7 @@ public final class DebianTestApplication extends Application implements androidx
                 DebianPackageJournal.Entry entry=journal().current();
                 if(legacyPending()||(entry!=null&&entry.unresolved()))
                     return new com.terminal.elite.product.PackageCatalogDialog.ChangeState(false,false,
-                        (current==null||current.success?"":current.stage+"\n")+"Operação APT pendente. Verifique o DPKG e use Recuperar.",current==null?"":current.logs);
+                        (current==null?"":current.stage+"\n")+"Operação APT pendente. Verifique o DPKG e use Recuperar.",current==null?"":current.logs);
             }catch(IOException|RuntimeException e){
                 return new com.terminal.elite.product.PackageCatalogDialog.ChangeState(false,false,
                     "Registro APT indisponível. Alterações bloqueadas até diagnóstico.","");
@@ -172,6 +172,7 @@ public final class DebianTestApplication extends Application implements androidx
                 case UPGRADE:preparing="Preparando atualização de "+name;success="Atualização validada";break;
                 case REFRESH:preparing="Preparando sincronização dos índices APT";success="Índices APT atualizados e validados";break;
                 case RECOVER:preparing="Preparando recuperação APT/DPKG";success="Recuperação validada; consulte o estado dos pacotes";break;
+                case CHECK:preparing="Preparando verificação APT/DPKG";success="Verificação concluída: DPKG e dependências íntegros (código 0)";break;
                 default:throw new IOException("Operação APT inválida");
             }
             requireUnfrozen();
@@ -179,7 +180,7 @@ public final class DebianTestApplication extends Application implements androidx
             if(packageOperationActive())
                 throw new IOException("Já existe uma operação APT nesta central");
             if(change==com.terminal.elite.product.PackageCatalogDialog.Change.RECOVER)pendingPackage();
-            else requireNoPendingPackage();
+            else if(change!=com.terminal.elite.product.PackageCatalogDialog.Change.CHECK)requireNoPendingPackage();
             terminalPackageStatus=null;
             packagePreparing=true;
             changeState=new com.terminal.elite.product.PackageCatalogDialog.ChangeState(true,false,preparing,"");
