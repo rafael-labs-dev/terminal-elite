@@ -48,10 +48,13 @@ def marker(label):
 with tempfile.TemporaryDirectory() as temp:
     lock=pathlib.Path(temp)/"lock-frontend"
     lock.touch()
+    lists_lock=pathlib.Path(temp)/"lock-lists"
+    lists_lock.touch()
     cid=subprocess.check_output(["docker","run","-d","--rm","--network","none",
         "--cap-drop","ALL","--cap-add","CHOWN","--cap-add","DAC_OVERRIDE","--cap-add","FOWNER",
         "--cap-add","SETUID","--cap-add","SETGID","--cap-add","SYS_CHROOT",
         "--security-opt","no-new-privileges","--mount",f"type=bind,src={lock},dst=/var/lib/dpkg/lock-frontend",
+        "--mount",f"type=bind,src={lists_lock},dst=/var/lib/apt/lists/lock",
         image,"/bin/sleep","300"],text=True).strip()
     try:
         run(cid,"/bin/sh","-c","test \"$(dpkg --print-architecture)\" = arm64 && test \"$(cat /etc/debian_version)\" = 13.8")
@@ -288,6 +291,20 @@ for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sour
 done
 printf 'deb [signed-by=/tmp/elite-test-keyring.gpg] file:/tmp/elite-signed stable main extra\n' >/etc/apt/sources.list
 dpkg -i /tmp/elite-fixture.deb''')
+        # A refresh has its own native list lock, independent of DPKG.
+        # Exercise it before using the authenticated disposable repository.
+        lists_inode=lists_lock.stat().st_ino
+        status_hash=run(cid,"sha256sum","/var/lib/dpkg/status").stdout
+        before_indexes=run(cid,*index_argv).stdout
+        with lists_lock.open("r+") as handle:
+            fcntl.lockf(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            refused=run(cid,*policy("refresh-background"),ok=False)
+            assert refused.returncode==100 and "lock" in refused.stdout.lower()
+            diagnostic(refused.stdout,"LOCK");marker("background_refresh_refuses_external_lists_lock")
+            assert lists_lock.exists() and lists_lock.stat().st_ino==lists_inode
+            assert run(cid,"sha256sum","/var/lib/dpkg/status").stdout==status_hash
+            assert run(cid,*index_argv).stdout==before_indexes
+            marker("blocked_refresh_preserves_indexes_database_and_lock")
         run(cid,*policy("refresh-background"));marker("native_signed_refresh")
         assert observed("UPGRADE","elite-fixture","1.0")=="MATCHED";marker("background_refresh_preserves_installed_version")
         present=run(cid,*index_argv).stdout.strip().split(" ")
