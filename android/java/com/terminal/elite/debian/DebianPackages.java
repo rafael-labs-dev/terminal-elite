@@ -198,7 +198,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
     public void changeInBackground(PackageCatalogDialog.Change change,String name,char[] secret,OperationLog log,DebianPackageJournal journal)throws IOException{
         changeInBackground(change,name,secret,log,journal,null);
     }
-    public void changeInBackground(PackageCatalogDialog.Change change,String name,char[] secret,OperationLog log,DebianPackageJournal journal,PackageCatalogDialog.Detail approved)throws IOException{
+    public void changeInBackground(PackageCatalogDialog.Change change,String name,char[] secret,OperationLog log,DebianPackageJournal journal,PackageCatalogDialog.Detail approvedDetail)throws IOException{
         if(journal==null&&!"com.terminal.elite.debian.audit".equals(context.getPackageName())){
             Arrays.fill(secret,'\0');throw new IOException("Journal APT obrigatório");
         }
@@ -216,7 +216,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             DebianAccount.Profile profile=account.current();
             require(profile==null||!profile.defaultUser||profile.admin,"A conta atual não possui privilégios administrativos");
             PackageCatalogDialog.Detail d=detail(name);
-            compareApproved(approved,d);
+            compareApproved(approvedDetail,d);
             if(installing){
                 require(d.installed==null,"Pacote já instalado");
                 require(d.candidate!=null,"Nenhuma versão candidata disponível; atualize os índices");
