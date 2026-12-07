@@ -23,7 +23,7 @@ permissions:
 jobs:
   apt-native:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -56,3 +56,15 @@ jobs:
           path: ${{ runner.temp }}/elite-profile-reference.json
           retention-days: 7
           if-no-files-found: error
+      - name: Reconstituir inventario candidato e testar perfis offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tests/resolver-perfis-linux-elite.py elite-apt-policy:local "$RUNNER_TEMP/elite-apt-policy" "$RUNNER_TEMP/elite-profile-candidate.json" candidate-exercise
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: linux-elite-profile-candidate
+          path: ${{ runner.temp }}/elite-profile-candidate.json
+          retention-days: 7
+          if-no-files-found: warn

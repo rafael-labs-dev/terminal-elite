@@ -11,8 +11,11 @@ import pathlib
 import re
 import subprocess
 import sys
+import time
 
-image, java, report_path = sys.argv[1:]
+image, java, report_path = sys.argv[1:4]
+mode = sys.argv[4] if len(sys.argv)==5 else 'reference'
+assert mode in ('reference','candidate-exercise')
 root = pathlib.Path(__file__).resolve().parents[1]
 spec_path = root / "scripts/linux-elite-profiles.json"
 spec_bytes = spec_path.read_bytes()
@@ -40,7 +43,7 @@ def docker(*args, timeout=90):
     return call(["docker", *args], timeout)
 
 cid = docker("run", "-d", "--rm", "--network", "bridge",
-             "--security-opt", "no-new-privileges", image, "/bin/sleep", "480").strip()
+             "--security-opt", "no-new-privileges", image, "/bin/sleep", "900").strip()
 
 def guest(*args, timeout=90):
     return docker("exec", cid, "/usr/bin/env", "LC_ALL=C", *args, timeout=timeout)
@@ -158,6 +161,212 @@ def resolve(profile, before, holds):
           result["download_bytes"], result["installed_delta_kib"], flush=True)
     return result
 
+
+# Runner-only transactions. No device data, mounts, credentials or host writes.
+safe_install = ["apt-get", "--yes", "--no-install-recommends", "--no-remove",
+                "-o", "APT::Get::AllowUnauthenticated=false",
+                "-o", "APT::Get::Allow-Downgrades=false",
+                "-o", "APT::Get::Allow-Change-Held-Packages=false",
+                "-o", "APT::Get::AutomaticRemove=false",
+                "-o", "Acquire::AllowInsecureRepositories=false",
+                "-o", "Acquire::AllowDowngradeToInsecureRepositories=false"]
+
+def archives():
+    rows = guest("/bin/sh", "-ec", '''for f in /var/cache/apt/archives/*.deb; do
+        test -f "$f" || continue
+        printf '%s\t%s\t%s\t%s\t%s\n' "$(dpkg-deb -f "$f" Package)" "$(dpkg-deb -f "$f" Version)" "$(dpkg-deb -f "$f" Architecture)" "$(sha256sum "$f" | cut -d' ' -f1)" "$(stat -c %s "$f")"
+    done''', timeout=120)
+    data = {}
+    for line in rows.splitlines():
+        n,v,a,h,size = line.split("\t")
+        assert n not in data
+        data[n] = (v,a,h,int(size))
+    return data
+
+def acquire(targets):
+    guest("apt-get", "clean")
+    guest("/usr/bin/env", "DEBIAN_FRONTEND=noninteractive", *safe_install,
+          "--download-only", "install", *targets, timeout=240)
+    return archives()
+
+def transaction(targets):
+    # Preserve any original service policy in this disposable guest.
+    guest("/bin/sh", "-ec", '''
+        if test -e /usr/sbin/policy-rc.d; then
+            test -f /usr/sbin/policy-rc.d && test ! -L /usr/sbin/policy-rc.d
+            mv /usr/sbin/policy-rc.d /tmp/elite-profile-policy-original
+        fi
+        printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d
+        chmod 0755 /usr/sbin/policy-rc.d
+    ''')
+    try:
+        started = time.monotonic()
+        guest("/usr/bin/env", "DEBIAN_FRONTEND=noninteractive", *safe_install,
+              "--no-download", "-o", "Dpkg::Options::=--force-confold",
+              "install", *targets, timeout=420)
+        return round(time.monotonic()-started, 3)
+    finally:
+        guest("/bin/sh", "-ec", '''
+            rm /usr/sbin/policy-rc.d
+            if test -e /tmp/elite-profile-policy-original; then
+                mv /tmp/elite-profile-policy-original /usr/sbin/policy-rc.d
+            fi
+        ''')
+
+def candidate_baseline():
+    lock = json.loads((root / "scripts/linux-elite-package-lock.json").read_text())
+    source = json.loads((root / "scripts/linux-elite-source-lock.json").read_text())
+    manifest = json.loads((root / "scripts/linux-elite-image-manifest.json").read_text())
+    assert lock["architecture"] == source["architecture"] == manifest["architecture"] == "arm64"
+    assert lock["base_rootfs_sha256"] == source["base_rootfs_sha256"] == manifest["base_rootfs_sha256"]
+    assert len(lock["packages"]) == 65 and len(source["packages"]) == manifest["packages"] == 138
+    targets = [p["package"]+"="+p["version"] for p in lock["packages"]]
+    expected = {p["package"]: (p["version"],p["architecture"],p["sha256"]) for p in lock["packages"]}
+    actual = acquire(targets)
+    assert {n: v[:3] for n,v in actual.items()} == expected, "candidate archive lock mismatch"
+    transaction(targets)
+    guest("apt-get", "clean")
+    now = installed()
+    expected_versions = {p["binary"].split(":")[0]: p["version"] for p in source["packages"]}
+    assert {n: v["version"] for n,v in now.items()} == expected_versions, "candidate package inventory mismatch"
+    assert not guest("dpkg", "--audit").strip()
+    guest("apt-get", "check")
+    print("ELITE_PROFILE_CANDIDATE_INVENTORY_OK",len(now),len(actual),flush=True)
+    return {"locked_archives_verified":len(actual),"packages":len(now),
+            "scope":"reconstructed exact package inventory; not byte-identical rootfs archive"}
+
+# Small, offline, non-root programs. No npm registry, pip index or Cargo/Go
+# remote modules. Network commands are version/local checks, not Android claims.
+smokes = {
+    "javascript-typescript": '''
+        node --version; npm --version; npx --version; tsc --version
+        test "$(node -e 'console.log(6*7)')" = 42
+        printf 'const answer: number = 42; console.log(answer);\\n' > test.ts
+        tsc --skipLibCheck test.ts
+        test "$(node test.js)" = 42
+        printf '{"name":"elite-profile-smoke","version":"1.0.0","scripts":{"test":"node test.js"}}\\n' > package.json
+        test "$(npm --offline --silent test)" = 42
+    ''',
+    "python": '''
+        python3 --version; pip3 --version
+        python3 -m venv env
+        env/bin/python -m pip --version
+        test "$(env/bin/python -c 'print(6*7)')" = 42
+    ''',
+    "c-cpp": '''
+        gcc --version; g++ --version; make --version; cmake --version
+        ninja --version; gdb --version; pkgconf --version
+        printf '#include <stdio.h>\\nint main(void){puts("42");return 0;}\\n' > hello.c
+        printf '#include <iostream>\\nint main(){std::cout<<42<<"\\\\n";}\\n' > hello.cpp
+        printf 'cmake_minimum_required(VERSION 3.16)\\nproject(EliteSmoke C CXX)\\nadd_executable(c-smoke hello.c)\\nadd_executable(cpp-smoke hello.cpp)\\n' > CMakeLists.txt
+        cmake -S . -B build -G Ninja
+        cmake --build build -j2
+        test "$(build/c-smoke)" = 42
+        test "$(build/cpp-smoke)" = 42
+    ''',
+    "java": '''
+        java -version; javac -version
+        printf 'class Main { public static void main(String[] args) { System.out.println(42); } }\\n' > Main.java
+        javac Main.java
+        test "$(java Main)" = 42
+    ''',
+    "rust": '''
+        rustc --version; cargo --version
+        mkdir src
+        printf '[package]\\nname="elite-smoke"\\nversion="0.1.0"\\nedition="2021"\\n' > Cargo.toml
+        printf 'fn main(){println!("42");}\\n' > src/main.rs
+        cargo build --offline -j2
+        test "$(target/debug/elite-smoke)" = 42
+    ''',
+    "go": '''
+        go version
+        printf 'package main\\nimport "fmt"\\nfunc main(){fmt.Println(42)}\\n' > main.go
+        GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GO111MODULE=off go build -p 2 -o go-smoke main.go
+        test "$(./go-smoke)" = 42
+    ''',
+    "sqlite": '''
+        sqlite3 --version
+        test "$(sqlite3 :memory: 'CREATE TABLE t(x); INSERT INTO t VALUES(42); SELECT x FROM t;')" = 42
+    ''',
+    "network-diagnostics": '''
+        ip -Version; ss -V; ping -V; dig -v
+        ip link show lo; ss -n -l
+        printf 'exit\\n' | nslookup
+        command -v nslookup
+    ''',
+    "btop": '''
+        btop --version
+    ''',
+}
+
+def exercise(combined, before):
+    expected = {p["package"]: p for p in combined["packages"]}
+    assert expected
+    # Pin all changed versions as well as requested versions. Verify complete
+    # archives against authenticated index metadata before any installation.
+    pins = dict(combined["requested_versions"])
+    pins.update({n:p["version"] for n,p in expected.items()})
+    targets = [n+"="+v for n,v in sorted(pins.items())]
+    t = time.monotonic()
+    actual = acquire(targets)
+    download_seconds = round(time.monotonic()-t,3)
+    assert actual == {n:(p["version"],p["architecture"],p["index_sha256"],p["download_bytes"])
+                      for n,p in expected.items()}, "resolved archive identities/hashes differ"
+    print("ELITE_PROFILE_ARCHIVES_VERIFIED",len(actual),sum(x[3] for x in actual.values()),flush=True)
+    # Disconnection enforces offline package configuration and all smoke tests.
+    docker("network", "disconnect", "bridge", cid)
+    elapsed = transaction(targets)
+    after = installed()
+    expected_versions = {n:p["version"] for n,p in before.items()}
+    expected_versions.update({n:p["version"] for n,p in expected.items()})
+    assert {n:p["version"] for n,p in after.items()} == expected_versions, "unapproved inventory change"
+    assert not guest("dpkg", "--audit").strip()
+    guest("apt-get", "check")
+    guest("apt-get", "clean")
+    guest("useradd", "-m", "-s", "/bin/sh", "elite-profile")
+    results = []
+    for profile in profiles:
+        pid = profile["id"]
+        smoke = smokes[pid]
+        prelude = 'set -eu; test "$(id -u)" -ge 1000; d=$(mktemp -d); cd "$d"; export HOME="$d" TERM=xterm LC_ALL=C; '
+        prelude += " ".join("command -v "+c+" >/dev/null;" for c in profile["commands"])
+        started = time.monotonic()
+        r = subprocess.run(["docker","exec","--user","elite-profile",cid,"/bin/sh","-ec",prelude+smoke],
+                           stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=180)
+        result = {"profile":pid,"exit_code":r.returncode,"seconds":round(time.monotonic()-started,3),
+                  "output":r.stdout[-8000:],"status":"passed" if r.returncode==0 else "failed"}
+        results.append(result)
+        print("ELITE_PROFILE_EXECUTION",pid,result["status"],result["seconds"],flush=True)
+        if r.returncode: print(result["output"],flush=True)
+    # Only sampled ELF binaries; alignment is an observation, not a runtime
+    # proof on a kernel using 16 KiB pages. Scripts are explicitly not ELF.
+    elf = []
+    for name in sorted({c for p in profiles for c in p["commands"]}):
+        path = guest("/bin/sh","-ec",'command -v "$1"',"elite-profile",name).strip()
+        fmt = guest("file","-Lb",path).strip()
+        item = {"command":name,"path":path,"format":fmt}
+        if fmt.startswith("ELF"):
+            headers = guest("readelf","-lW",path)
+            align = [int(row.split()[-1],16) for row in headers.splitlines() if row.strip().startswith("LOAD ")]
+            assert align
+            item["minimum_load_alignment"] = min(align)
+            item["all_load_segments_at_least_16k"] = all(v>=16384 for v in align)
+        elf.append(item)
+    copyright = {}
+    for name in sorted(expected):
+        # A Debian package may use a symlink to shared copyright documentation.
+        result = subprocess.run(["docker","exec",cid,"sha256sum","/usr/share/doc/"+name+"/copyright"],
+                                stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,timeout=10)
+        copyright[name] = result.stdout.split()[0] if result.returncode==0 else None
+    assert installed() == after
+    print("ELITE_PROFILE_INSTALL_INVENTORY_OK",len(after),"PAGESIZE",guest("getconf","PAGESIZE").strip(),flush=True)
+    return {"scope":"native ARM64 Docker, disconnected network, non-root tool execution",
+            "archives_verified":len(actual),"download_bytes":sum(x[3] for x in actual.values()),
+            "download_seconds":download_seconds,"install_seconds":elapsed,
+            "installed_packages":len(after),"installed_delta_kib":sum(x["installed_kib"] for x in after.values())-sum(x["installed_kib"] for x in before.values()),
+            "kernel_page_bytes":int(guest("getconf","PAGESIZE").strip()),"elf_samples":elf,
+            "copyright_sha256":copyright,"smokes":results}
+
 try:
     assert guest("dpkg", "--print-architecture").strip() == "arm64"
     assert guest("cat", "/etc/debian_version").strip() == "13.8"
@@ -165,6 +374,7 @@ try:
                     "refresh-background"]).rstrip("\0").split("\0")
     guest(*refresh, timeout=150)
     assert not guest("dpkg", "--audit").strip()
+    baseline = candidate_baseline() if mode == "candidate-exercise" else None
     before = installed()
     holds = {s.split(":")[0] for s in guest("apt-mark", "showhold").splitlines()}
     status_hash = guest("sha256sum", "/var/lib/dpkg/status").split()[0]
@@ -188,7 +398,18 @@ try:
               "limitations": ["No optional package installed", "Not an Android/PRoot compatibility test",
                               "Metadata hashes are not downloaded archive hashes",
                               "Costs exclude transaction peak and user-specific state"]}
-    pathlib.Path(report_path).write_text(json.dumps(report, indent=2, sort_keys=True)+"\n")
     print("ELITE_OPTIONAL_PROFILE_REFERENCE_OK", len(results), "DPKG_UNCHANGED", flush=True)
+    if baseline is not None:
+        report["scope"] = "native-debian-arm64-candidate-inventory-reference"
+        report["baseline_reconstruction"] = baseline
+        report["limitations"] = ["Candidate package inventory reconstructed, not byte-identical rootfs",
+                                 "Native Linux is not Android/PRoot or 16 KiB runtime proof",
+                                 "Installed-Size is metadata, not peak disk consumption",
+                                 "No user profile or production image changed"]
+        report["exercise"] = exercise(combined_result,before)
+    pathlib.Path(report_path).write_text(json.dumps(report, indent=2, sort_keys=True)+"\n")
+    if baseline is not None:
+        assert all(x["exit_code"]==0 for x in report["exercise"]["smokes"]), "one or more tool smokes failed"
+        print("ELITE_OPTIONAL_PROFILE_EXECUTION_OK",len(results),flush=True)
 finally:
     docker("rm", "-f", cid)
