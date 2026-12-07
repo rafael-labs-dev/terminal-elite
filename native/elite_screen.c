@@ -868,7 +868,10 @@ static struct elite_reflow_source reflow_source(struct reflow_source_context *ct
  * committing the requested geometry. A later request supersedes it. */
 bool elite_screen_resize_would_hide_cursor(const struct elite_screen *s,
                                            unsigned rows,unsigned columns) {
-    if(!s || !normal_primary(s) || !s->linear || columns<2 ||
+    /* Relative cursor motion can suspend the linear-tail proof without
+     * making the row physical. A valid logical layout must still defer
+     * rather than fall back to clipping when the cursor cannot fit. */
+    if(!s || !normal_primary(s) || (!s->linear && s->meta[s->row].fixed) || columns<2 ||
        (s->row==linear_end_row(s) && (s->wrap || s->column>=s->meta[s->row].used)))
         return false;
     struct reflow_source_context ctx={.screen=s};

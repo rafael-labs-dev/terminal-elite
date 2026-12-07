@@ -189,6 +189,61 @@ static void pending_overwrite_zoom(void) {
     elite_session_destroy(s);
 }
 
+/* A cursor excursion can disable linear-tail editing without invalidating
+ * the logical rows. Keep the committed PTY geometry until the cursor can
+ * fit in the requested viewport; never crop completed text as a fallback. */
+static bool transcript_contains(struct elite_session *s,const char *marker) {
+    const struct elite_screen *screen=elite_session_screen(s);
+    unsigned rows,cols;elite_screen_dimensions(screen,&rows,&cols);
+    size_t history=elite_screen_history_count(screen),matched=0,n=strlen(marker);
+    for(size_t r=0;r<history+rows;++r) {
+        const struct elite_cell *cells=r<history?elite_screen_history_row(screen,r):
+            elite_screen_cells(screen)+(r-history)*cols;
+        unsigned info=r<history?elite_screen_history_row_info(screen,r):
+            elite_screen_row_info(screen,(unsigned)(r-history));
+        for(unsigned c=0;c<(info&1023U);++c) {
+            if(!cells[c].width)continue;
+            if(cells[c].codepoint==(unsigned char)marker[matched])++matched;
+            else matched=cells[c].codepoint==(unsigned char)marker[0]?1:0;
+            if(matched==n)return true;
+        }
+        if(!(info&1024U))matched=0;
+    }
+    return false;
+}
+static void cursor_excursion_preserves_text(void) {
+    const char *before="BEFORE_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM";
+    const char *tail="TAIL_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789_FIM";
+    const char *after="AFTER_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM";
+    const unsigned widths[]={10,14,24};
+    char *const env[]={"PATH=/usr/bin:/bin","TERM=xterm-256color",NULL};
+    char *const args[]={"sh","-c",
+        "stty -echo; printf 'BEFORE_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM\\r\\nTAIL_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789_FIM\\033[1A\\r'; "
+        "read answer; printf '\\033[1B\\r\\nAFTER_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM\\r\\n'; read answer",NULL};
+    for(size_t i=0;i<sizeof(widths)/sizeof(widths[0]);++i) {
+        struct elite_session *s=elite_session_start("/bin/sh",args,env,"/",17,88);
+        assert(s);drain(s);
+        unsigned row,col;elite_screen_cursor(elite_session_screen(s),&row,&col);
+        assert(row==0&&col==0);
+        assert(transcript_contains(s,before)&&transcript_contains(s,tail));
+        assert(elite_session_resize(s,2,widths[i])==0);
+        assert_dimensions(s,17,88);
+        /* Cancelling an unsafe request must leave the transcript untouched. */
+        assert(elite_session_resize(s,17,88)==0);drain(s);
+        assert_dimensions(s,17,88);
+        assert(transcript_contains(s,before)&&transcript_contains(s,tail));
+        assert(elite_session_resize(s,2,widths[i])==0);drain(s);
+        assert_dimensions(s,17,88);
+        assert(elite_session_write(s,"\n",1)==1);drain(s);
+        assert_dimensions(s,2,widths[i]);
+        assert(elite_session_resize(s,17,88)==0);drain(s);
+        assert_dimensions(s,17,88);
+        assert(transcript_contains(s,before)&&transcript_contains(s,tail)&&transcript_contains(s,after));
+        elite_session_destroy(s);
+    }
+    puts("CURSOR_EXCURSION_TRANSCRIPT_PRESERVED");
+}
+
 static void two_session_zoom(void) {
     char *const env[]={"PATH=/usr/bin:/bin","LANG=C.UTF-8","TERM=xterm-256color",NULL};
     char *const a[]={"sh","-c","stty -echo; printf 'E197_PTY_A_0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ_FIM\\n\\342\\240\\213'; "
@@ -370,6 +425,7 @@ int main(void) {
     unrelated_cursor_save();
     idle_cursor_save();
     pending_overwrite_zoom();
+    cursor_excursion_preserves_text();
     two_session_zoom();
     four_shell_lifecycle_zoom();
     puts("Sessão: PTY e tela redimensionados e tamanho do kernel conferido.");
