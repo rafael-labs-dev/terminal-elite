@@ -23,7 +23,10 @@ def run(cid,*args,ok=True):
 def diagnostic(output,category):
     result=subprocess.check_output(["java","-cp",java,"com.terminal.elite.debian.DebianAptPolicySmoke","diagnostic"],input=output,text=True).strip()
     assert result==category,(result,category)
+passed_cases=set()
 def marker(label):
+    assert label not in passed_cases, ("duplicate case",label)
+    passed_cases.add(label)
     print("ELITE_APT_NATIVE_CASE_OK",label,flush=True)
 with tempfile.TemporaryDirectory() as temp:
     lock=pathlib.Path(temp)/"lock-frontend"
@@ -257,9 +260,8 @@ dpkg-deb --root-owner-group --build /tmp/owner-fixture /tmp/elite-owner-fixture.
             run(cid,"/bin/sh","-ec","LC_ALL=pt_BR.UTF-8 locale charmap | grep -Fx UTF-8; LC_ALL=pt_BR.UTF-8 locale decimal_point | grep -Fx ,")
             run(cid,"/usr/bin/env","LC_ALL=pt_BR.UTF-8",*policy("check"))
             marker("native_managed_check_under_portuguese")
-            print("ELITE_APT_NATIVE_OK 38",flush=True)
         else:
             print("ELITE_APT_PORTUGUESE_LOCALE_NOT_AVAILABLE",flush=True)
-            print("ELITE_APT_NATIVE_OK 37",flush=True)
+        print("ELITE_APT_NATIVE_OK",len(passed_cases),flush=True)
     finally:
         docker("rm","-f",cid,ok=False)
