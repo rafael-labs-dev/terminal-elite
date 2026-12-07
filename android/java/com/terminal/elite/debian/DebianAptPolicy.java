@@ -106,6 +106,21 @@ final class DebianAptPolicy {
     static String failureMessage(int code,String output){
         return "APT/DPKG (código "+code+"). Indício: "+classifyFailure(output).guidance;
     }
+    static int awaitOwnedProcess(Process process,java.io.Reader output)throws java.io.IOException{
+        boolean interrupted=Thread.interrupted();
+        java.io.IOException failure=null;
+        try{
+            try{process.getOutputStream().close();}catch(java.io.IOException e){failure=e;}
+            if(output!=null){
+                try{char[] drain=new char[4096];while(output.read(drain)!=-1){}}
+                catch(java.io.IOException e){if(failure==null)failure=e;else failure.addSuppressed(e);}
+            }
+            int code;
+            for(;;)try{code=process.waitFor();break;}catch(InterruptedException e){interrupted=true;}
+            if(failure!=null)throw failure;
+            return code;
+        }finally{if(interrupted)Thread.currentThread().interrupt();}
+    }
     static String[] nativeQuery(String... args){
         List<String> command=new ArrayList<>(Arrays.asList("/usr/bin/env","LC_ALL=C"));
         Collections.addAll(command,args);return command.toArray(new String[0]);

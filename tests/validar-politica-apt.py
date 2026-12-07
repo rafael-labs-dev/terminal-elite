@@ -83,6 +83,8 @@ dpkg-deb --root-owner-group --build /tmp/dependent /tmp/elite-dependent.deb''')
 mv /tmp/fixture/usr/share/elite-conflict /tmp/fixture/usr/share/elite-fixture
 dpkg-deb --root-owner-group --build /tmp/fixture /tmp/elite-fixture-v2.deb
 apt-mark hold elite-fixture''')
+        held=run(cid,"dpkg-query","-W","-f="+chr(36)+"{db:Status-Want} "+chr(36)+"{db:Status-Status}","elite-fixture").stdout.strip()
+        assert held=="hold installed",held
         p=run(cid,*policy("install")[:-1],"/tmp/elite-fixture-v2.deb",ok=False)
         assert p.returncode==100 and "held packages" in p.stdout.lower();marker("held_upgrade_refused")
         run(cid,"apt-mark","unhold","elite-fixture")

@@ -279,7 +279,7 @@ public final class DebianTestApplication extends Application implements androidx
             Integer code=operation.controller().exitCode();
             if(code==null){journal().pending(record.id);return;}
             if(recovery)journal().recoveryExited(record.id,code);else journal().exited(record.id,code);
-            if(code!=0){status="Última operação: falha APT (código "+code+"). Verifique e recupere.";return;}
+            if(code!=0){status="Última operação: falha APT (código "+code+"). Consulte a saída da sessão, verifique e recupere.";return;}
             service.validateJournal(journal(),record,recovery);
             if(recovery)clearLegacyAfterRecovery();
             status=recovery?"Recuperação validada (código 0); consulte o estado atual do pacote.":"Última operação concluída (código 0), integridade validada.";

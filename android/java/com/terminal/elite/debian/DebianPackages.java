@@ -180,6 +180,8 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         // atomic isolation against an independent shell command.
         account.packageQuery(30,DebianAptPolicy.check().toArray(new String[0]));
         DebianPackageJournal.Observation observed=observe(entry);
+        account.packageQuery(30,DebianAptPolicy.check().toArray(new String[0]));
+        require(observed==observe(entry),"Estado do pacote alterado durante a pós-verificação");
         if(recovery)journal.reconciled(entry.id,true,true,observed);
         else journal.validated(entry.id,true,true,observed);
     }
@@ -324,12 +326,8 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
             boolean interrupted=Thread.interrupted();
             try{
                 if(process!=null){
-                    try{process.getOutputStream().close();}catch(IOException ignored){}
-                    if(output!=null){
-                        try{char[] drain=new char[4096];while(output.read(drain)!=-1){}}
-                        catch(IOException ignored){}
-                    }
-                    for(;;)try{process.waitFor();break;}catch(InterruptedException e){interrupted=true;}
+                    try{DebianAptPolicy.awaitOwnedProcess(process,output);}
+                    catch(IOException ignored){/* process exit still observed below */}
                 }
                 if(entry!=null&&!completed){
                     DebianPackageJournal.Entry state=journal.current();

@@ -161,6 +161,19 @@ public final class DebianAptPolicySmoke {
         for(String[] item:failures)check(DebianAptPolicy.classifyFailure(item[0]).name().equals(item[1]),"diagnostic_"+item[1]);
         check(!DebianAptPolicy.failureMessage(100,"secret fixture text").contains("secret fixture text"),"diagnostic_not_raw_output");
         check(DebianAptPolicy.failureMessage(100,"unknown").contains("100"),"diagnostic_preserves_exit");
+        // Real subprocess, deliberately interrupted Java owner. The command
+        // must reach its natural exit; the caller's interruption is restored.
+        Process child=new ProcessBuilder("/bin/sh","-c","sleep 0.1; printf 'complete\\n'; exit 23").redirectErrorStream(true).start();
+        Thread.currentThread().interrupt();
+        int exit;
+        try(java.io.Reader output=new java.io.InputStreamReader(child.getInputStream(),"UTF-8")){
+            exit=DebianAptPolicy.awaitOwnedProcess(child,output);
+        }
+        check(exit==23&&!child.isAlive()&&Thread.interrupted(),"owner_interruption_preserves_native_exit");
+        Process refused=new ProcessBuilder("/bin/sh","-c","if read answer; then exit 9; else exit 17; fi").start();
+        try(java.io.Reader output=new java.io.InputStreamReader(refused.getInputStream(),"UTF-8")){
+            check(DebianAptPolicy.awaitOwnedProcess(refused,output)==17,"owner_closes_unapproved_input");
+        }
         System.out.println("ELITE_APT_POLICY_OK "+n);
     }
 }
