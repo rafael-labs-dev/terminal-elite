@@ -26,6 +26,12 @@ assert catalog.count("generation!=queryGeneration") == 2
 assert "if(closed||busy||!searchPending||!debounceReady)return;" in catalog
 print("ELITE_APT_UI_ROUTING_OK",flush=True)
 print("ELITE_APT_LIVE_SEARCH_ROUTING_OK",flush=True)
+# The computed plan belongs to the confirmation dialog, not the list summary.
+removal=catalog[catalog.index("private void confirmRemoval("):catalog.index("private void showPasswordAction(")]
+assert removal.index("final String previousSummary=summary.getText().toString();") < removal.index("worker.execute(")
+assert removal.index("summary.setText(previousSummary)") < removal.index("confirmIntegrated(Change.REMOVE")
+assert 'summary.setText("Plano de remoção:' not in removal
+print("ELITE_APT_REMOVAL_SUMMARY_ROUTING_OK",flush=True)
 image, java = sys.argv[1:]
 def policy(mode):
     return subprocess.check_output(["java","-cp",java,"com.terminal.elite.debian.DebianAptPolicySmoke",mode]).decode().rstrip("\0").split("\0")
