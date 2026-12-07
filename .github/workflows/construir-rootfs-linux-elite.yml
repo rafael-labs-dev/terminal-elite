@@ -32,10 +32,11 @@ jobs:
         run: |
           set -euo pipefail
           python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["schema"]==1 and r["architecture"]=="arm64" and len(r["packages"])==65; print("\n".join(sorted(x["sha256"]+"  "+x["filename"] for x in r["packages"])))' scripts/linux-elite-package-lock.json > "$RUNNER_TEMP/elite-lock.sha256"
-          docker run --env ELITE_LOCK="$(cat "$RUNNER_TEMP/elite-lock.sha256")" --name elite-rootfs-candidate -i --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETUID --cap-add SETGID --cap-add SYS_CHROOT --cap-add KILL --security-opt no-new-privileges --env DEBIAN_FRONTEND=noninteractive elite-rootfs-base:local /bin/bash -se <<'GUEST' | tee "$RUNNER_TEMP/elite-rootfs-build.log"
+          for build in 1 2; do
+          docker run --env ELITE_LOCK="$(cat "$RUNNER_TEMP/elite-lock.sha256")" --name "elite-rootfs-candidate-$build" -i --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETUID --cap-add SETGID --cap-add SYS_CHROOT --cap-add KILL --security-opt no-new-privileges --env DEBIAN_FRONTEND=noninteractive elite-rootfs-base:local /bin/bash -se <<'GUEST' | tee "$RUNNER_TEMP/elite-rootfs-build.log"
           set -euo pipefail
           trap 'echo "ELITE_GUEST_FAILURE line=$LINENO" >&2' ERR
-          export LC_ALL=C
+          export LC_ALL=C TZ=UTC SOURCE_DATE_EPOCH=1796221862
           test "$(dpkg --print-architecture)" = arm64
           test "$(cat /etc/debian_version)" = 13.8
           dpkg-query -W -f='BEFORE\t${binary:Package}\t${Version}\t${db:Status-Abbrev}\n' | sort
@@ -100,19 +101,40 @@ jobs:
           test "$(printf 'elite\n' | wc -l)" -eq 1
           dpkg-query -W -f='AFTER\t${binary:Package}\t${Version}\t${db:Status-Abbrev}\n' | sort
           dpkg-query -W -f='${Installed-Size}\n' | awk '{n+=$1} END{print "INSTALLED_SIZE_KIB",n}'
+          dpkg-query -W -f='SOURCE\t${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\n' | sort
+          while IFS= read -r pkg; do
+            doc="/usr/share/doc/${pkg%%:*}/copyright"
+            if test -s "$doc"; then
+              printf "COPYRIGHT\t%s\t" "$pkg"
+              sha256sum "$doc"
+            else
+              printf "COPYRIGHT_MISSING\t%s\n" "$pkg"
+            fi
+          done < <(dpkg-query -W -f='${binary:Package}\n' | sort)
           apt-get clean
           rm -f /var/lib/apt/lists/*InRelease /var/lib/apt/lists/*Packages* /var/lib/apt/lists/*Translation*
+          # Fresh build only: clear transient package-manager logs and ldconfig cache;
+          # no user filesystem is involved, and no installed package payload is pruned.
+          for f in /var/log/dpkg.log /var/log/alternatives.log /var/log/apt/history.log /var/log/apt/term.log /var/log/apt/eipp.log.xz /var/cache/ldconfig/aux-cache; do
+            if test -e "$f"; then
+              test -f "$f" && test ! -L "$f"
+              rm -- "$f"
+            fi
+          done
           echo ELITE_ARM64_PACKAGE_SMOKE_OK
           GUEST
-          docker export elite-rootfs-candidate > "$RUNNER_TEMP/rootfs-candidate.tar"
+          docker export "elite-rootfs-candidate-$build" > "$RUNNER_TEMP/rootfs-candidate-$build.tar"
+          cp "$RUNNER_TEMP/elite-rootfs-build.log" "$RUNNER_TEMP/elite-rootfs-build-$build.log"
+          done
       - name: Validar inventario e arquivo candidato
         shell: bash
         run: |
           set -euo pipefail
-          python3 - "$RUNNER_TEMP/rootfs-base.tar.gz" "$RUNNER_TEMP/rootfs-candidate.tar" "$RUNNER_TEMP/rootfs-linux-elite-candidate.tar.gz" <<'PY'
+          for build in 1 2; do
+          python3 - "$RUNNER_TEMP/rootfs-base.tar.gz" "$RUNNER_TEMP/rootfs-candidate-$build.tar" "$RUNNER_TEMP/rootfs-linux-elite-candidate-$build.tar.gz" "$RUNNER_TEMP/elite-tree-$build.tsv" <<'PY'
           import copy, gzip, hashlib, os, pathlib, subprocess, sys, tarfile
           from pathlib import PurePosixPath
-          base, candidate, output = map(pathlib.Path, sys.argv[1:])
+          base, candidate, output, tree = map(pathlib.Path, sys.argv[1:])
           def inventory(archive):
               entries = archive.getmembers()
               members = {m.name.removeprefix("./"):m for m in entries}
@@ -140,6 +162,8 @@ jobs:
               links = {n for n,m in members.items() if m.issym()}
               seen=set()
               regular_bytes=0
+              records=[]
+              stripped=[]
               # Use the same conservative archive policy as the existing bootstrap:
               # no devices, FIFO, path traversal, symlink ancestors or setuid bits.
               with output.open("xb") as raw, gzip.GzipFile(filename="",fileobj=raw,mode="wb",mtime=0,compresslevel=1) as gz, tarfile.open(fileobj=gz,mode="w|",format=tarfile.PAX_FORMAT) as out:
@@ -153,7 +177,11 @@ jobs:
                       assert m.isfile() or m.isdir() or m.issym() or m.islnk(),name
                       item=copy.copy(m)
                       item.name=name
+                      assert not any(k.startswith(("SCHILY.xattr.", "LIBARCHIVE.xattr.")) for k in m.pax_headers), (name, "unsupported xattrs")
                       item.pax_headers={}
+                      item.mtime=1796221862
+                      if item.mode & 0o6000:
+                          stripped.append(name)
                       item.mode &= ~0o6000
                       data=None
                       if m.islnk():
@@ -167,7 +195,14 @@ jobs:
                           data=new.extractfile(m)
                       if item.isfile():
                           regular_bytes+=item.size
+                      digest=""
+                      if data is not None:
+                          digest=hashlib.file_digest(data,"sha256").hexdigest()
+                          data.seek(0)
+                      records.append("\t".join(map(str,(name,item.type.hex(),item.mode,item.uid,item.gid,item.size,item.linkname,digest))))
                       out.addfile(item,data)
+              tree.write_text("\n".join(records)+"\n")
+              print("ELITE_STRIPPED_SETID",stripped)
               print("BASE_PACKAGES",len(old_pkgs),"CANDIDATE_PACKAGES",len(new_pkgs),"ADDED",len(set(new_pkgs)-set(old_pkgs)))
               print("ARCHIVE_ENTRIES",len(seen),"REGULAR_BYTES",regular_bytes)
           with tarfile.open(output) as check:
@@ -177,9 +212,19 @@ jobs:
           print("CANDIDATE_SHA256",hashlib.file_digest(output.open("rb"),"sha256").hexdigest())
           print("EXCEEDS_CURRENT_40_MIB_GUARD",output.stat().st_size>40*1024*1024)
           print("ELITE_ROOTFS_CANDIDATE_ARCHIVE_OK")
+          assert regular_bytes <= 320*1024*1024, "candidate regular-byte budget exceeded"
+          assert len(seen)<=20000, "candidate entry budget exceeded"
           PY
+          done
+          if ! cmp "$RUNNER_TEMP/elite-tree-1.tsv" "$RUNNER_TEMP/elite-tree-2.tsv"; then
+            diff -u "$RUNNER_TEMP/elite-tree-1.tsv" "$RUNNER_TEMP/elite-tree-2.tsv" | head -120 || true
+            echo ELITE_REPRODUCIBILITY_DIFFERENCE
+          else
+            cmp "$RUNNER_TEMP/rootfs-linux-elite-candidate-1.tar.gz" "$RUNNER_TEMP/rootfs-linux-elite-candidate-2.tar.gz"
+            echo ELITE_INDEPENDENT_BUILDS_IDENTICAL
+          fi
           # Compare gzip levels on exactly the same normalized TAR; do not strip package files.
-          python3 - "$RUNNER_TEMP/rootfs-linux-elite-candidate.tar.gz" <<'PY'
+          python3 - "$RUNNER_TEMP/rootfs-linux-elite-candidate-1.tar.gz" <<'PY'
           import gzip, hashlib, pathlib, shutil, sys, time
           source=pathlib.Path(sys.argv[1])
           original=hashlib.sha256()
@@ -195,6 +240,7 @@ jobs:
                   assert hashlib.file_digest(f,"sha256").hexdigest()==original.hexdigest()
               with out.open("rb") as f:
                   digest=hashlib.file_digest(f,"sha256").hexdigest()
+              assert out.stat().st_size<=96*1024*1024, "candidate gzip budget exceeded"
               print("ELITE_GZIP_COMPARISON",level,out.stat().st_size,digest,round(time.monotonic()-start,2))
           print("ELITE_GZIP_CONTENT_IDENTICAL",original.hexdigest())
           PY
