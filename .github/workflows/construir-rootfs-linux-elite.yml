@@ -280,7 +280,12 @@ jobs:
           test "$(dpkg-query -W -f='${db:Status-Abbrev}\n' | grep -c '^ii ')" = 138
           echo ELITE_FINAL_OFFLINE_DPKG_OK
           GUEST
-          docker run --rm -i --network none --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges --env HOME=/tmp --env TERM=xterm-256color elite-rootfs-final:local /bin/bash -se <<'GUEST'
+          # Disposable passwd fixture: ssh resolves the numeric guest UID via NSS.
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges elite-rootfs-final:local /bin/cat /etc/passwd > "$RUNNER_TEMP/elite-offline-passwd"
+          if grep -qE "^[^:]*:[^:]*:1000:" "$RUNNER_TEMP/elite-offline-passwd"; then exit 1; fi
+          printf 'elite-ci:x:1000:1000:Disposable CI account:/tmp:/bin/bash\n' >> "$RUNNER_TEMP/elite-offline-passwd"
+          chmod 0644 "$RUNNER_TEMP/elite-offline-passwd"
+          docker run --rm -i --network none --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges --mount "type=bind,src=$RUNNER_TEMP/elite-offline-passwd,dst=/etc/passwd,readonly" --env HOME=/tmp --env TERM=xterm-256color elite-rootfs-final:local /bin/bash -se <<'GUEST'
           set -euo pipefail
           test "$(id -u)" = 1000
           free -h
