@@ -352,6 +352,48 @@ dpkg-deb --root-owner-group --build /tmp/owner-fixture /tmp/elite-owner-fixture.
         assert observed("INSTALL","elite-owner-fixture","1.0")=="MATCHED"
         marker("native_owner_survives_java_interruption")
         run(cid,*policy("check"));marker("native_owner_final_integrity")
+        # A real failing maintainer script must remain a failed operation.
+        # Repair is explicit; an unrelated user sentinel must survive.
+        run(cid,"/bin/sh","-ec",'''mkdir -p /tmp/recovery-fixture/DEBIAN /tmp/recovery-fixture/usr/share/elite-recovery-fixture
+printf 'Package: elite-recovery-fixture\nVersion: 1.0\nArchitecture: all\nMaintainer: Elite Test <test@example.invalid>\nDescription: Disposable recovery fixture\n' >/tmp/recovery-fixture/DEBIAN/control
+cat >/tmp/recovery-fixture/DEBIAN/postinst <<'EOF'
+#!/bin/sh
+set -e
+if [ ! -f /tmp/elite-recovery-permitted ]; then
+    echo ELITE_FIXTURE_CONFIGURATION_FAILED >&2
+    exit 42
+fi
+printf 'configured\n' >/tmp/elite-recovery-completed
+EOF
+chmod 755 /tmp/recovery-fixture/DEBIAN/postinst
+printf 'preserve\n' >/tmp/recovery-fixture/usr/share/elite-recovery-fixture/data
+dpkg-deb --root-owner-group --build /tmp/recovery-fixture /tmp/elite-recovery-fixture.deb''')
+        failed=run(cid,*policy("install")[:-1],"/tmp/elite-recovery-fixture.deb",ok=False)
+        assert failed.returncode==100 and "ELITE_FIXTURE_CONFIGURATION_FAILED" in failed.stdout
+        assert observed("INSTALL","elite-recovery-fixture","1.0")=="NOT_MATCHED"
+        marker("native_postinst_failure_not_install_success")
+        pending_status=run(cid,"dpkg-query","-W","-f=${db:Status-Status}","elite-recovery-fixture").stdout.strip()
+        assert pending_status=="half-configured",pending_status
+        diagnostic_only=run(cid,*policy("check-background"),ok=False)
+        assert diagnostic_only.returncode!=0 and "elite-recovery-fixture" in diagnostic_only.stdout
+        assert run(cid,"dpkg-query","-W","-f=${db:Status-Status}","elite-recovery-fixture").stdout.strip()==pending_status
+        marker("native_check_preserves_half_configured_state")
+        failed_repair=run(cid,*policy("recover-background"),ok=False)
+        assert failed_repair.returncode!=0 and "ELITE_FIXTURE_CONFIGURATION_FAILED" in failed_repair.stdout
+        assert observed("INSTALL","elite-recovery-fixture","1.0")=="NOT_MATCHED"
+        run(cid,"/bin/sh","-ec","test ! -e /tmp/elite-recovery-completed")
+        marker("native_failed_recovery_not_reported_success")
+        run(cid,"/usr/bin/touch","/tmp/elite-recovery-permitted")
+        run(cid,*policy("recover-background"))
+        assert observed("INSTALL","elite-recovery-fixture","1.0")=="MATCHED"
+        run(cid,"/bin/sh","-ec","test \"$(cat /tmp/elite-recovery-completed)\" = configured && test \"$(cat /usr/share/elite-recovery-fixture/data)\" = preserve && test \"$(cat /tmp/elite-user-sentinel)\" = preserve")
+        run(cid,*policy("check-background"))
+        marker("native_explicit_recovery_after_cause_resolved")
+        recovered_inventory=run(cid,"dpkg-query","-W","-f=${binary:Package} ${Version} ${db:Status-Status}\\n").stdout
+        run(cid,*policy("recover-background"))
+        assert run(cid,"dpkg-query","-W","-f=${binary:Package} ${Version} ${db:Status-Status}\\n").stdout==recovered_inventory
+        run(cid,*policy("check-background"))
+        marker("native_repeated_recovery_preserves_inventory")
         locale_sources=pathlib.Path("/usr/share/i18n")
         # Build an actual guest locale using the guest libc's localedef. The
         # source definitions are from the disposable runner, not the product.
