@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "image_revision": "linux-elite-debian13-arm64-candidate.1",
+  "status": "build-candidate-not-for-distribution",
+  "distribution": "Debian 13.8 (trixie)",
+  "architecture": "arm64",
+  "base_rootfs_sha256": "f4174763674745d5aa978ea067da5da0c9d9bf0d9e780f3a5d12d6379f99de0a",
+  "compression": "gzip-9",
+  "compressed_bytes": 72073937,
+  "compressed_sha256": "724354a37dfc3f96c131112294a0a9443262dbda9a1b1b354ad9c2ef401a0394",
+  "tar_sha256": "f3d1e171cb1fa2f4e759050cb29d3e044a82c497b43bd44ae266f5622efd64c4",
+  "regular_bytes": 234283272,
+  "archive_entries": 6859,
+  "packages": 138,
+  "package_lock": "scripts/linux-elite-package-lock.json",
+  "source_lock": "scripts/linux-elite-source-lock.json",
+  "build_limits": {
+    "compressed_bytes": 100663296,
+    "regular_bytes": 335544320,
+    "entries": 20000
+  },
+  "proposed_new_install_min_free_bytes": 805306368,
+  "active_environment_updates": "not-implemented-by-this-manifest"
+}
