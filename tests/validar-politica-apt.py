@@ -115,9 +115,18 @@ apt-mark hold elite-fixture''')
         for name in names:
             expected.extend([name,run(cid,"dpkg-query","-W","-f="+chr(36)+"{Version}",name).stdout.strip()])
         data=run(cid,"/usr/bin/env","LC_ALL=C","apt-cache","policy",*names).stdout
-        compare=subprocess.check_output(["java","-cp",java,"com.terminal.elite.debian.DebianAptPolicySmoke","batch-policy",*expected],input=data,text=True).rstrip("\0").split("\0")
+        compare=subprocess.check_output(["java","-cp",java,"com.terminal.elite.debian.DebianAptPolicySmoke","batch-policy","arm64",*expected],input=data,text=True).rstrip("\0").split("\0")
         assert run(cid,*compare).stdout.strip()=="", "unexpected upgrade in offline image"
         marker("native_batch_policy_multiarch")
-        print("ELITE_APT_NATIVE_OK 21",flush=True)
+        inventory=run(cid,"dpkg-query","-W","-f="+chr(36)+"{db:Status-Status}\\t"+chr(36)+"{binary:Package}\\t"+chr(36)+"{Version}\\n").stdout
+        installed=[line.split("\t")[1:] for line in inventory.splitlines() if line.startswith("installed\t")]
+        for offset in range(0,len(installed),32):
+            batch=installed[offset:offset+32]
+            data=run(cid,"/usr/bin/env","LC_ALL=C","apt-cache","policy",*[x[0] for x in batch]).stdout
+            expected=[v for row in batch for v in row]
+            compare=subprocess.check_output(["java","-cp",java,"com.terminal.elite.debian.DebianAptPolicySmoke","batch-policy","arm64",*expected],input=data,text=True).rstrip("\0").split("\0")
+            assert run(cid,*compare).stdout.strip()==""
+        marker("native_entire_installed_catalog")
+        print("ELITE_APT_NATIVE_OK 22",flush=True)
     finally:
         docker("rm","-f",cid,ok=False)

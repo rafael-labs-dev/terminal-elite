@@ -67,7 +67,8 @@ final class DebianAptPolicy {
     }
     // apt-cache policy groups packages by its own canonical binary name.
     // Never infer an update from a missing or inconsistent policy block.
-    static java.util.Map<String,PolicyVersion> policies(String output,java.util.Map<String,String> expected)throws java.io.IOException{
+    static java.util.Map<String,PolicyVersion> policies(String output,java.util.Map<String,String> expected,String nativeArch)throws java.io.IOException{
+        if(nativeArch==null||!nativeArch.matches("[a-z0-9][a-z0-9-]{0,31}"))throw new java.io.IOException("Arquitetura DPKG inválida");
         if(output==null||output.length()>1024*1024)throw new java.io.IOException("Política APT indisponível");
         java.util.Map<String,PolicyVersion> result=new java.util.LinkedHashMap<>();
         String name=null,installed=null,candidate=null;
@@ -84,6 +85,15 @@ final class DebianAptPolicy {
                 if(line.equals("END:")){name=null;continue;}
                 if(!line.endsWith(":"))throw new java.io.IOException("Cabeçalho APT inválido");
                 name=line.substring(0,line.length()-1);
+                // APT omits the native architecture in headers, even when
+                // dpkg-query returns a qualified Multi-Arch binary name.
+                if(!name.contains(":")){
+                    String qualified=name+":"+nativeArch;
+                    if(expected.containsKey(qualified)){
+                        if(expected.containsKey(name))throw new java.io.IOException("Identidade APT ambígua: "+name);
+                        name=qualified;
+                    }
+                }
                 if(!expected.containsKey(name))throw new java.io.IOException("Identidade APT inesperada: "+name);
                 installed=null;candidate=null;haveInstalled=false;haveCandidate=false;
             }else{

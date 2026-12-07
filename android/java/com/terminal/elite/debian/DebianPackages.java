@@ -37,6 +37,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
         Map<String,PackageCatalogDialog.Item> installed=installed();
         if(updates){
             List<PackageCatalogDialog.Item> found=new ArrayList<>();
+            String nativeArch=nativeQuery("/usr/bin/dpkg","--print-architecture").trim();
             List<String> names=new ArrayList<>(installed.keySet());
             for(int offset=0;offset<names.size();offset+=32){
                 Map<String,String> expected=new LinkedHashMap<>();
@@ -45,7 +46,7 @@ public final class DebianPackages implements PackageCatalogDialog.Source {
                     expected.put(name,installed.get(name).installed);args.add(name);
                 }
                 String data=nativeQuery(args.toArray(new String[0]));
-                Map<String,DebianAptPolicy.PolicyVersion> policies=DebianAptPolicy.policies(data,expected);
+                Map<String,DebianAptPolicy.PolicyVersion> policies=DebianAptPolicy.policies(data,expected,nativeArch);
                 String result=nativeQuery(DebianAptPolicy.compareCandidates(policies));
                 Set<String> seen=new HashSet<>();
                 for(String line:result.split("\\n")){
