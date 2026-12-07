@@ -1,6 +1,6 @@
 package com.terminal.elite.engine;
 
-/** Selection of complete glyphs in a frozen, visible physical-line viewport.
+/** Selection of complete glyphs in a frozen physical-line document.
  * Coordinates are inclusive. Join only recorded soft wraps, never guessed ones. */
 final class TerminalSelection {
     interface Cells {
@@ -12,7 +12,7 @@ final class TerminalSelection {
         default int attributes(int row,int col) { return 0; }
         default int rowInfo(int row) { return columns(); }
     }
-    private final Cells cells;
+    private Cells cells;
     private int anchor;
     private int end;
     private int tokenStart=-1,tokenEnd=-1;
@@ -57,7 +57,27 @@ final class TerminalSelection {
         int col=last%cells.columns();
         return cells.width(last/cells.columns(),col)==2 && col+1<cells.columns()?last+1:last;
     }
-    void selectAll(){tokenStart=-1;anchor=0;end=index(cells.rows()-1,cells.columns()-1);}
+    private int used(int row) {
+        int info=cells.rowInfo(row);
+        return Math.min(cells.columns(),(info&NativeSession.ROW_COPY_VALID)!=0
+            ? (info>>>NativeSession.ROW_COPY_SHIFT)&NativeSession.ROW_USED_MASK
+            : info&NativeSession.ROW_USED_MASK);
+    }
+    void selectAll(){
+        tokenStart=tokenEnd=-1;anchor=0;
+        int row=cells.rows()-1;
+        while(row>0&&used(row)==0)row--;
+        end=index(row,Math.max(0,used(row)-1));
+    }
+    // Shift a viewport range into the coherent full-history snapshot.
+    void rebase(Cells full,int addedRows){
+        if(addedRows<0||full.columns()!=cells.columns()||addedRows+cells.rows()>full.rows())
+            throw new IllegalArgumentException("Incompatible selection document");
+        int shift=addedRows*cells.columns();
+        anchor+=shift;end+=shift;
+        if(tokenStart>=0){tokenStart+=shift;tokenEnd+=shift;}
+        cells=full;
+    }
     void moveStart(int row,int col){tokenStart=-1;int fixed=Math.max(anchor,end);anchor=fixed;end=Math.min(index(row,col),fixed);}
     void moveEnd(int row,int col){tokenStart=-1;int fixed=first();anchor=fixed;end=Math.max(index(row,col),fixed);}
     boolean contains(int row,int col) {
@@ -76,18 +96,15 @@ final class TerminalSelection {
     private String text(int start,int finish) {
         StringBuilder result=new StringBuilder();
         int columns=cells.columns();
+        // Ignore unoccupied rows at the end of the range, not intentional
+        // blank lines between content. Explicit spaces are in the copy extent.
+        while(finish/columns>start/columns && used(finish/columns)==0)
+            finish=(finish/columns)*columns-1;
         for(int i=start;i<=finish;i++) {
             int row=i/columns,col=i%columns;
             if(i!=start && col==0 && (cells.rowInfo(row-1)&NativeSession.ROW_SOFT_WRAP)==0)
                 result.append('\n');
-            int info=cells.rowInfo(row);
-            // Completed primary rows can expose a separate copy extent even
-            // when logical reflow is unsafe. Never trim explicit spaces or
-            // guess wraps; keep the selected final row and alternate grid.
-            int used=(info&NativeSession.ROW_COPY_VALID)!=0
-                ? (info>>>NativeSession.ROW_COPY_SHIFT)&NativeSession.ROW_USED_MASK
-                : info&NativeSession.ROW_USED_MASK;
-            if(row<finish/columns && col>=used) continue;
+            if(col>=used(row)) continue;
             if(cells.width(row,col)==0) continue;
             // Copy visible text, not SGR-concealed content.
             if((cells.attributes(row,col)&TerminalPalette.CONCEAL)!=0) {
@@ -95,7 +112,8 @@ final class TerminalSelection {
                 if(cells.width(row,col)==2) result.append(' ');
                 continue;
             }
-            append(result,cells.codepoint(row,col));
+            int cp=cells.codepoint(row,col);
+            if(cp==0)result.append(' ');else append(result,cp);
             for(int k=0;k<NativeSession.MARK_LIMIT;k++) {
                 int mark=cells.mark(row,col,k);
                 if(mark==0) break;
@@ -105,7 +123,24 @@ final class TerminalSelection {
         return result.toString();
     }
     private static void append(StringBuilder result,int cp) {
+        if(Character.isISOControl(cp))return;
         result.appendCodePoint(Character.isValidCodePoint(cp) && !(cp>=0xd800 && cp<=0xdfff) && cp!=0?cp:0xfffd);
+    }
+    static Cells document(final SessionController.Frame frame,final SessionController.HistoryFrame history) {
+        if(history==null)return viewport(frame,null,0);
+        if(!history.compatible(frame))throw new IllegalArgumentException("Invalid selection history");
+        final int count=history.historyRows();
+        return new Cells(){
+            private int back(int r){return Math.max(0,count-r);}
+            private int row(int r){return Math.max(0,r-count);}
+            public int rows(){return count+history.rows();}
+            public int columns(){return history.columns();}
+            public int width(int r,int c){return history.width(back(r),row(r),c);}
+            public int codepoint(int r,int c){return history.codepoint(back(r),row(r),c);}
+            public int mark(int r,int c,int i){return history.mark(back(r),row(r),c,i);}
+            public int attributes(int r,int c){return history.attributes(back(r),row(r),c);}
+            public int rowInfo(int r){return history.rowInfo(back(r),row(r));}
+        };
     }
     static Cells viewport(final SessionController.Frame frame,final SessionController.HistoryFrame history,final int back) {
         if(frame==null || back<0 || (history==null && back!=0) ||

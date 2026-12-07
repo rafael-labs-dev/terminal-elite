@@ -52,6 +52,25 @@ public final class TerminalView extends View {
     private SessionController.Frame selectedFrame;
     private SessionController.HistoryFrame selectedHistory;
     private int selectedBack;
+    private long selectionHistoryRequest,selectionHistoryDeadline;
+    private boolean selectionAllPending;
+    private float selectionDragX,selectionDragY;
+    private int selectionScrollDirection;
+    private final Runnable selectionScroll=new Runnable(){
+        @Override public void run(){
+            if(!selectionValid()||touchPointer==-1||!touchDragging||selectionScrollDirection==0)return;
+            if(selectedHistory!=null){
+                int next=Math.max(0,Math.min(selectedHistory.historyRows(),selectedBack+selectionScrollDirection));
+                if(next!=selectedBack){
+                    selectedBack=next;
+                    int row=selectionScrollDirection>0?0:visibleRows(selectedFrame)-1;
+                    int col=cellCol(movingHandle==0?selectionDragX:handleStartX+selectionDragX-touchStartX,selectedFrame);
+                    moveSelectionTo(row,col);
+                }
+            }
+            postDelayed(this,45);
+        }
+    };
     private PopupWindow selectionMenu;
     private android.app.AlertDialog pendingPaste;
     private final ScaleGestureDetector scaleDetector;
@@ -162,6 +181,8 @@ public final class TerminalView extends View {
             }
             syncHistory();
             if(selection!=null && !selectionValid()) clearSelection();
+            syncSelectionHistory();
+            if(selectionHistoryRequest!=0)schedule();
         }
     };
     public TerminalView(Context context) { this(context,null); }
@@ -370,7 +391,58 @@ public final class TerminalView extends View {
             session.state()!=SessionController.State.CLOSED &&
             session.state()!=SessionController.State.FAILED;
     }
+    private int selectionTop(){return selectedHistory==null?0:selectedHistory.historyRows()-selectedBack;}
+    private int viewportCell(int cell){return cell-selectionTop()*selectedFrame.columns();}
+    private boolean visibleHandle(int cell){
+        int local=viewportCell(cell);
+        return local>=0&&local<visibleRows(selectedFrame)*selectedFrame.columns();
+    }
+    private void stopSelectionScroll(){
+        selectionScrollDirection=0;removeCallbacks(selectionScroll);
+    }
+    private void updateSelectionScroll(float x,float y){
+        selectionDragX=x;selectionDragY=y;
+        float top=getPaddingTop(),bottom=top+visibleRows(selectedFrame)*cellHeight;
+        float edge=Math.min(dp(32),Math.max(cellHeight,(bottom-top)/4f));
+        int direction=y<top+edge?1:y>bottom-edge?-1:0;
+        if(direction==selectionScrollDirection)return;
+        stopSelectionScroll();selectionScrollDirection=direction;
+        if(direction!=0)postDelayed(selectionScroll,45);
+    }
+    private void moveSelectionTo(int row,int col){
+        row+=selectionTop();
+        if(movingHandle==1)selection.moveStart(row,col);
+        else if(movingHandle==2)selection.moveEnd(row,col);
+        else selection.extend(row,col);
+        invalidate();
+    }
+    private void syncSelectionHistory(){
+        if(selectionHistoryRequest==0)return;
+        if(!selectionValid()){clearSelection();return;}
+        SessionController.HistoryFrame next=session.historyFrame();
+        if(next!=null&&next.request()>=selectionHistoryRequest&&next.compatible(selectedFrame)){
+            boolean all=selectionAllPending;
+            selectionHistoryRequest=0;selectionAllPending=false;
+            if(next.liveRevision()!=selectedFrame.revision()&&!all){
+                clearSelection();copyUnavailable();return;
+            }
+            if(all){
+                selectedHistory=next;selectedBack=0;
+                selection=new TerminalSelection(TerminalSelection.document(selectedFrame,next),0,0);
+                selection.selectAll();
+            }else{
+                selection.rebase(TerminalSelection.document(selectedFrame,next),next.historyRows());
+                selectedHistory=next;selectedBack=0;
+            }
+            invalidate();
+            if(touchPointer==-1)showSelectionActions();
+        }else if(android.os.SystemClock.uptimeMillis()>=selectionHistoryDeadline){
+            clearSelection();copyUnavailable();
+        }
+    }
     private void clearSelection() {
+        stopSelectionScroll();
+        selectionHistoryRequest=0;selectionAllPending=false;
         selection=null;
         selectedFrame=null;
         selectedHistory=null;
@@ -401,8 +473,14 @@ public final class TerminalView extends View {
         selectedFrame=displayed;
         selectedHistory=browsing;
         selectedBack=browsing==null?0:historyBack;
-        selection=new TerminalSelection(TerminalSelection.viewport(selectedFrame,selectedHistory,selectedBack),
-            cellRow(y,selectedFrame),cellCol(x,selectedFrame));
+        selection=new TerminalSelection(TerminalSelection.document(selectedFrame,selectedHistory),
+            selectionTop()+cellRow(y,selectedFrame),cellCol(x,selectedFrame));
+        if(selectedHistory==null&&selectedFrame.historyRows()>0){
+            selectionHistoryRequest=session.requestHistory();
+            selectionHistoryDeadline=android.os.SystemClock.uptimeMillis()+3000;
+            if(selectionHistoryRequest==0){clearSelection();return false;}
+            schedule();
+        }
         selection.selectToken();
         if(!selectionValid()) { clearSelection(); return false; }
         invalidate();
@@ -410,8 +488,7 @@ public final class TerminalView extends View {
     }
     private void extendSelection(float x,float y) {
         if(!selectionValid()) { clearSelection(); return; }
-        selection.extend(cellRow(y,selectedFrame),cellCol(x,selectedFrame));
-        invalidate();
+        moveSelectionTo(cellRow(y,selectedFrame),cellCol(x,selectedFrame));
     }
     private boolean copyUnavailable(){
         android.widget.Toast.makeText(getContext(),"Não foi possível copiar. Selecione o texto e tente novamente.",android.widget.Toast.LENGTH_SHORT).show();
@@ -421,9 +498,11 @@ public final class TerminalView extends View {
     public boolean copySelection() { return copySelection(false); }
     private boolean copySelection(boolean protectedCopy) {
         if(!selectionValid()) { clearSelection(); return copyUnavailable(); }
+        if(selectionHistoryRequest!=0)return copyUnavailable();
         ClipboardManager manager=(ClipboardManager)getContext().getSystemService(Context.CLIPBOARD_SERVICE);
         if(manager==null) return copyUnavailable();
         String text=selection.text();
+        if(text.isEmpty())return copyUnavailable();
         if(text.length()>65536) {
             android.widget.Toast.makeText(getContext(),"Seleção muito extensa. Copie em partes.",android.widget.Toast.LENGTH_SHORT).show();
             return false;
@@ -438,14 +517,18 @@ public final class TerminalView extends View {
         }
         try { manager.setPrimaryClip(clip); }
         catch(SecurityException | IllegalStateException denied) { return copyUnavailable(); }
+        if(selectedHistory!=null&&selectedBack>0){browsing=selectedHistory;historyBack=selectedBack;}
         clearSelection();
         return true;
     }
     private void dismissSelectionMenu(){
         PopupWindow old=selectionMenu;selectionMenu=null;if(old!=null)old.dismiss();
     }
-    private void selectAllVisible(){
+    private void selectAllAvailable(){
         if(!selectionValid())return;
+        if(selectionHistoryRequest!=0){
+            selectionAllPending=true;dismissSelectionMenu();return;
+        }
         selection.selectAll();invalidate();showSelectionActions();
     }
     private void showSelectionActions(){
@@ -470,7 +553,7 @@ public final class TerminalView extends View {
                 // A successful copy clears it itself.
                 if(action==0)copySelection();
                 else if(action==1){clearSelection();requestFocus();pasteClipboard();}
-                else selectAllVisible();
+                else selectAllAvailable();
             });
         }
         PopupWindow popup=new PopupWindow(bar,-2,-2,false);
@@ -479,11 +562,12 @@ public final class TerminalView extends View {
         popup.setOnDismissListener(()->{if(selectionMenu==popup)selectionMenu=null;});
         bar.measure(View.MeasureSpec.UNSPECIFIED,View.MeasureSpec.UNSPECIFIED);
         int[] location=new int[2];getLocationInWindow(location);
-        int row=selection.first()/selectedFrame.columns();
+        int row=Math.max(0,viewportCell(selection.first())/selectedFrame.columns());
         int x=location[0]+Math.max(0,(getWidth()-bar.getMeasuredWidth())/2);
         int y=location[1]+getPaddingTop()+Math.round(row*cellHeight)-bar.getMeasuredHeight()-dp(6);
         if(y<location[1]){
-            float lowest=Math.max(handleY(selection.first(),selectedFrame),handleY(selection.last(),selectedFrame));
+            float lowest=visibleHandle(selection.last())?handleY(viewportCell(selection.last()),selectedFrame):
+                visibleHandle(selection.first())?handleY(viewportCell(selection.first()),selectedFrame):0;
             y=location[1]+getPaddingTop()+Math.round(lowest+HANDLE_BOTTOM*handleRadius(selectedFrame))+dp(6);
         }
         y=Math.min(y,location[1]+Math.max(0,getHeight()-bar.getMeasuredHeight()));
@@ -512,17 +596,15 @@ public final class TerminalView extends View {
         if(!selectionValid())return 0;
         int first=selection.first(),last=selection.last();
         x-=getPaddingLeft();y-=getPaddingTop();
-        double start=Math.hypot(x-handleX(first,false,selectedFrame),y-handleY(first,selectedFrame));
-        double end=Math.hypot(x-handleX(last,true,selectedFrame),y-handleY(last,selectedFrame));
+        double start=visibleHandle(first)?Math.hypot(x-handleX(viewportCell(first),false,selectedFrame),y-handleY(viewportCell(first),selectedFrame)):Double.POSITIVE_INFINITY;
+        double end=visibleHandle(last)?Math.hypot(x-handleX(viewportCell(last),true,selectedFrame),y-handleY(viewportCell(last),selectedFrame)):Double.POSITIVE_INFINITY;
         return Math.min(start,end)<=dp(HANDLE_TOUCH_RADIUS_DP)?(start<=end?1:2):0;
     }
     private void moveSelectedHandle(float x,float y){
         if(movingHandle==0||!selectionValid())return;
         int row=cellRow(handleStartY+y-touchStartY,selectedFrame);
         int column=cellCol(handleStartX+x-touchStartX,selectedFrame);
-        if(movingHandle==1)selection.moveStart(row,column);
-        else selection.moveEnd(row,column);
-        invalidate();
+        moveSelectionTo(row,column);
     }
     private float handleDragThreshold(){
         return Math.min(touchSlop,Math.max(1f,Math.min(cellWidth,cellHeight)/2f));
@@ -552,7 +634,7 @@ public final class TerminalView extends View {
                 if(movingHandle==0)postDelayed(selectOnHold,ViewConfiguration.getLongPressTimeout());
                 else{
                     if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);
-                    int cell=movingHandle==1?selection.first():selection.last();
+                    int cell=viewportCell(movingHandle==1?selection.first():selection.last());
                     handleStartX=getPaddingLeft()+(cell%selectedFrame.columns()+.5f)*cellWidth;
                     handleStartY=getPaddingTop()+(cell/selectedFrame.columns()+.5f)*cellHeight;
                 }
@@ -573,6 +655,7 @@ public final class TerminalView extends View {
                     if(movingHandle!=0&&selectionValid()){
                         moveSelectedHandle(x,y);
                     }else extendSelection(x,y);
+                    updateSelectionScroll(x,y);
                 } else if(touchDragging) {
                     touchRemainder+=y-touchLastY;
                     int lines=(int)(touchRemainder/cellHeight);
@@ -592,6 +675,7 @@ public final class TerminalView extends View {
                 if(event.getPointerId(event.getActionIndex())==touchPointer) touchPointer=-1;
                 return true;
             case MotionEvent.ACTION_UP:
+                stopSelectionScroll();
                 removeCallbacks(selectOnHold);
                 // ACTION_UP may contain a newer coordinate than the last MOVE.
                 // Commit it before displaying the contextual actions.
@@ -668,7 +752,7 @@ public final class TerminalView extends View {
         if(frame==null) return;
         SessionController.HistoryFrame old=selecting?selectedHistory:browsing;
         int back=selecting?selectedBack:historyBack;
-        boolean historical=old!=null && back>0 && old.compatible(frame);
+        boolean historical=old!=null && (selecting||back>0) && old.compatible(frame);
         int save=canvas.save();
         canvas.clipRect(getPaddingLeft(),getPaddingTop(),getWidth()-getPaddingRight(),getHeight()-getPaddingBottom());
         canvas.translate(getPaddingLeft(),getPaddingTop());
@@ -700,7 +784,7 @@ public final class TerminalView extends View {
             }
             if(selecting) {
                 for(int c=0;c<cols;c++)
-                    backgroundColors[c]=selection.contains(r,c)?0x8040bfd4:0;
+                    backgroundColors[c]=selection.contains(selectionTop()+r,c)?0x8040bfd4:0;
                 drawBackgroundRuns(canvas,cols,y);
             }
             for(int c=0;c<cols;c++) {
@@ -747,8 +831,8 @@ public final class TerminalView extends View {
         if(selecting){
             int first=selection.first(),last=selection.last();
             float radius=handleRadius(frame);
-            drawSelectionHandle(canvas,handleX(first,false,frame),handleY(first,frame),radius,false);
-            drawSelectionHandle(canvas,handleX(last,true,frame),handleY(last,frame),radius,true);
+            if(visibleHandle(first))drawSelectionHandle(canvas,handleX(viewportCell(first),false,frame),handleY(viewportCell(first),frame),radius,false);
+            if(visibleHandle(last))drawSelectionHandle(canvas,handleX(viewportCell(last),true,frame),handleY(viewportCell(last),frame),radius,true);
         }
         canvas.restoreToCount(save);
     }
@@ -1000,7 +1084,7 @@ public final class TerminalView extends View {
                 if(!current())return false;
                 if(id==android.R.id.paste||id==android.R.id.pasteAsPlainText){composing="";return pasteClipboard();}
                 if(id==android.R.id.copy)return copySelection();
-                if(id==android.R.id.selectAll){if(!selectionValid()&&!beginSelection(getPaddingLeft(),getPaddingTop()))return false;selectAllVisible();return true;}
+                if(id==android.R.id.selectAll){if(!selectionValid()&&!beginSelection(getPaddingLeft(),getPaddingTop()))return false;selectAllAvailable();return true;}
                 return false;
             }
             private boolean finishForEnter(){

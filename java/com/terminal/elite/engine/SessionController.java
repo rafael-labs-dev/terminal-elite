@@ -148,6 +148,7 @@ public final class SessionController implements AutoCloseable {
                 throw new IllegalStateException("Invalid history snapshot");
         }
         public long request() { return request; }
+        long liveRevision() { return live.revision(); }
         public int rows() { return live.rows(); }
         public int columns() { return live.columns(); }
         public int historyRows() { return historyCells[0]; }

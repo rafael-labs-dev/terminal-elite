@@ -199,6 +199,43 @@ public final class SelectionSmoke {
             check(s.text().equals("A       \nB"),"alternate physical grid preserved");
         } finally {c.close();}
     }
+    private static void allHistory() throws Exception {
+        for(int columns:new int[]{12,40,88})for(int rows:new int[]{4,17}) {
+            StringBuilder expected=new StringBuilder();
+            StringBuilder command=new StringBuilder("printf '");
+            for(int i=0;i<100;i++){
+                String line=String.format("  R%03d  texto  ",i);
+                if(i>0){expected.append('\n');command.append("\\n");}
+                expected.append(line);command.append(line);
+            }
+            command.append("'");
+            SessionController c=new SessionController("/bin/sh",new String[]{"sh","-c",command.toString()},
+                new String[]{"PATH=/usr/bin:/bin","TERM=xterm"},"/",rows,columns);
+            try {
+                check(c.awaitTermination(10000)&&c.state()==SessionController.State.EXITED,"selection exit");
+                SessionController.Frame f=c.frame();SessionController.HistoryFrame h=c.historyFrame();
+                check(h!=null&&h.historyRows()>0,"selection history");
+                TerminalSelection all=new TerminalSelection(TerminalSelection.document(f,h),0,0);
+                all.selectAll();
+                check(all.text().equals(expected.toString()),"whole retained document "+rows+"x"+columns+" length="+all.text().length());
+                TerminalSelection live=new TerminalSelection(TerminalSelection.viewport(f,null,0),0,0);
+                String before=live.text();
+                live.rebase(TerminalSelection.document(f,h),h.historyRows());
+                check(before.equals(live.text()),"range moved into history document");
+                live.moveStart(0,0);live.moveEnd(h.historyRows()+rows-1,columns-1);
+                check(live.text().equals(expected.toString()),"manual range spans history");
+            }finally{c.close();}
+        }
+        // Short last row and blank unused rows: preserve real trailing spaces.
+        SessionController c=new SessionController("/bin/sh",new String[]{"sh","-c","printf '  A  \\n\\nB  '"},new String[]{"PATH=/usr/bin:/bin","TERM=xterm"},"/",12,40);
+        try{
+            check(c.awaitTermination(5000),"short copy exit");
+            TerminalSelection all=new TerminalSelection(TerminalSelection.document(c.frame(),c.historyFrame()),0,0);
+            all.selectAll();check(all.text().equals("  A  \n\nB  "),"no trailing padding; explicit spaces and blank line");
+            all.moveEnd(11,39);check(all.text().equals("  A  \n\nB  "),"manual blank tail trimmed");
+        }finally{c.close();}
+        System.out.println("ELITE_SELECTION_FULL_HISTORY_PADDING_OK");
+    }
     private static void clipboardSensitivity() {
         String[] plain={"echo hello", "apt update", "ls /root", "Texto comum", "password", "password:", "printf 'one\\ntwo'", "sha256sum file", "https://example.org/file", "echo E92_FINISHED"};
         for(String value:plain)check(!ClipboardSensitivity.isSensitive(value),"ordinary clipboard classified as secret");
@@ -217,7 +254,7 @@ public final class SelectionSmoke {
         check(s.text().equals("fixture-only")&&s.isSensitive(s.text()),"credential context and exact payload");
     }
     public static void main(String[] args) throws Exception {
-        clipboardSensitivity();fixture();token();realPty();wrappedPty();concealedPty();emojiPty();flagPty();keycapPty();presentationPty();longEmojiPty();addressedCopyPty();
+        allHistory();clipboardSensitivity();fixture();token();realPty();wrappedPty();concealedPty();emojiPty();flagPty();keycapPty();presentationPty();longEmojiPty();addressedCopyPty();
         System.out.println("Selection: complete wide glyphs, combining marks, surrogate pairs, reverse ranges, physical line breaks, bounds and real history passed.");
     }
 }

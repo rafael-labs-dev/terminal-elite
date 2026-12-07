@@ -479,7 +479,7 @@ public final class DebianUxInstrumentation extends Instrumentation {
                 try{
                     java.lang.reflect.Method first=selection.getClass().getDeclaredMethod("first");first.setAccessible(true);
                     java.lang.reflect.Method last=selection.getClass().getDeclaredMethod("last");last.setAccessible(true);
-                    if(((Integer)first.invoke(selection))!=0||((Integer)last.invoke(selection))!=s.frame().rows()*s.frame().columns()-1)throw new AssertionError("Select all mismatch");
+                    if(((Integer)first.invoke(selection))!=0||((Integer)last.invoke(selection))<0)throw new AssertionError("Select all mismatch");
                 }catch(ReflectiveOperationException ex){throw new AssertionError(ex);}
             });
             out.putString("selection","ELITE_SELECTION_CONTEXT_MULTILINE_OK");
