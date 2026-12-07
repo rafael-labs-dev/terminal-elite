@@ -433,6 +433,63 @@ dpkg-deb --root-owner-group --build /tmp/recovery-fixture /tmp/elite-recovery-fi
             marker("native_managed_check_under_portuguese")
         else:
             print("ELITE_APT_PORTUGUESE_LOCALE_NOT_AVAILABLE",flush=True)
-        print("ELITE_APT_NATIVE_OK",len(passed_cases),flush=True)
     finally:
         docker("rm","-f",cid,ok=False)
+
+# Separate disposable native ARM64 container: sudo needs setuid, so the
+# no-new-privileges container above is deliberately not reused. No host
+# mounts, privileged mode, user credentials or product changes. Network
+# is used only for authenticated Debian package acquisition during setup.
+import secrets
+auth_cid=subprocess.check_output(["docker","run","-d","--rm","--network","bridge",
+    image,"/bin/sleep","300"],text=True).strip()
+try:
+    run(auth_cid,*policy("refresh-background"))
+    run(auth_cid,"/usr/bin/env","LC_ALL=C","DEBIAN_FRONTEND=noninteractive",
+        "apt-get","-y","--no-install-recommends","-o","APT::Get::AllowUnauthenticated=false",
+        "-o","Acquire::AllowInsecureRepositories=false","install","sudo")
+    run(auth_cid,"dpkg-query","-W","-f=${Version}\\n","sudo")
+    docker("network","disconnect","bridge",auth_cid)
+    run(auth_cid,"/bin/sh","-ec",'''useradd -m -s /bin/sh elite-auth-pass
+useradd -m -s /bin/sh elite-auth-free
+useradd -m -s /bin/sh elite-auth-none
+printf '%s\\n' 'elite-auth-pass ALL=(ALL:ALL) PASSWD: ALL' 'elite-auth-free ALL=(ALL:ALL) NOPASSWD: ALL' > /etc/sudoers.d/90-elite-auth-fixture
+chmod 0440 /etc/sudoers.d/90-elite-auth-fixture
+/usr/sbin/visudo -c''')
+    password=secrets.token_urlsafe(24)
+    wrong=secrets.token_urlsafe(24)
+    assert password!=wrong
+    # Random fixture secrets are supplied only through stdin and never logged.
+    setup=subprocess.run(["docker","exec","-i",auth_cid,"/usr/sbin/chpasswd"],
+        input="elite-auth-pass:"+password+"\nelite-auth-none:"+password+"\n",
+        stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=30)
+    assert setup.returncode==0
+    def sudo_case(user,mode,secret,command):
+        result=subprocess.run(["docker","exec","-i","--user",user,auth_cid,
+            "/usr/bin/env","LC_ALL=C","/usr/bin/sudo",mode,"-k","-p","ELITE_SUDO_AUTH:","--",*command],
+            input=secret,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=30)
+        assert password not in result.stdout and wrong not in result.stdout
+        return result
+    check=policy("check-background")
+    baseline=run(auth_cid,"sha256sum","/var/lib/dpkg/status").stdout
+    good=sudo_case("elite-auth-pass","-S",password+"\n",check)
+    assert good.returncode==0 and "ELITE_SUDO_AUTH:" in good.stdout
+    marker("native_sudo_password_authenticated_apt_check")
+    refused=sudo_case("elite-auth-pass","-S",wrong+"\n",check)
+    assert refused.returncode!=0 and "ELITE_SUDO_AUTH:" in refused.stdout and (
+        "Sorry, try again." in refused.stdout or "incorrect password" in refused.stdout)
+    marker("native_sudo_wrong_password_refused")
+    noninteractive=sudo_case("elite-auth-pass","-n","",check)
+    assert noninteractive.returncode!=0 and "password" in noninteractive.stdout.lower()
+    marker("native_sudo_password_required_noninteractive_refused")
+    free=sudo_case("elite-auth-free","-n","",check)
+    assert free.returncode==0 and "ELITE_SUDO_AUTH:" not in free.stdout
+    marker("native_sudo_passwordless_apt_check")
+    noadmin=sudo_case("elite-auth-none","-S",password+"\n",check)
+    assert noadmin.returncode!=0 and ("sudoers" in noadmin.stdout.lower() or "not allowed" in noadmin.stdout.lower())
+    marker("native_sudo_nonadministrator_refused")
+    assert run(auth_cid,"sha256sum","/var/lib/dpkg/status").stdout==baseline
+    marker("native_sudo_checks_preserve_dpkg_database")
+finally:
+    docker("rm","-f",auth_cid,ok=False)
+print("ELITE_APT_NATIVE_OK",len(passed_cases),flush=True)
