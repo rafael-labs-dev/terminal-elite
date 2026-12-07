@@ -287,12 +287,13 @@ public final class PackageCatalogDialog {
         }
         private void confirmRemoval(String name,Detail approved){
             if(closed||busy||!admin)return;
+            final String previousSummary=summary.getText().toString();
             busy=true;enabled();summary.setText("Calculando plano de remoção no APT…");
             worker.execute(()->{try{
                 Detail plan=source.removalPlan(name,approved);
                 activity.runOnUiThread(()->{
                     if(closed)return;
-                    busy=false;enabled();summary.setText("Plano de remoção: "+plan.removalPlan.size()+" pacote(s)");
+                    busy=false;summary.setText(previousSummary);enabled();
                     StringBuilder msg=new StringBuilder("O APT precisa remover os seguintes pacotes:\n\n");
                     for(java.util.Map.Entry<String,String> item:plan.removalPlan.entrySet())
                         msg.append(item.getKey()).append(" — ").append(item.getValue()).append("\n");
