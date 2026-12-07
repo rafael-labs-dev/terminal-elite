@@ -59,7 +59,7 @@ dpkg-deb --root-owner-group --build /tmp/fixture /tmp/elite-conflict.deb''')
         # and run the very same Java parser used by the GUI.
         def removal_plan():
             p=subprocess.run(["docker","exec","-i",cid,*policy("remove")],
-                             input="n\\n",text=True,stdout=subprocess.PIPE,
+                             input="n\n",text=True,stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT,timeout=30)
             print(p.stdout,flush=True)
             assert p.returncode!=0 and "[Y/n]" in p.stdout
