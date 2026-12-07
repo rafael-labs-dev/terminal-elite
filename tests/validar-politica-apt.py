@@ -142,6 +142,21 @@ dpkg-deb --root-owner-group --build /tmp/dependent /tmp/elite-dependent.deb''')
                             input="n\n",text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=30)
         assert live.returncode!=0 and "[Y/n]" in live.stdout and exact_removal_set(live.stdout)==approved
         marker("native_cascade_live_matches_simulation")
+        # The production owner's pre-confirmation timeout closes stdin; it
+        # must never authorize a native removal by supplying the default.
+        before_cancel=run(cid,"sha256sum","/var/lib/dpkg/status").stdout
+        eof=subprocess.run(["docker","exec","-i",cid,*policy("remove")],
+                           input="",text=True,stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT,timeout=30)
+        print(eof.stdout,flush=True)
+        assert eof.returncode!=0 and "[Y/n]" in eof.stdout and exact_removal_set(eof.stdout)==approved
+        marker("native_removal_eof_refuses_consent")
+        assert run(cid,"sha256sum","/var/lib/dpkg/status").stdout==before_cancel
+        for name in approved:
+            assert run(cid,"dpkg-query","-W","-f=${db:Status-Status}",name).stdout.strip()=="installed"
+        run(cid,"/bin/sh","-ec","test \"$(cat /usr/share/elite-fixture/data)\" = preserve")
+        run(cid,*policy("check-background"))
+        marker("native_cancel_preserves_database_and_releases_locks")
         assert run(cid,"dpkg-query","-W","-f=${db:Status-Status}","elite-dependent").stdout.strip()=="installed";marker("simulation_preserves_packages")
         run(cid,"/bin/sh","-ec","printf preserve > /tmp/elite-user-sentinel")
         # Read the real plan while the native APT process waits for consent.
