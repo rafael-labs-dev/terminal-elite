@@ -1,0 +1,165 @@
+name: Construir rootfs Linux Elite
+on:
+  push:
+    branches: [candidato-v1.0.0]
+    paths: ['.github/workflows/construir-rootfs-linux-elite.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: linux-elite-rootfs-candidate
+  cancel-in-progress: false
+jobs:
+  rootfs:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Reconstruir base aprovada
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          token="$(curl -fsS --retry 2 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/debian:pull' | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')"
+          curl -fsSL --retry 2 --max-time 180 -H "Authorization: Bearer $token" 'https://registry-1.docker.io/v2/library/debian/blobs/sha256:48fb00926fe468d83ca04ee6775f36350d17e0f328dfcb03aadb5de0c52ae3f6' -o "$RUNNER_TEMP/debian-layer.tar.gz"
+          unset token
+          python3 scripts/reconstruir-rootfs-debian.py "$RUNNER_TEMP/debian-layer.tar.gz" "$RUNNER_TEMP/rootfs-base.tar.gz"
+          docker import --platform linux/arm64 "$RUNNER_TEMP/rootfs-base.tar.gz" elite-rootfs-base:local
+      - name: Resolver dependencias e construir imagem ARM64 isolada
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --name elite-rootfs-candidate -i --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add SETUID --cap-add SETGID --cap-add SYS_CHROOT --cap-add KILL --security-opt no-new-privileges --env DEBIAN_FRONTEND=noninteractive elite-rootfs-base:local /bin/bash -se <<'GUEST' | tee "$RUNNER_TEMP/elite-rootfs-build.log"
+          set -euo pipefail
+          export LC_ALL=C
+          test "$(dpkg --print-architecture)" = arm64
+          test "$(cat /etc/debian_version)" = 13.8
+          dpkg-query -W -f='BEFORE\t${binary:Package}\t${Version}\t${db:Status-Abbrev}\n' | sort
+          test -z "$(dpkg --audit)"
+          apt-get -o Acquire::Retries=2 -o APT::Update::Error-Mode=any -o Acquire::AllowInsecureRepositories=false -o Acquire::AllowDowngradeToInsecureRepositories=false update
+          sha256sum /var/lib/apt/lists/*InRelease
+          packages=(procps ca-certificates curl wget git openssh-client nano tree jq file zip unzip less htop fastfetch libzstd1 login.defs passwd)
+          apt-cache policy "${packages[@]}"
+          apt-get -s --no-install-recommends --no-remove install "${packages[@]}" | tee /tmp/elite-plan.txt
+          ! grep -q '^Remv ' /tmp/elite-plan.txt
+          apt-get --download-only --yes --no-install-recommends --no-remove -o APT::Get::AllowUnauthenticated=false install "${packages[@]}"
+          shopt -s nullglob
+          debs=(/var/cache/apt/archives/*.deb)
+          test "${#debs[@]}" -gt 0
+          for deb in "${debs[@]}"; do
+            printf 'DEB\t'
+            dpkg-deb -f "$deb" Package Version Architecture | tr '\n' ' '
+            printf '\t'
+            sha256sum "$deb"
+          done
+          du -cb "${debs[@]}" | tail -1
+          # The runner is an isolated build environment; suppress starting daemons.
+          test ! -e /usr/sbin/policy-rc.d
+          printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d
+          chmod 0755 /usr/sbin/policy-rc.d
+          apt-get --no-download --yes --no-install-recommends --no-remove -o APT::Get::AllowUnauthenticated=false -o Dpkg::Options::=--force-confold install "${packages[@]}"
+          rm /usr/sbin/policy-rc.d /tmp/elite-plan.txt
+          test -z "$(dpkg --audit)"
+          apt-get check
+          for spec in 'libzstd1 1.5.7+dfsg-1+deb13u1' 'login.defs 1:4.17.4-2+deb13u1' 'passwd 1:4.17.4-2+deb13u1'; do
+            read -r pkg min <<< "$spec"
+            dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$pkg")" ge "$min"
+          done
+          for pkg in "${packages[@]}"; do
+            test "$(dpkg-query -W -f='${db:Status-Status}' "$pkg")" = installed
+          done
+          for cmd in free ps top vmstat uptime pgrep pmap watch htop fastfetch curl wget git ssh scp sftp nano tree jq file zip unzip less; do
+            command -v "$cmd" >/dev/null
+          done
+          free -h
+          ps -p $$ -o pid,comm
+          htop --version
+          fastfetch --version
+          git --version
+          curl --version
+          wget --version | sed -n '1p'
+          ssh -V
+          jq --version
+          printf '{"ok":true}\n' | jq -e '.ok == true'
+          test "$(printf 'elite\n' | wc -l)" -eq 1
+          dpkg-query -W -f='AFTER\t${binary:Package}\t${Version}\t${db:Status-Abbrev}\n' | sort
+          dpkg-query -W -f='${Installed-Size}\n' | awk '{n+=$1} END{print "INSTALLED_SIZE_KIB",n}'
+          apt-get clean
+          rm -f /var/lib/apt/lists/*InRelease /var/lib/apt/lists/*Packages* /var/lib/apt/lists/*Translation*
+          echo ELITE_ARM64_PACKAGE_SMOKE_OK
+          GUEST
+          docker export elite-rootfs-candidate > "$RUNNER_TEMP/rootfs-candidate.tar"
+      - name: Validar inventario e arquivo candidato
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/rootfs-base.tar.gz" "$RUNNER_TEMP/rootfs-candidate.tar" "$RUNNER_TEMP/rootfs-linux-elite-candidate.tar.gz" <<'PY'
+          import copy, gzip, hashlib, os, pathlib, subprocess, sys, tarfile
+          from pathlib import PurePosixPath
+          base, candidate, output = map(pathlib.Path, sys.argv[1:])
+          def inventory(archive):
+              members = {m.name.removeprefix("./"):m for m in archive.getmembers()}
+              status = archive.extractfile(members["var/lib/dpkg/status"]).read().decode()
+              packages = {}
+              for block in status.split("\n\n"):
+                  p = dict(x.split(": ",1) for x in block.splitlines() if ": " in x and not x.startswith(" "))
+                  if p.get("Status") == "install ok installed":
+                      key = (p["Package"],p["Architecture"])
+                      assert key not in packages, key
+                      packages[key] = p["Version"]
+              return members, packages
+          with tarfile.open(base) as old, tarfile.open(candidate) as new:
+              old_members, old_pkgs = inventory(old)
+              members, new_pkgs = inventory(new)
+              assert len(old_pkgs)==78
+              assert set(old_pkgs) <= set(new_pkgs), set(old_pkgs)-set(new_pkgs)
+              for k,v in old_pkgs.items():
+                  subprocess.run(["dpkg","--compare-versions",new_pkgs[k],"ge",v],check=True)
+              required = set("procps ca-certificates curl wget git openssh-client nano tree jq file zip unzip less htop fastfetch".split())
+              assert required <= {k[0] for k in new_pkgs}
+              assert all(k[1] in ("arm64","all") for k in new_pkgs)
+              links = {n for n,m in members.items() if m.issym()}
+              seen=set()
+              regular_bytes=0
+              # Use the same conservative archive policy as the existing bootstrap:
+              # no devices, FIFO, path traversal, symlink ancestors or setuid bits.
+              with output.open("xb") as raw, gzip.GzipFile(filename="",fileobj=raw,mode="wb",mtime=0,compresslevel=1) as gz, tarfile.open(fileobj=gz,mode="w|",format=tarfile.PAX_FORMAT) as out:
+                  for name,m in sorted(members.items(),key=lambda kv:(kv[1].issym(),kv[0])):
+                      if name in ("", ".", ".dockerenv"):
+                          continue
+                      p=PurePosixPath(name)
+                      assert not p.is_absolute() and ".." not in p.parts and str(p)==name, name
+                      assert name not in seen and not any(str(x) in links for x in p.parents),name
+                      seen.add(name)
+                      assert m.isfile() or m.isdir() or m.issym() or m.islnk(),name
+                      item=copy.copy(m)
+                      item.name=name
+                      item.pax_headers={}
+                      item.mode &= ~0o6000
+                      data=None
+                      if m.islnk():
+                          target=m.linkname.removeprefix("./")
+                          assert target in members and members[target].isfile(),(name,target)
+                          item.type=tarfile.REGTYPE
+                          item.linkname=""
+                          item.size=members[target].size
+                          data=new.extractfile(members[target])
+                      elif m.isfile():
+                          data=new.extractfile(m)
+                      if item.isfile():
+                          regular_bytes+=item.size
+                      out.addfile(item,data)
+              print("BASE_PACKAGES",len(old_pkgs),"CANDIDATE_PACKAGES",len(new_pkgs),"ADDED",len(set(new_pkgs)-set(old_pkgs)))
+              print("ARCHIVE_ENTRIES",len(seen),"REGULAR_BYTES",regular_bytes)
+          with tarfile.open(output) as check:
+              _, check_pkgs=inventory(check)
+              assert check_pkgs==new_pkgs
+          print("BASE_GZIP_BYTES",base.stat().st_size,"CANDIDATE_GZIP_BYTES",output.stat().st_size)
+          print("CANDIDATE_SHA256",hashlib.file_digest(output.open("rb"),"sha256").hexdigest())
+          print("EXCEEDS_CURRENT_40_MIB_GUARD",output.stat().st_size>40*1024*1024)
+          print("ELITE_ROOTFS_CANDIDATE_ARCHIVE_OK")
+          PY
+          # No APK build, signing, release, external upload or device operation.
+          # Candidate is ephemeral; retain only CI evidence until integration approval.
