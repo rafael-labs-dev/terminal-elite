@@ -17,6 +17,9 @@ end = source.index("if(f.key.isEmpty())", start)
 # Parse the static option pairs from the actual production launch contract.
 block = source[start:end]
 opts = re.findall(r'"-o","([^"]+)"', block)
+# UserKnownHostsFile is a Java concatenation; resolve the fixture home below.
+assert opts.count("UserKnownHostsFile=") == 1
+opts.remove("UserKnownHostsFile=")
 assert opts.count("StrictHostKeyChecking=ask") == 1
 assert "VerifyHostKeyDNS=no" in opts and "UpdateHostKeys=no" in opts
 assert "HashKnownHosts=yes" in opts and "GlobalKnownHostsFile=/dev/null" in opts
