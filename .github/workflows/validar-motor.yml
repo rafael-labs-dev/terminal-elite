@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      diagnostico_cursor:
+        description: "Comparar session_smoke intacto com JNI ON/OFF (sem assinatura)"
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -39,3 +44,40 @@ jobs:
             java -Xmx128m -Djava.library.path="$RUNNER_TEMP/elite-host" -cp "$out" "$klass"
           done
           java -Xmx12m -Djava.library.path="$RUNNER_TEMP/elite-host" -cp "$out" JniMemorySmoke
+
+  diagnostico-cursor:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostico_cursor
+    strategy:
+      fail-fast: false
+      matrix:
+        jni: ['ON','OFF']
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compilar a revisao intacta e medir repeticoes
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/elite-cursor-diagnostic"
+          cmake -S . -B "$out" -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DELITE_BUILD_JNI=${{ matrix.jni }}
+          cmake --build "$out" -j2
+          printf 'ELITE_CURSOR_DIAGNOSTIC revision=%s jni=%s\n' "$(git rev-parse HEAD)" "${{ matrix.jni }}"
+          uname -m
+          bash --version | head -n 1
+          clang --version | head -n 1
+          sha256sum tests/session_smoke.c native/elite_session.c native/elite_screen.c
+          failures=0
+          for i in $(seq 1 8); do
+            if ctest --test-dir "$out" --output-on-failure -R '^session_smoke$' >"$RUNNER_TEMP/elite-cursor-$i.log" 2>&1; then
+              echo "ELITE_CURSOR_REPETITION $i PASS"
+            else
+              failures=$((failures+1))
+              echo "ELITE_CURSOR_REPETITION $i FAIL"
+            fi
+            cat "$RUNNER_TEMP/elite-cursor-$i.log"
+          done
+          echo "ELITE_CURSOR_DIAGNOSTIC_RESULT failures=$failures total=8"
+          test "$failures" = 0
