@@ -19,43 +19,152 @@ static void drain(struct elite_session *s) {
     }
     assert(idle==3);
 }
-static void check_prompt(struct elite_session *s,unsigned step) {
-    const struct elite_screen *screen=elite_session_screen(s);
-    const struct elite_cell *cells=elite_screen_cells(screen);
-    const uint32_t expected[]={0x256d,0x2500,' ','T','e','r','m','i','n','a','l',' ',
-        'E','l','i','t','e',' ',0x25c6,' ','/','r','o','o','t'};
-    for(unsigned i=0;i<sizeof(expected)/sizeof(expected[0]);++i) {
-        if(cells[i].codepoint!=expected[i]) {
-            fprintf(stderr,"bash zoom step=%u cell=%u got=%x expected=%x rowinfo=%u\n",
-                step,i,cells[i].codepoint,expected[i],elite_screen_row_info(screen,0));
-            assert(cells[i].codepoint==expected[i]);
+#define PROMPT_HEADER "\033[96m╭─ \033[1;97mTerminal Elite \033[96m◆ \033[94m/root\033[0m"
+#define PROMPT_INPUT "\033[96m╰─ ⟫\033[0m "
+#define READLINE_ERASE "\r\033[K\r"
+
+enum { PROMPT_TEST_COLUMNS = 48 };
+static const unsigned zoom_widths[] = {40,32,24,18,14,10,14,18,24,32,40,48};
+
+static void check_prompt_row(const struct elite_screen *screen, unsigned row,
+                             const uint32_t *text, size_t length) {
+    const struct elite_cell *cells = elite_screen_cells(screen) + row * PROMPT_TEST_COLUMNS;
+    for (size_t col = 0; col < PROMPT_TEST_COLUMNS; ++col) {
+        uint32_t expected = col < length ? text[col] : ' ';
+        if (cells[col].codepoint != expected || cells[col].written != (col < length)) {
+            fprintf(stderr, "prompt row=%u col=%zu codepoint=%x expected=%x written=%u\n",
+                    row, col, cells[col].codepoint, expected, cells[col].written);
+            assert(cells[col].codepoint == expected && cells[col].written == (col < length));
         }
     }
-    unsigned row,col;elite_screen_cursor(screen,&row,&col);
-    assert(row==1&&col==5);
 }
+
+static void check_prompt(const struct elite_screen *screen, unsigned rows, unsigned input_row) {
+    static const uint32_t header[] = {0x256d,0x2500,' ','T','e','r','m','i','n','a','l',' ',
+        'E','l','i','t','e',' ',0x25c6,' ','/','r','o','o','t'};
+    static const uint32_t input[] = {0x2570,0x2500,' ',0x27eb,' '};
+    unsigned actual_rows, cols, row, col;
+    elite_screen_dimensions(screen, &actual_rows, &cols);
+    assert(actual_rows == rows && cols == PROMPT_TEST_COLUMNS);
+    assert(elite_screen_history_count(screen) == 0);
+    for (unsigned i = 0; i < input_row; ++i)
+        check_prompt_row(screen, i, header, sizeof(header) / sizeof(header[0]));
+    check_prompt_row(screen, input_row, input, sizeof(input) / sizeof(input[0]));
+    for (unsigned i = input_row + 1; i < rows; ++i)
+        check_prompt_row(screen, i, NULL, 0);
+    elite_screen_cursor(screen, &row, &col);
+    if (row != input_row || col != 5)
+        fprintf(stderr, "prompt cursor=%u,%u expected=%u,5\n", row, col, input_row);
+    assert(row == input_row && col == 5);
+}
+
+static void wait_for_redraw(struct elite_session *session, uint64_t previous_bytes) {
+    for (unsigned i = 0; i < 20; ++i) {
+        enum elite_session_event event = elite_session_poll(session, 20);
+        assert(event == ELITE_SESSION_IDLE || event == ELITE_SESSION_OUTPUT);
+        if (elite_session_geometry(session).output_bytes > previous_bytes) {
+            drain(session);
+            return;
+        }
+    }
+    fprintf(stderr, "Bash did not redraw after SIGWINCH\n");
+    assert(elite_session_geometry(session).output_bytes > previous_bytes);
+}
+
 static void bash_zoom(void) {
-    char *const args[]={"bash","--noprofile","--norc","-i",NULL};
-    char *const env[]={"PATH=/usr/bin:/bin","HOME=/","HISTFILE=/dev/null",
+    char *const args[] = {"bash","--noprofile","--norc","-i",NULL};
+    /* The header is stable output. Readline owns the colored input line and
+     * redraws it on real SIGWINCHs. The multiline redraw is replayed below. */
+    char *const env[] = {"PATH=/usr/bin:/bin","HOME=/","HISTFILE=/dev/null","INPUTRC=/dev/null",
         "LANG=C.UTF-8","TERM=xterm-256color","COLORTERM=truecolor",
-        "PS1=\\[\\e[96m\\]╭─ \\[\\e[1;97m\\]Terminal Elite \\[\\e[96m\\]◆ \\[\\e[94m\\]/root\\[\\e[0m\\]\\n\\[\\e[96m\\]╰─ ⟫\\[\\e[0m\\] ",NULL};
-    struct elite_session *s=elite_session_start("/bin/bash",args,env,"/",24,80);
-    assert(s);drain(s);
-    assert(elite_session_resize(s,32,48)==0);drain(s);check_prompt(s,0);
-    const unsigned widths[]={40,32,24,18,14,10,14,18,24,32,40,48};
-    for(unsigned cycle=0;cycle<2;++cycle) {
-        for(unsigned i=0;i<sizeof(widths)/sizeof(widths[0]);++i) {
-            assert(elite_session_resize(s,9+widths[i]/2,widths[i])==0);
-            if(!cycle)drain(s);
-            else {
-                enum elite_session_event e=elite_session_poll(s,0);
-                assert(e==ELITE_SESSION_IDLE||e==ELITE_SESSION_OUTPUT);
+        "PROMPT_COMMAND=unset PROMPT_COMMAND; printf '%s\\n' '" PROMPT_HEADER "'",
+        "PS1=\\[\\e[96m\\]╰─ ⟫\\[\\e[0m\\] ",NULL};
+    struct elite_session *s = elite_session_start("/bin/bash",args,env,"/",24,80);
+    assert(s);
+    drain(s);
+    uint64_t bytes = elite_session_geometry(s).output_bytes;
+    assert(elite_session_resize(s,32,48) == 0);
+    wait_for_redraw(s, bytes);
+    check_prompt(elite_session_screen(s), 32, 1);
+    for (unsigned cycle = 0; cycle < 2; ++cycle) {
+        for (unsigned i = 0; i < sizeof(zoom_widths) / sizeof(zoom_widths[0]); ++i) {
+            unsigned cols = zoom_widths[i];
+            bytes = elite_session_geometry(s).output_bytes;
+            assert(elite_session_resize(s,9 + cols / 2,cols) == 0);
+            if (cycle == 0) {
+                wait_for_redraw(s, bytes);
+            } else {
+                enum elite_session_event event = elite_session_poll(s,0);
+                assert(event == ELITE_SESSION_IDLE || event == ELITE_SESSION_OUTPUT);
             }
         }
-        drain(s);check_prompt(s,cycle+1);
+        drain(s);
+        check_prompt(elite_session_screen(s), 33, 1);
     }
     elite_session_destroy(s);
-    puts("Bash PTY zoom: complete prompt and cursor restored.");
+    puts("Bash PTY zoom: complete transcript and exact cursor verified.");
+}
+
+static void feed_prompt(struct elite_screen *screen, const char *bytes) {
+    elite_screen_feed(screen, (const uint8_t *)bytes, strlen(bytes));
+}
+
+static struct elite_screen *resize_prompt(struct elite_screen *screen, unsigned rows,
+                                         unsigned cols) {
+    struct elite_screen *next = elite_screen_resize_copy(screen, rows, cols);
+    assert(next);
+    elite_screen_destroy(screen);
+    return next;
+}
+
+static struct elite_screen *replay_bash_zoom(bool full_redraw) {
+    struct elite_screen *screen = elite_screen_create(24, 80);
+    assert(screen);
+    feed_prompt(screen, "\033[?2004h" PROMPT_HEADER "\r\r\n" PROMPT_INPUT);
+    screen = resize_prompt(screen, 32, 48);
+    feed_prompt(screen, READLINE_ERASE PROMPT_INPUT);
+    for (unsigned cycle = 0; cycle < 2; ++cycle) {
+        for (unsigned i = 0; i < sizeof(zoom_widths) / sizeof(zoom_widths[0]); ++i) {
+            unsigned cols = zoom_widths[i];
+            screen = resize_prompt(screen, 9 + cols / 2, cols);
+            if (cycle == 0 || i == 2 || cols == 48)
+                feed_prompt(screen, READLINE_ERASE PROMPT_INPUT);
+            if (cycle == 1 && cols == 10)
+                feed_prompt(screen, full_redraw ? READLINE_ERASE PROMPT_HEADER "\r\r\n" PROMPT_INPUT
+                                                : READLINE_ERASE PROMPT_INPUT);
+        }
+    }
+    return screen;
+}
+
+static void compare_prompt_rows(const struct elite_screen *a, unsigned row_a,
+                                const struct elite_screen *b, unsigned row_b) {
+    const struct elite_cell *left = elite_screen_cells(a) + row_a * PROMPT_TEST_COLUMNS;
+    const struct elite_cell *right = elite_screen_cells(b) + row_b * PROMPT_TEST_COLUMNS;
+    assert(elite_screen_row_info(a, row_a) == elite_screen_row_info(b, row_b));
+    for (unsigned col = 0; col < PROMPT_TEST_COLUMNS; ++col) {
+        const struct elite_cell *x = left + col, *y = right + col;
+        assert(x->codepoint == y->codepoint && x->width == y->width && x->written == y->written);
+        assert(x->foreground == y->foreground && x->background == y->background &&
+               x->attributes == y->attributes);
+        assert(x->mark_count == y->mark_count &&
+               memcmp(x->marks, y->marks, x->mark_count * sizeof(x->marks[0])) == 0);
+    }
+}
+
+/* At 10 columns Readline can send either the input line or the full prompt.
+ * Replay the observed bytes and verify both exact layouts independently. */
+static void readline_prompt_replay(void) {
+    struct elite_screen *line = replay_bash_zoom(false);
+    struct elite_screen *full = replay_bash_zoom(true);
+    check_prompt(line, 33, 1);
+    check_prompt(full, 33, 2);
+    compare_prompt_rows(line, 0, full, 0);
+    compare_prompt_rows(line, 0, full, 1);
+    compare_prompt_rows(line, 1, full, 2);
+    elite_screen_destroy(full);
+    elite_screen_destroy(line);
+    puts("Readline replay: tail-only cursor 1,5; full redraw cursor 2,5; cells and row metadata verified.");
 }
 
 /* Two independent real PTYs: one redraws progress like npm, the
@@ -421,6 +530,7 @@ int main(void) {
     assert(cells[2].codepoint==' ');
     elite_session_destroy(session);
     bash_zoom();
+    readline_prompt_replay();
     progress_resize_transaction();
     unrelated_cursor_save();
     idle_cursor_save();
