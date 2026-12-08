@@ -70,14 +70,22 @@ public final class DebianConnections {
         require(h.getCanonicalFile().equals(h),"Diretório pessoal inválido");
         require(ssh.getCanonicalFile().equals(ssh),"Diretório SSH simbólico não permitido");
         if(!ssh.exists())account.run(identity,home,15,null,false,"/bin/mkdir","-m","0700",home+"/.ssh");
-        require(ssh.isDirectory(),"Diretório SSH inválido");
-        require(known.getCanonicalFile().equals(known)&&(!known.exists()||known.isFile()),"Arquivo de confiança inválido");
+        require(Files.isDirectory(ssh.toPath(),LinkOption.NOFOLLOW_LINKS)&&ssh.getCanonicalFile().equals(ssh),"Diretório SSH inválido");
+        require(known.getCanonicalFile().equals(known),"Arquivo de confiança inválido");
         // Restrict managed SSH directory and trust file, do not modify other files.
         require(account.run(identity,home,15,null,false,"/usr/bin/stat","-c","%a",home+"/.ssh").trim().equals("700"),"Proteja ~/.ssh com chmod 700 antes de conectar");
-        if(known.exists())account.run(identity,home,15,null,false,"/bin/chmod","0600",home+"/.ssh/elite_known_hosts");
+        // Never chmod or replace an existing trust file: a hard link could
+        // change another user's file. Reject ambiguous or unsafe metadata.
+        Path trust=known.toPath();
+        if(!Files.notExists(trust,LinkOption.NOFOLLOW_LINKS)){
+            require(Files.isRegularFile(trust,LinkOption.NOFOLLOW_LINKS),"Arquivo de confiança inválido");
+            String metadata=account.run(identity,home,15,null,false,"/usr/bin/stat","-c","%a:%h",home+"/.ssh/elite_known_hosts").trim();
+            require(metadata.equals("600:1"),"Proteja elite_known_hosts com modo 600 e sem links físicos antes de conectar");
+            require(Files.isRegularFile(trust,LinkOption.NOFOLLOW_LINKS)&&known.getCanonicalFile().equals(known),"Arquivo de confiança alterado");
+        }
         List<String> args=new ArrayList<>();
         Collections.addAll(args,f.sftp?"/usr/bin/sftp":"/usr/bin/ssh","-F","/dev/null",
-            "-o","StrictHostKeyChecking=ask","-o","UpdateHostKeys=no","-o","HashKnownHosts=yes",
+            "-o","StrictHostKeyChecking=ask","-o","UpdateHostKeys=no","-o","HashKnownHosts=yes","-o","VerifyHostKeyDNS=no",
             "-o","UserKnownHostsFile="+home+"/.ssh/elite_known_hosts","-o","GlobalKnownHostsFile=/dev/null",
             "-o","IdentityAgent=none","-o","IdentitiesOnly=yes","-o","AddKeysToAgent=no",
             "-o","ForwardAgent=no","-o","ForwardX11=no","-o","ClearAllForwardings=yes",
@@ -86,7 +94,7 @@ public final class DebianConnections {
         if(f.key.isEmpty())Collections.addAll(args,"-o","PubkeyAuthentication=no","-o","PreferredAuthentications=password,keyboard-interactive");
         else{
             File key=new File(ssh,f.key);
-            require(key.getCanonicalFile().equals(key)&&key.isFile(),"Chave privada não encontrada no diretório ~/.ssh");
+            require(key.getCanonicalFile().equals(key)&&Files.isRegularFile(key.toPath(),LinkOption.NOFOLLOW_LINKS),"Chave privada não encontrada no diretório ~/.ssh");
             String mode=account.run(identity,home,15,null,false,"/usr/bin/stat","-c","%a",home+"/.ssh/"+f.key).trim();
             require(mode.equals("600")||mode.equals("400"),"Proteja a chave privada com chmod 600 ou 400 antes de conectar");
             Collections.addAll(args,"-o","PreferredAuthentications=publickey","-i",home+"/.ssh/"+f.key);

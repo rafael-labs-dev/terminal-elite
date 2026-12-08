@@ -9,6 +9,8 @@ on:
       - 'android/java/com/terminal/elite/debian/DebianPackageJournal.java'
       - 'android/java/com/terminal/elite/debian/DebianPackages.java'
       - 'android/java/com/terminal/elite/debian/DebianAccount.java'
+      - 'android/java/com/terminal/elite/debian/DebianConnections.java'
+      - 'android/debiantest/java/com/terminal/elite/debian/RemoteClientInstrumentation.java'
       - 'android/debiantest/java/com/terminal/elite/debian/test/DebianTestApplication.java'
       - 'android/java/com/terminal/elite/product/PackageCatalogDialog.java'
       - 'android/java/com/terminal/elite/product/BlackNeonScreen.java'

@@ -95,8 +95,30 @@ public final class RemoteClientInstrumentation extends Instrumentation {
             a.run(id,home,15,null,false,"/bin/chmod","0644",home+"/.ssh/"+key);
             try{store.launch(f);throw new AssertionError("Unsafe key accepted");}catch(IOException expected){}
             a.run(id,home,15,null,false,"/bin/chmod","0600",home+"/.ssh/"+key);
-            phase="first host";
+            phase="unsafe trust metadata";
             ownKnown=true;
+            // Only synthetic files in this disposable audit profile.
+            Path fixture=ssh.resolve("elite_trust_fixture_"+suffix);
+            cleanup.add(fixture);
+            byte[] marker="fixture-not-a-key\n".getBytes(StandardCharsets.US_ASCII);
+            Files.write(fixture,marker,StandardOpenOption.CREATE_NEW);
+            a.run(id,home,15,null,false,"/bin/chmod","0644",home+"/.ssh/"+fixture.getFileName());
+            Files.createLink(known,fixture);
+            try{store.launch(f);throw new AssertionError("Hard-linked trust accepted");}catch(IOException expected){}
+            check(Arrays.equals(marker,Files.readAllBytes(fixture)),"Linked fixture changed");
+            check(a.run(id,home,15,null,false,"/usr/bin/stat","-c","%a",home+"/.ssh/"+fixture.getFileName()).trim().equals("644"),"Linked fixture mode changed");
+            Files.delete(known);
+            Files.createSymbolicLink(known,fixture.getFileName());
+            try{store.launch(f);throw new AssertionError("Symbolic trust accepted");}catch(IOException expected){}
+            Files.delete(known);
+            Files.write(known,marker,StandardOpenOption.CREATE_NEW);
+            a.run(id,home,15,null,false,"/bin/chmod","0644",home+"/.ssh/elite_known_hosts");
+            try{store.launch(f);throw new AssertionError("Unsafe trust mode accepted");}catch(IOException expected){}
+            check(Arrays.equals(marker,Files.readAllBytes(known)),"Unsafe trust content changed");
+            check(a.run(id,home,15,null,false,"/usr/bin/stat","-c","%a",home+"/.ssh/elite_known_hosts").trim().equals("644"),"Unsafe trust mode changed");
+            Files.delete(known);
+            out.putString("trust_metadata","ELITE_SSH_TRUST_NO_MUTATION_GUARDS_OK");
+            phase="first host";
             SessionRegistry.Entry session=app.connect(f);
             check(app.sessionKind(session).contains("SSH"),"Wrong session context");
             waitText(session.controller(),"Are you sure you want to continue connecting");
