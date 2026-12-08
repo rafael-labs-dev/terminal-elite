@@ -12,6 +12,7 @@ import re
 import subprocess
 import sys
 import time
+import threading
 
 image, java, report_path = sys.argv[1:4]
 mode = sys.argv[4] if len(sys.argv)==5 else 'reference'
@@ -187,6 +188,67 @@ def acquire(targets):
     guest("apt-get", "clean")
     guest("/usr/bin/env", "DEBIAN_FRONTEND=noninteractive", *safe_install,
           "--download-only", "install", *targets, timeout=240)
+    return archives()
+
+def allocated_bytes(path):
+    # Allocated blocks in the merged guest view, excluding other mounts.
+    # This is not the host overlay's physical allocation or Android storage.
+    output = guest("du", "-s", "-x", "-B1", "--", path, timeout=30)
+    return int(output.split()[0])
+
+def measure_storage(action, label):
+    samples = []
+    failures = []
+    done = threading.Event()
+    start = time.monotonic()
+    def sample():
+        t = time.monotonic()
+        try:
+            size = allocated_bytes("/")
+            samples.append({"seconds":round(t-start,3),"allocated_bytes":size})
+        except (RuntimeError, subprocess.TimeoutExpired, ValueError) as exc:
+            # Concurrent package changes may remove a file while du scans it.
+            failures.append(str(exc)[-400:])
+    def monitor():
+        while not done.wait(2):
+            sample()
+    sample()
+    assert samples, "initial storage sample unavailable"
+    thread = threading.Thread(target=monitor, daemon=True)
+    thread.start()
+    try:
+        value = action()
+    finally:
+        done.set()
+        thread.join(35)
+        assert not thread.is_alive(), "storage sampler failed to stop"
+    sample()
+    assert len(samples)>=2, "insufficient storage samples"
+    initial = samples[0]["allocated_bytes"]
+    peak = max(x["allocated_bytes"] for x in samples)
+    final = samples[-1]["allocated_bytes"]
+    result = {"scope":"allocated blocks in merged guest root; excludes other mounts",
+              "sampling_interval_seconds":2,"initial_bytes":initial,
+              "observed_peak_bytes":peak,"observed_peak_delta_bytes":peak-initial,
+              "final_bytes":final,"samples":samples,"failed_samples":len(failures),
+              "sample_errors":failures,
+              "limitations":"Sampled lower bound, not continuous peak, host overlay allocation, or Android free-space guarantee"}
+    print("ELITE_PROFILE_STORAGE_SAMPLE",label,initial,peak,final,len(samples),len(failures),flush=True)
+    return value,result
+
+def trim_cache_for_profile(names):
+    # Only remove unused archives from this disposable standalone child.
+    # Keep the plan's exact identities already verified in the parent.
+    guest("/bin/sh","-ec",'''
+        for archive in /var/cache/apt/archives/*.deb; do
+            test -f "$archive" || continue
+            name=$(dpkg-deb -f "$archive" Package)
+            case " $* " in
+                *" $name "*) ;;
+                *) rm -- "$archive";;
+            esac
+        done
+    ''',"elite-cache",*sorted(names),timeout=120)
     return archives()
 
 def transaction(targets):
@@ -395,7 +457,10 @@ def verify_standalone(snapshot, plans, before, cached):
             pins = dict(plan["requested_versions"])
             pins.update({n:x["version"] for n,x in expected.items()})
             targets = [n+"="+v for n,v in sorted(pins.items())]
-            elapsed = transaction(targets)
+            selected_cache = trim_cache_for_profile(expected)
+            assert selected_cache == {n:cached[n] for n in expected}, "standalone cache mismatch"
+            cache_bytes = allocated_bytes("/var/cache/apt/archives")
+            elapsed, storage = measure_storage(lambda: transaction(targets),profile["id"])
             after = installed()
             versions = {n:x["version"] for n,x in before.items()}
             versions.update({n:x["version"] for n,x in expected.items()})
@@ -408,6 +473,8 @@ def verify_standalone(snapshot, plans, before, cached):
             result["installed_packages"] = len(after)
             result["install_seconds"] = elapsed
             result["archive_count"] = len(expected)
+            result["cache_allocated_bytes_before_install"] = cache_bytes
+            result["storage"] = storage
             # A fixture with exactly one newly introduced optional package is
             # the only case in which we demonstrate actual profile removal.
             # This is not an ownership mechanism or bulk removal feature.
@@ -447,7 +514,7 @@ def exercise(combined, before, plans):
     pins.update({n:p["version"] for n,p in expected.items()})
     targets = [n+"="+v for n,v in sorted(pins.items())]
     t = time.monotonic()
-    actual = acquire(targets)
+    actual, download_storage = measure_storage(lambda: acquire(targets),"combined-download")
     download_seconds = round(time.monotonic()-t,3)
     assert actual == {n:(p["version"],p["architecture"],p["index_sha256"],p["download_bytes"])
                       for n,p in expected.items()}, "resolved archive identities/hashes differ"
@@ -457,7 +524,7 @@ def exercise(combined, before, plans):
     profile_snapshot = docker("commit",cid,timeout=180).strip()
     # Disconnection enforces offline package configuration and all smoke tests.
     docker("network", "disconnect", "bridge", cid)
-    elapsed = transaction(targets)
+    elapsed, install_storage = measure_storage(lambda: transaction(targets),"combined-install")
     after = installed()
     expected_versions = {n:p["version"] for n,p in before.items()}
     expected_versions.update({n:p["version"] for n,p in expected.items()})
@@ -493,6 +560,8 @@ def exercise(combined, before, plans):
     return {"scope":"native ARM64 Docker, disconnected network, non-root tool execution",
             "archives_verified":len(actual),"download_bytes":sum(x[3] for x in actual.values()),
             "download_seconds":download_seconds,"install_seconds":elapsed,
+            "download_storage":download_storage,"install_storage":install_storage,
+            "observed_combined_peak_delta_bytes":max(download_storage["observed_peak_bytes"],install_storage["observed_peak_bytes"])-download_storage["initial_bytes"],
             "installed_packages":len(after),"installed_delta_kib":sum(x["installed_kib"] for x in after.values())-sum(x["installed_kib"] for x in before.values()),
             "kernel_page_bytes":int(guest("getconf","PAGESIZE").strip()),"elf_samples":elf,
             "copyright_sha256":copyright,"smokes":results,"standalone":standalone}
@@ -535,7 +604,7 @@ try:
         report["limitations"] = ["Candidate package inventory reconstructed, not byte-identical rootfs",
                                  "Native Linux is not Android/PRoot or 16 KiB runtime proof",
                                  "Generic ss Netlink query failed in E308; TCP/UDP loopback and local DNS tested separately",
-                                 "Installed-Size is metadata, not peak disk consumption",
+                                 "Installed-Size is metadata; measured peaks are sampled lower bounds in native Linux only",
                                  "No user profile or production image changed"]
         report["exercise"] = exercise(combined_result,before,results)
     pathlib.Path(report_path).write_text(json.dumps(report, indent=2, sort_keys=True)+"\n")
