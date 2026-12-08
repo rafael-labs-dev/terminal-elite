@@ -28,6 +28,14 @@ assert '"UserKnownHostsFile="+home+"/.ssh/elite_known_hosts"' in block
 assert '"PreferredAuthentications=publickey","-i",home+"/.ssh/"+f.key' in source
 assert 'metadata.equals("600:1")||metadata.equals("644:1")' in source and 'Files.isRegularFile(trust,LinkOption.NOFOLLOW_LINKS)' in source
 assert '"/bin/chmod","0600",home+"/.ssh/elite_known_hosts"' not in source
+server_source=(root / "android/java/com/terminal/elite/debian/DebianRemote.java").read_text()
+forward_line=re.search(r'"\s*(DisableForwarding yes\\n[^"]+)"',server_source)
+assert forward_line is not None, "Missing managed forwarding policy"
+forward_policy=forward_line.group(1).replace("\\n","\n")
+assert set(forward_policy.splitlines())=={
+    "DisableForwarding yes","AllowStreamLocalForwarding no","AllowTcpForwarding no",
+    "AllowAgentForwarding no","X11Forwarding no","PermitTunnel no","GatewayPorts no"}
+
 
 def run(*args, timeout=45):
     p = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
@@ -128,14 +136,12 @@ KbdInteractiveAuthentication no
 PermitEmptyPasswords no
 UsePAM no
 StrictModes yes
-AllowTcpForwarding no
-AllowAgentForwarding no
-X11Forwarding no
 Subsystem sftp internal-sftp
 CONF
+        printf '%s' "$1" >>/tmp/elite-fixture-sshd.conf
         /usr/sbin/sshd -t -f /tmp/elite-fixture-sshd.conf
         /usr/sbin/sshd -f /tmp/elite-fixture-sshd.conf
-    ''')
+    ''',"elite-sshd-fixture",forward_policy)
     fingerprint = guest("ssh-keygen", "-lf", "/tmp/elite-fixture-host.pub").decode().split()[1]
     known = "/home/elite-client/.ssh/elite_known_hosts"
     endpoint = "elite-peer@127.0.0.1"
@@ -182,6 +188,27 @@ CONF
     guest("/bin/sh", "-ec", "test ! -e /home/elite-peer/fixture")
     assert guest("cat", known, user="elite-client") == trusted
     print("ELITE_SFTP_PINNED_ROUNDTRIP_OK", flush=True)
+    # Verify the server's effective policy, then exercise denied requests on
+    # the isolated peer. Never target a real host/socket or expose a port.
+    effective=guest("/usr/sbin/sshd","-T","-f","/tmp/elite-fixture-sshd.conf").decode().splitlines()
+    for directive in ("disableforwarding yes","allowstreamlocalforwarding no",
+                      "allowtcpforwarding no","allowagentforwarding no",
+                      "x11forwarding no","permittunnel no"):
+        assert directive in effective, directive
+    deny_args=ssh_args()
+    index=deny_args.index("ClearAllForwardings=yes")
+    deny_args[index]="ClearAllForwardings=no"
+    for label,request in [
+        ("tcp","127.0.0.1:2223:127.0.0.1:2222"),
+        ("streamlocal","/tmp/elite-denied-forward.sock:/tmp/elite-nonexistent.sock")]:
+        denied=subprocess.run(["docker","exec","--user","elite-client",cid,
+                               *deny_args,"-o","BatchMode=yes","-o","ExitOnForwardFailure=yes",
+                               "-N","-R",request,"--",endpoint],
+                              stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=15)
+        assert denied.returncode==255 and b"remote port forwarding failed" in denied.stdout.lower(), denied.stdout[-1500:]
+        print("ELITE_SSH_SERVER_FORWARDING_DENIED",label,flush=True)
+    guest("/bin/sh","-ec","test ! -e /tmp/elite-denied-forward.sock")
+    assert guest("cat",known,user="elite-client")==trusted
     print("ELITE_SSH_NATIVE_TRUST_REFERENCE_OK", flush=True)
 finally:
     run("docker", "rm", "-f", cid)

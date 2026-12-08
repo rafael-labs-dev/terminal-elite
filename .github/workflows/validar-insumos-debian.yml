@@ -10,6 +10,7 @@ on:
       - 'android/java/com/terminal/elite/debian/DebianPackages.java'
       - 'android/java/com/terminal/elite/debian/DebianAccount.java'
       - 'android/java/com/terminal/elite/debian/DebianConnections.java'
+      - 'android/java/com/terminal/elite/debian/DebianRemote.java'
       - 'android/debiantest/java/com/terminal/elite/debian/RemoteClientInstrumentation.java'
       - 'tests/validar-confianca-ssh.py'
       - 'android/debiantest/java/com/terminal/elite/debian/test/DebianTestApplication.java'

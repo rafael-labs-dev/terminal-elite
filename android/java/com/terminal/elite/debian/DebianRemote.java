@@ -168,7 +168,7 @@ public final class DebianRemote {
             +"PermitRootLogin no\nAllowUsers "+profile.name+(o.local?"@"+a.cidr:"")+"\n"
             +"PasswordAuthentication "+(o.keyOnly?"no":"yes")+"\nPubkeyAuthentication "+(o.keyOnly?"yes":"no")+"\nKbdInteractiveAuthentication no\nUsePAM no\n"
             +"AuthorizedKeysFile /etc/ssh/elite_authorized_keys\nPermitEmptyPasswords no\n"
-            +"AllowTcpForwarding no\nAllowAgentForwarding no\nX11Forwarding no\nPermitTunnel no\nGatewayPorts no\n"
+            +"DisableForwarding yes\nAllowStreamLocalForwarding no\nAllowTcpForwarding no\nAllowAgentForwarding no\nX11Forwarding no\nPermitTunnel no\nGatewayPorts no\n"
             +"LoginGraceTime 30\nMaxAuthTries 3\nSubsystem sftp internal-sftp\nPidFile /run/elite-sshd.pid\n";
         write(target("etc/ssh/elite_sshd_config"),content,"0600");
         account.root(20,"/usr/sbin/sshd","-t","-f","/etc/ssh/elite_sshd_config");
