@@ -17,6 +17,41 @@ def require(ok, msg):
 def safe(name):
     p=PurePosixPath(name)
     return not p.is_absolute() and ".." not in p.parts and "\\" not in name
+def verify_exposure(root, app, pkg):
+    # Review and audit share the runtime manifest. An audit build may contain
+    # instrumentation, but the official identity never may.
+    if pkg not in ("com.terminal.elite", "com.terminal.elite.debian.audit"):
+        return
+    expected_permissions={
+        "android.permission."+name for name in (
+            "RECEIVE_BOOT_COMPLETED","FOREGROUND_SERVICE","INTERNET",
+            "ACCESS_NETWORK_STATE","POST_NOTIFICATIONS","WAKE_LOCK",
+            "MANAGE_EXTERNAL_STORAGE","FOREGROUND_SERVICE_SPECIAL_USE",
+            "REQUEST_INSTALL_PACKAGES")
+    } | {pkg+".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"}
+    permissions=[n.get(A+"name") for n in root.findall("uses-permission")]
+    require(len(permissions)==len(expected_permissions) and set(permissions)==expected_permissions,
+            "Unexpected Android permission exposure")
+    declarations=root.findall("permission")
+    require(len(declarations)==1 and declarations[0].get(A+"name")==pkg+".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+            and declarations[0].get(A+"protectionLevel")=="signature", "Unexpected custom permission")
+    require(app.get(A+"allowBackup")=="false" and app.get(A+"debuggable","false")=="false",
+            "Backup/debug policy changed")
+    if pkg=="com.terminal.elite":
+        require(root.get(A+"sharedUserId")==pkg and not root.findall("instrumentation"),
+                "Official identity or instrumentation policy changed")
+    components=[n for n in app if n.tag in ("activity","activity-alias","service","receiver","provider")]
+    names=[n.get(A+"name") for n in components]
+    require(len(set(names))==len(names) and None not in names,"Duplicate/unnamed Android component")
+    require(all(n.get(A+"exported") in ("true","false") for n in components),"Missing explicit exported policy")
+    exported={(n.tag,n.get(A+"name"),n.get(A+"permission")) for n in components if n.get(A+"exported")=="true"}
+    require(exported=={
+        ("activity","com.terminal.elite.debian.test.DebianTestActivity",None),
+        ("service","androidx.work.impl.background.systemjob.SystemJobService","android.permission.BIND_JOB_SERVICE")
+    },"Unexpected exported Android component")
+    require(not any(n.tag in ("provider","activity-alias") for n in components),"Unexpected provider or alias")
+    print("ELITE_ANDROID_MANIFEST_EXPOSURE_OK",pkg,len(permissions),len(components),flush=True)
+
 def unpack(source, output, manifest):
     records=json.loads(Path("docs/insumos/workmanager-dependencias.json").read_text())
     output.mkdir()
@@ -88,6 +123,7 @@ def unpack(source, output, manifest):
         dst=output/"stage"/name;dst.parent.mkdir(parents=True,exist_ok=True)
         dst.write_text("\n".join(sorted(lines))+"\n")
     (output/"packages.txt").write_text(":".join(sorted(namespaces)))
+    verify_exposure(root, app, pkg)
     E.ElementTree(root).write(manifest,encoding="utf-8",xml_declaration=True)
     print("ELITE_WORKMANAGER_RUNTIME_PINNED",len(records),len(classes))
 if __name__=="__main__":
