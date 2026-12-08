@@ -80,7 +80,7 @@ public final class DebianConnections {
         if(!Files.notExists(trust,LinkOption.NOFOLLOW_LINKS)){
             require(Files.isRegularFile(trust,LinkOption.NOFOLLOW_LINKS),"Arquivo de confiança inválido");
             String metadata=account.run(identity,home,15,null,false,"/usr/bin/stat","-c","%a:%h",home+"/.ssh/elite_known_hosts").trim();
-            require(metadata.equals("600:1"),"Proteja elite_known_hosts com modo 600 e sem links físicos antes de conectar");
+            require(metadata.equals("600:1")||metadata.equals("644:1"),"Proteja elite_known_hosts com modo 600 ou 644 e sem links físicos antes de conectar");
             require(Files.isRegularFile(trust,LinkOption.NOFOLLOW_LINKS)&&known.getCanonicalFile().equals(known),"Arquivo de confiança alterado");
         }
         List<String> args=new ArrayList<>();

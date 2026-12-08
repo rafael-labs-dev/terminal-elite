@@ -18,6 +18,7 @@ on:
       - 'android/debiantest/java/com/terminal/elite/debian/test/DebianTestActivity.java'
       - 'scripts/reconstruir-rootfs-debian.py'
       - 'scripts/build-debian-pty-probe.sh'
+      - 'scripts/preparar-workmanager.py'
       - 'scripts/obter-insumos-debian.py'
       - 'scripts/debian-native/**'
       - 'docs/insumos/workmanager-dependencias.json'

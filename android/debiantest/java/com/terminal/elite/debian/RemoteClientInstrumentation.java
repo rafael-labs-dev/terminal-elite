@@ -117,10 +117,14 @@ public final class RemoteClientInstrumentation extends Instrumentation {
             try{store.launch(f);throw new AssertionError("Symbolic trust accepted");}catch(IOException expected){}
             Files.delete(known);
             Files.write(known,marker,StandardOpenOption.CREATE_NEW);
-            a.run(id,home,15,null,false,"/bin/chmod","0644",home+"/.ssh/elite_known_hosts");
+            a.run(id,home,15,null,false,"/bin/chmod","0664",home+"/.ssh/elite_known_hosts");
             try{store.launch(f);throw new AssertionError("Unsafe trust mode accepted");}catch(IOException expected){}
             check(Arrays.equals(marker,Files.readAllBytes(known)),"Unsafe trust content changed");
-            check(a.run(id,home,15,null,false,"/usr/bin/stat","-c","%a",home+"/.ssh/elite_known_hosts").trim().equals("644"),"Unsafe trust mode changed");
+            check(a.run(id,home,15,null,false,"/usr/bin/stat","-c","%a",home+"/.ssh/elite_known_hosts").trim().equals("664"),"Unsafe trust mode changed");
+            a.run(id,home,15,null,false,"/bin/chmod","0644",home+"/.ssh/elite_known_hosts");
+            store.launch(f);
+            check(Arrays.equals(marker,Files.readAllBytes(known)),"Safe trust content changed");
+            check(a.run(id,home,15,null,false,"/usr/bin/stat","-c","%a",home+"/.ssh/elite_known_hosts").trim().equals("644"),"Safe trust mode changed");
             Files.delete(known);
             out.putString("trust_metadata","ELITE_SSH_TRUST_NO_MUTATION_GUARDS_OK");
             phase="first host";

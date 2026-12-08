@@ -26,7 +26,7 @@ assert "HashKnownHosts=yes" in opts and "GlobalKnownHostsFile=/dev/null" in opts
 assert '"-F","/dev/null"' in block
 assert '"UserKnownHostsFile="+home+"/.ssh/elite_known_hosts"' in block
 assert '"PreferredAuthentications=publickey","-i",home+"/.ssh/"+f.key' in source
-assert 'metadata.equals("600:1")' in source and 'Files.isRegularFile(trust,LinkOption.NOFOLLOW_LINKS)' in source
+assert 'metadata.equals("600:1")||metadata.equals("644:1")' in source and 'Files.isRegularFile(trust,LinkOption.NOFOLLOW_LINKS)' in source
 assert '"/bin/chmod","0600",home+"/.ssh/elite_known_hosts"' not in source
 
 def run(*args, timeout=45):
@@ -149,7 +149,10 @@ CONF
     assert code == 0 and b"ELITE_SSH_FIXTURE_OK" in out, out[-1200:]
     trusted = guest("cat", known, user="elite-client")
     assert trusted.startswith(b"|1|") and b"127.0.0.1" not in trusted
-    assert guest("stat", "-c", "%a:%h", known, user="elite-client").strip() == b"600:1"
+    metadata = guest("stat", "-c", "%a:%h", known, user="elite-client").strip()
+    print("ELITE_SSH_NATIVE_TRUST_METADATA", metadata.decode(), flush=True)
+    assert metadata in (b"600:1", b"644:1"), metadata
+    assert guest("stat", "-c", "%a", "/home/elite-client/.ssh", user="elite-client").strip() == b"700"
     print("ELITE_SSH_TOFU_FINGERPRINT_HASHED_TRUST_OK", flush=True)
     code, out = interactive(command)
     assert code == 0 and b"Are you sure" not in out and b"ELITE_SSH_FIXTURE_OK" in out
