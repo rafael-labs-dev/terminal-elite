@@ -69,6 +69,16 @@ assert "if(host.mayCloseSession(e)&&sessions.remove(e.id()))" in screen
 notification=section(activity,"private void endFromNotification()","private void requestNotificationPermission()")
 assert notification.index("owner.endSessionsFromNotification();") < notification.index("finishAndRemoveTask()")
 assert "catch(IOException|RuntimeException e)" in notification and "return;}" in notification
+assert "host.closesExitedShell(entry)&&host.mayCloseSession(entry)" in screen
+capacity=section(screen,"private boolean sessionsAtCapacity()","private void nameDialog(")
+assert "occupiedSlots()>=SessionRegistry.MAX_SESSIONS" in capacity
+assert "entry.controller().isTerminated()" in capacity
+assert "sessions.occupiedSlots()-entries.size()" in capacity
+assert 'setPositiveButton("Gerenciar sessões",(d,w)->openDrawer())' in capacity
+assert "registry.remove(" not in capacity and "sessions.remove(" not in capacity
+assert capacity.index("if(sessionsAtCapacity())") < capacity.index("host.create(name)")
+assert "if(owner.sessions().occupiedSlots()>=SessionRegistry.MAX_SESSIONS)throw e;" in activity
+print("ELITE_SESSION_CAPACITY_AND_AUTO_CLOSE_ROUTING_OK",flush=True)
 print("ELITE_APT_ANDROID_OWNER_GUARDS_ROUTING_OK",flush=True)
 image, java = sys.argv[1:]
 def policy(mode):

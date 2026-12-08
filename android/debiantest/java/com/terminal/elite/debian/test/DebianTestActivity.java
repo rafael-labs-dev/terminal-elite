@@ -396,7 +396,13 @@ public final class DebianTestActivity extends Activity {
     private BlackNeonScreen buildScreen(){
         return new BlackNeonScreen(this,new BlackNeonScreen.Host(){
             public SessionRegistry sessions(){return owner.sessions();}
-            public void create(String name){try{owner.create(name,null);owner.foreground();}catch(IOException|RuntimeException e){message("Falha na sessão",e.getMessage());}}
+            public void create(String name){
+                try{owner.create(name,null);owner.foreground();}
+                catch(IllegalStateException e){
+                    if(owner.sessions().occupiedSlots()>=SessionRegistry.MAX_SESSIONS)throw e;
+                    message("Falha na sessão",e.getMessage());
+                }catch(IOException|RuntimeException e){message("Falha na sessão",e.getMessage());}
+            }
             public String initialDirectory(SessionRegistry.Entry e){return owner.path(e);}
             public String shell(SessionRegistry.Entry e){return owner.sessionKind(e);}
             public String environment(){return "Debian";}

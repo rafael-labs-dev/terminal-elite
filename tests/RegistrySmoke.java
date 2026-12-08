@@ -190,8 +190,49 @@ public final class RegistrySmoke {
         }
         System.out.println("Registry numbered names: lowest free label, stable IDs, custom names and gap reuse passed.");
     }
+    private static void eightIsolatedSessions() throws Exception {
+        SessionRegistry r=new SessionRegistry();
+        List<SessionRegistry.Entry> entries=new ArrayList<>();
+        try {
+            for(int i=0;i<SessionRegistry.MAX_SESSIONS;i++){
+                String[] args={"sh","-c","IFS= read -r line; printf '\\033[2J\\033[H%s' \"$line\"; exit "+(i==3?17:0)};
+                entries.add(r.create("Isolation "+i,"/bin/sh",args,ENV,"/",4,40));
+            }
+            for(SessionRegistry.Entry e:entries)waitFrame(e.controller());
+            check(r.activeWorkers()==8&&r.occupiedSlots()==8,"eight native PTYs");
+            rejected(()->create(r,"overflow"));
+            for(int i=0;i<entries.size();i++){
+                SessionRegistry.Entry e=entries.get(i);
+                check(r.select(e.id())&&r.selected().controller()==e.controller(),"selection identity");
+                check(r.rename(e.id(),"Isolated "+i),"rename retains controller");
+                char marker=(char)('A'+i);
+                check(e.controller().send((marker+"\n").getBytes(StandardCharsets.UTF_8)),"isolated input");
+                check(e.controller().awaitTermination(5000),"isolated process exits");
+                check(Integer.valueOf(i==3?17:0).equals(e.controller().exitCode()),"independent exit code");
+                check(e.controller().frame().codepoint(0,0)==marker,"unique isolated output");
+                for(int j=i+1;j<entries.size();j++)
+                    check(!entries.get(j).controller().isTerminated(),"other PTYs remain active");
+                check(r.activeWorkers()==7-i&&r.occupiedSlots()==8,"completed output retains slot");
+            }
+            rejected(()->create(r,"completed slots retained"));
+            SessionRegistry.Entry failed=entries.get(3);
+            check(r.get(failed.id())!=null&&failed.controller().frame().codepoint(0,0)=='D',"failed output retained");
+            check(r.remove(failed.id()),"explicit closure of retained failure");
+            check(r.occupiedSlots()==7,"explicit closure releases completed slot");
+            SessionRegistry.Entry fresh=create(r,"Fresh");
+            entries.add(fresh);
+            waitFrame(fresh.controller());
+            check(r.activeWorkers()==1&&r.occupiedSlots()==8&&fresh.id()>failed.id(),"replacement without evicting other sessions");
+            for(int i=0;i<8;i++)if(i!=3)check(r.get(entries.get(i).id())!=null,"retained other session");
+        }finally{
+            r.close();
+            for(SessionRegistry.Entry e:entries)check(e.controller().awaitTermination(5000),"worker terminated");
+            check(r.occupiedSlots()==0&&r.activeWorkers()==0,"all resources released");
+        }
+        System.out.println("ELITE_EIGHT_PTY_ISOLATION_OK 8 retained-output nonzero-exit explicit-close replacement");
+    }
     public static void main(String[] args) throws Exception {
-        realSessions(); retiringCapacity(); concurrentRegistry(); numberedSessions();
+        realSessions(); retiringCapacity(); concurrentRegistry(); numberedSessions(); eightIsolatedSessions();
         System.out.println("Registry: stable IDs, selection, rename, bounded live/retiring capacity, borrowed controller, isolated PTYs and explicit closure passed.");
     }
 }

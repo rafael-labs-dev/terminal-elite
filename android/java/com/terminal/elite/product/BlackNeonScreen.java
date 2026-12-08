@@ -580,7 +580,32 @@ public final class BlackNeonScreen extends LinearLayout {
         scroll.setTextColor(terminal.scrollLocked()?ACCENT:TEXT);
     }
     private void notice(String message){Toast.makeText(getContext(),message,Toast.LENGTH_SHORT).show();}
-    private void create(String name){try{host.create(name);refresh();renderRows();}catch(IllegalStateException error){notice("Limite de sessões atingido.");}catch(IllegalArgumentException error){notice("Nome inválido.");}}
+    private boolean sessionsAtCapacity(){
+        return host.sessions().occupiedSlots()>=SessionRegistry.MAX_SESSIONS;
+    }
+    private void showSessionCapacity(){
+        SessionRegistry sessions=host.sessions();
+        java.util.List<SessionRegistry.Entry> entries=sessions.entries();
+        int completed=0;
+        for(SessionRegistry.Entry entry:entries)if(entry.controller().isTerminated())completed++;
+        int retiring=Math.max(0,sessions.occupiedSlots()-entries.size());
+        String message="O limite é de "+SessionRegistry.MAX_SESSIONS+" sessões. "
+            +"Sessões concluídas mantidas para leitura: "+completed+". "
+            +"Vagas em encerramento: "+retiring+".\n\n"
+            +"Feche explicitamente uma sessão que não precisa mais usar ou aguarde a liberação das vagas em encerramento. "
+            +"Nenhuma sessão será fechada automaticamente para abrir outra.";
+        showSessionDialog(EliteDialogs.builder(getContext()).setTitle("Limite de sessões atingido")
+            .setMessage(message).setNegativeButton("Cancelar",null)
+            .setPositiveButton("Gerenciar sessões",(d,w)->openDrawer()));
+    }
+    private void create(String name){
+        if(sessionsAtCapacity()){showSessionCapacity();return;}
+        try{host.create(name);refresh();renderRows();}
+        catch(IllegalStateException error){
+            if(sessionsAtCapacity())showSessionCapacity();
+            else notice("Não foi possível criar a sessão.");
+        }catch(IllegalArgumentException error){notice("Nome inválido.");}
+    }
     private void showSessionDialog(AlertDialog.Builder builder) {
         if(sessionDialog!=null) sessionDialog.dismiss();
         AlertDialog dialog=builder.create();
@@ -631,7 +656,7 @@ public final class BlackNeonScreen extends LinearLayout {
         SessionRegistry sessions=host.sessions();
         boolean removed=false;
         for(SessionRegistry.Entry entry:sessions.entries()){
-            if(entry.controller().state()==SessionController.State.EXITED&&host.closesExitedShell(entry))
+            if(entry.controller().state()==SessionController.State.EXITED&&host.closesExitedShell(entry)&&host.mayCloseSession(entry))
                 removed|=sessions.remove(entry.id());
         }
         return removed&&afterCloseSession();
