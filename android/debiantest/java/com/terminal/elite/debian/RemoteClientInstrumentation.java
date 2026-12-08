@@ -108,6 +108,11 @@ public final class RemoteClientInstrumentation extends Instrumentation {
             check(Arrays.equals(marker,Files.readAllBytes(fixture)),"Linked fixture changed");
             check(a.run(id,home,15,null,false,"/usr/bin/stat","-c","%a",home+"/.ssh/"+fixture.getFileName()).trim().equals("644"),"Linked fixture mode changed");
             Files.delete(known);
+            a.run(id,home,15,null,false,"/bin/chmod","0600",home+"/.ssh/"+fixture.getFileName());
+            Files.createLink(known,fixture);
+            try{store.launch(f);throw new AssertionError("Hard-linked trust with safe mode accepted");}catch(IOException expected){}
+            check(Arrays.equals(marker,Files.readAllBytes(fixture)),"Linked fixture changed");
+            Files.delete(known);
             Files.createSymbolicLink(known,fixture.getFileName());
             try{store.launch(f);throw new AssertionError("Symbolic trust accepted");}catch(IOException expected){}
             Files.delete(known);

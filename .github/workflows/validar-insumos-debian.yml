@@ -11,6 +11,7 @@ on:
       - 'android/java/com/terminal/elite/debian/DebianAccount.java'
       - 'android/java/com/terminal/elite/debian/DebianConnections.java'
       - 'android/debiantest/java/com/terminal/elite/debian/RemoteClientInstrumentation.java'
+      - 'tests/validar-confianca-ssh.py'
       - 'android/debiantest/java/com/terminal/elite/debian/test/DebianTestApplication.java'
       - 'android/java/com/terminal/elite/product/PackageCatalogDialog.java'
       - 'android/java/com/terminal/elite/product/BlackNeonScreen.java'
@@ -163,3 +164,23 @@ jobs:
           sha256sum "$apk"
           cat "$(dirname "$apk")/security-inventory.json"
           echo ELITE_PUBLIC_SOURCE_ONLY_APK_AUDIT_OK
+
+  ssh-trust:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Reconstruir Debian ARM64 para ensaio SSH isolado
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          token="$(curl -fsS --retry 2 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/debian:pull' | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')"
+          curl -fsSL --retry 2 --max-time 180 -H "Authorization: Bearer $token" 'https://registry-1.docker.io/v2/library/debian/blobs/sha256:48fb00926fe468d83ca04ee6775f36350d17e0f328dfcb03aadb5de0c52ae3f6' -o "$RUNNER_TEMP/debian-ssh-layer.tar.gz"
+          unset token
+          python3 scripts/reconstruir-rootfs-debian.py "$RUNNER_TEMP/debian-ssh-layer.tar.gz" "$RUNNER_TEMP/debian-ssh-rootfs.tar.gz"
+          docker import --platform linux/arm64 "$RUNNER_TEMP/debian-ssh-rootfs.tar.gz" elite-ssh-reference:local
+      - name: Validar TOFU e SFTP OpenSSH nativos sem rede externa
+        run: python3 tests/validar-confianca-ssh.py elite-ssh-reference:local
